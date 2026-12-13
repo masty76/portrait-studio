@@ -120,3 +120,28 @@ def test_rights_and_ai_off(admin, client, astronaut_bytes, monkeypatch):  # noqa
     monkeypatch.setattr(enhance_openai, "available", lambda cfg: False)
     assert admin.post("/api/versions/regenerate", json={"ids": [pid]}).status_code == 400
     assert TestClient(api.app).get(f"/api/portraits/{pid}/versions").status_code == 401
+
+
+def test_gallery_version_labels(admin, astronaut_bytes):
+    """Galerie (2026-12-13): alle Bilder einer Person – neuestes freigegebenes "aktuell", nicht freigegebene
+    "pendent", ältere "alt"; Kleidungs-Version mit Label aus den Einstellungen."""
+    def up():
+        r = admin.post("/api/process", files={"file": ("a.png", astronaut_bytes)}, data={"person": "Erika Muster"})
+        assert r.status_code == 200, r.text
+        return r.json()["id"]
+    old, new, pend = up(), up(), up()
+    con = auth.connect(api.AUTH_DB)
+    from portrait_studio import portraits
+    portraits.set_status(con, pend, "pending", None)
+    appsettings.put(con, "ai_clothing_label", "Hemd")
+    _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [new], "clothing": True}).json()["job"])
+    got = {p["id"]: p for p in admin.get("/api/portraits").json()["portraits"]}
+    assert (got[old]["version"], got[new]["version"], got[pend]["version"]) == ("alt", "aktuell", "pendent")
+    assert got[new]["clothing_label"] == "Hemd" and got[old]["clothing_label"] is None
+    # Label gehört zur erzeugten Version: späteres Umbenennen ändert nur neue Versionen
+    appsettings.put(con, "ai_clothing_label", "Sakko")
+    got = {p["id"]: p for p in admin.get("/api/portraits").json()["portraits"]}
+    assert got[new]["clothing_label"] == "Hemd"
+    # Filter ändern die Labels nicht
+    only = admin.get("/api/portraits?status=approved").json()["portraits"]
+    assert {p["id"]: p["version"] for p in only} == {new: "aktuell", old: "alt"}

@@ -78,6 +78,8 @@ DEFAULTS: dict[str, str] = {
     # SP-29 Generative Zusatzoption (nur Studio, ausdrücklich pro Foto ankreuzen): Kleidung vereinheitlichen
     "ai_clothing_prompt": ("Replace only the clothing with a plain dark navy business jacket over a white shirt. "
                            "Do not change the face, identity, skin tone, hair, glasses, expression or body shape."),
+    # Gallery label for the clothing version (2026-12-13), e.g. "Sakko & Hemd"; display only
+    "ai_clothing_label": "Sakko & Hemd",
     # SP-28 Self-Service (/neu): "0" aus | "manual" Anfrage-Liste | "auto" Link sofort an hinterlegte E-Mail
     "self_service": "0",
     # SP-21 Prüf-Schwellen (leer = Standard aus config.py) und welche Befunde eine Abgabe blockieren

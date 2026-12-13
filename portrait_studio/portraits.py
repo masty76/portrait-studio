@@ -142,6 +142,24 @@ def search(con: sqlite3.Connection, owner: int | None, group: str | None = None,
     return [dict(zip((*_COLS, "owner_name"), r, strict=True)) for r in rows]
 
 
+def version_states(con: sqlite3.Connection) -> dict[str, str]:
+    """Gallery labels for all photos of a person (2026-12-13): "aktuell" = newest approved photo of the person,
+    "pendent" = not yet approved, "alt" = older approved photo. A person is identified by person_id, or by name for
+    unlinked photos; photos without either count as their own person. Always computed over ALL photos, so filters
+    in the gallery do not change the labels."""
+    rows = con.execute("SELECT id, person, person_id, status FROM portraits ORDER BY created DESC").fetchall()
+    seen: set = set()
+    out: dict[str, str] = {}
+    for pid, name, person_id, status in rows:
+        if status == "pending":
+            out[pid] = "pendent"
+            continue
+        key = ("id", person_id) if person_id is not None else (("name", norm_person(name)) if name.strip() else ("p", pid))
+        out[pid] = "alt" if key in seen else "aktuell"
+        seen.add(key)
+    return out
+
+
 def update(con: sqlite3.Connection, pid: str, person: str | None = None, group: str | None = None) -> None:
     with con:
         if person is not None:

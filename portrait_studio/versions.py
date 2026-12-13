@@ -30,9 +30,21 @@ def prompt_hash(prompt: str) -> str:
     return hashlib.sha256(" ".join((prompt or "").split()).encode()).hexdigest()[:16]
 
 
-def basis(background: str, prompt: str, clothing: bool) -> dict:
-    """Grundlage einer KI-Version: daraus wird „veraltet“ abgeleitet."""
-    return {"background": background, "prompt": prompt_hash(prompt), "clothing": bool(clothing)}
+def basis(background: str, prompt: str, clothing: bool, clothing_label: str = "") -> dict:
+    """Grundlage einer KI-Version: daraus wird „veraltet“ abgeleitet. ``clothing_label`` (z. B. „Sakko & Hemd“) ist nur
+    die Anzeige in der Galerie und zählt nicht für „veraltet“ (die Vorgabe selbst steckt in der Prompt-Prüfsumme)."""
+    b = {"background": background, "prompt": prompt_hash(prompt), "clothing": bool(clothing)}
+    if clothing and clothing_label:
+        b["clothing_label"] = clothing_label
+    return b
+
+
+def clothing_label(meta: dict, fallback: str) -> str | None:
+    """Galerie-Label der Kleidungs-Version: das bei der Erzeugung gemerkte Label, sonst ``fallback``; None ohne
+    Kleidungswechsel."""
+    if not (meta.get("ai_enhanced") and uses_clothing(meta)):
+        return None
+    return (meta.get("ai_basis") or {}).get("clothing_label") or fallback or "Kleidung"
 
 
 def read_meta(job_dir: Path) -> dict:
@@ -85,7 +97,7 @@ def master_rgb(job_dir: Path, bg_name: str, backgrounds_dir: Path) -> np.ndarray
 
 
 def regenerate(job_dir: Path, bg_name: str, backgrounds_dir: Path, cfg, prompt: str, clothing: bool,
-               enhance_fn=None) -> dict:
+               enhance_fn=None, clothing_label: str = "") -> dict:
     """KI-Version aus dem Master neu erzeugen. Rückgabe: usage-Dict für ai_usage (ok/error/Tokens).
     Wirft bei KI-Fehlern NICHT – der Master bleibt, die alte KI-Version auch (Aufrufer meldet den Fehler)."""
     if enhance_fn is None:
@@ -103,7 +115,8 @@ def regenerate(job_dir: Path, bg_name: str, backgrounds_dir: Path, cfg, prompt: 
     tmp.write_bytes(encode_image(np.ascontiguousarray(out), "JPEG", quality=95, ai_edited=True))
     tmp.replace(job_dir / "enhanced.jpg")  # atomar: Abrufe sehen nie eine halbe Datei
     meta = read_meta(job_dir)
-    meta.update(ai_enhanced=True, ai_options=["clothing"] if clothing else [], ai_basis=basis(bg_name, prompt, clothing),
+    meta.update(ai_enhanced=True, ai_options=["clothing"] if clothing else [],
+                ai_basis=basis(bg_name, prompt, clothing, clothing_label),
                 ai_generated=time.time())
     (job_dir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
     return usage

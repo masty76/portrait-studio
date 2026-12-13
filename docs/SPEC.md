@@ -1,6 +1,6 @@
 # Portrait-Studio – Anforderungsspezifikation
 
-Version der Spezifikation: **1.1** (gehört zu App-Version 1.1.0, Stand 2026-12-13).
+Version der Spezifikation: **1.2** (gehört zu App-Version 1.2.0, Stand 2026-12-13).
 Änderungen an Anforderungen werden hier gepflegt und im [CHANGELOG](../CHANGELOG.md) je App-Version vermerkt.
 Begründungen stehen als ADR in [DECISIONS.md](DECISIONS.md), Umsetzungsdetails in `docs/tasks/SP-xx-*.md`.
 
@@ -55,7 +55,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | VZ-10 | Datenauskunft je Person als ZIP (DSGVO Art. 15) | ✔ 1.0 |
 | VZ-11 | „Kein Foto“: Person verzichtet → keine Erinnerungen, offene Links ungültig | ✔ 1.0 (SP-45) |
 | VZ-12 | Verzicht mit professionellem **Standard-Avatar** (männlich/weiblich/neutral, Person wählt) | ○ SP-57 |
-| VZ-13 | Bestandsfotos per ZIP importieren, Zuordnung über Nummer/Name im Dateinamen, Probelauf | ✔ 1.0 (SP-47) |
+| VZ-13 | Bestandsfotos per ZIP importieren, Zuordnung über Nummer/Name im Dateinamen, Probelauf (seit 1.2 in der Galerie) | ✔ 1.0 (SP-47) |
 
 ### 4.2 Aufnahme (Studio)
 | ID | Anforderung | Status |
@@ -96,6 +96,8 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | VE-04 | **Neu-Erzeugung** einer KI-Version für ein Bild oder für alle (nur veraltete / alle) als Hintergrundauftrag mit Fortschritt und Kostenhinweis vorab | ✔ 1.1 (SP-65) |
 | VE-05 | Kleidungswechsel nur mit ausdrücklicher Option; Sammel-Neuerzeugung mit Kleidung nur für Bilder, bei denen er schon gewählt war | ✔ 1.1 (SP-65) |
 | VE-06 | KI-Version entfernen → Master gilt wieder | ✔ 1.1 (SP-65) |
+| VE-07 | Galerie zeigt alle Bilder einer Person mit Label aktuell / pendent / alt | ✔ 1.2 |
+| VE-08 | Kleidungs-Version mit eigenem, einstellbarem Label (z. B. „Sakko & Hemd“) | ✔ 1.2 |
 
 ### 4.6 Galerie, Freigabe, Export
 | ID | Anforderung | Status |

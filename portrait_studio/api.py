@@ -688,7 +688,7 @@ async def process_upload(file: UploadFile = File(...), background: str | None = 
             "group": group, **res.meta,
             "ai_options": ["clothing"] if clothing and res.meta.get("ai_enhanced") else []}
     if res.meta.get("ai_enhanced"):  # SP-65: Grundlage der KI-Version (für "veraltet")
-        meta["ai_basis"] = versions.basis(background, prompt, clothing)
+        meta["ai_basis"] = versions.basis(background, prompt, clothing, appsettings.get(_auth_con(), "ai_clothing_label"))
     _save_result(JOBS / job_id, res, meta)
     portraits.add(_auth_con(), job_id, user.id, meta, "studio", person, group, person_id)
     _person_changed(person_id, "portrait.approved", job_id)  # SP-43: Studio-Uploads sind sofort freigegeben
@@ -985,7 +985,16 @@ def list_portraits(group: str | None = None, q: str | None = None, source: str |
     owner = user.id if mine else None
     rows = portraits.search(_auth_con(), owner, group or None, (q or "").strip() or None, source or None,
                             only_new=new, status=status or None, visible=_vis(user))
-    return {"portraits": [_portrait_out(p) for p in rows]}
+    # Gallery shows ALL photos of a person, labelled aktuell/pendent/alt plus the clothing version label
+    states = portraits.version_states(_auth_con())
+    fallback = appsettings.get(_auth_con(), "ai_clothing_label")
+    out = []
+    for p in rows:
+        d = _portrait_out(p)
+        d["version"] = states.get(p["id"], "aktuell")
+        d["clothing_label"] = versions.clothing_label(versions.read_meta(JOBS / p["id"]), fallback)
+        out.append(d)
+    return {"portraits": out}
 
 
 class PortraitPatchIn(BaseModel):
@@ -1125,7 +1134,8 @@ def _run_regen(job: str, todo: list[dict], clothing: bool | None, cfg, user_id: 
                 d = JOBS / p["id"]
                 cl = versions.uses_clothing(versions.read_meta(d)) if clothing is None else clothing
                 try:
-                    usage = versions.regenerate(d, bg, BACKGROUNDS, cfg, _ai_prompt(p["grp"], cl), cl)
+                    usage = versions.regenerate(d, bg, BACKGROUNDS, cfg, _ai_prompt(p["grp"], cl), cl,
+                                                clothing_label=appsettings.get(_auth_con(), "ai_clothing_label"))
                 except (OSError, ValueError) as exc:
                     usage = {"ok": False, "error": str(exc), "model": cfg.openai_image_model, "local": True}
                 if not usage.get("local"):

@@ -8,7 +8,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Galerie – Portrait-Studio</title>
-<link rel="stylesheet" href="/app.css?v=51">
+<link rel="stylesheet" href="/app.css?v=52">
 <style>
   .ver { margin: 10px 0; padding: 12px; background: var(--sunken); border-radius: 10px; }
   .ver .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -20,6 +20,10 @@
   .bar > input, .bar > select { flex: 1 1 150px; width:auto; }
   .bar button { width:auto; margin:0; padding:10px 14px; }
   #count { margin: 10px 0 0; }
+  .tile .tags { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
+  .badge.cur { background:#dcfce7; color:#166534; } .badge.old { background:#e5e7eb; color:#4b5563; }
+  .badge.cloth { background:#ede9fe; color:#5b21b6; }
+  .tile.v-alt img { opacity:.6; } .tile.v-alt:hover img { opacity:1; }
   .tile .badge.new { position:absolute; top:8px; right:8px; background:#dcfce7; color:#166534; }
   fieldset { border:1px solid var(--line); border-radius:10px; margin:10px 0 0; padding:8px 12px; }
   legend { color: var(--muted); font-size:.85rem; padding: 0 4px; }
@@ -73,6 +77,19 @@
     <div id="x-msg"></div>
   </div>
 
+  <!-- SP-47: Bestandsfotos aus ZIP (seit 1.2 in der Galerie, Wunsch) -->
+  <div class="card" id="pimp" hidden>
+    <h2>Bestandsfotos importieren (ZIP)</h2>
+    <p class="hint">Vorhandene Fotos als ZIP hochladen. Zuordnung über den Dateinamen: Personalnummer
+      (<code>4711.jpg</code>, <code>4711_Muster.jpg</code>) oder Name (<code>Erika Muster.jpg</code>). Jedes Foto
+      durchläuft dieselbe Verarbeitung wie eine Aufnahme (ohne KI). Höchstens 300 Fotos pro ZIP.</p>
+    <label class="btn secondary" for="pimp-file">ZIP wählen …</label>
+    <input type="file" id="pimp-file" accept=".zip,application/zip">
+    <label class="inline"><input type="checkbox" id="pimp-replace"> auch Personen, die schon ein Portrait haben (neues Foto kommt dazu)</label>
+    <div id="pimp-prev"></div>
+    <button type="button" id="pimp-go" hidden>Importieren</button>
+    <div id="pimp-msg"></div>
+  </div>
   <!-- SP-65: KI-Versionen gesammelt neu erzeugen (Admins) -->
   <div class="card" id="regen-card" hidden>
     <h2>KI-Versionen neu erzeugen</h2>
@@ -150,7 +167,7 @@
 let items = [], selected = new Set(), current = null, isAdmin = false;
 const SRC = { studio: 'Studio', invite: 'Einladung', import: 'Bestandsfoto (Import)' };
 
-nav('gallery.html').then(me => { isAdmin = me.role === 'admin'; $('#mine-box').hidden = !isAdmin; refreshRegenCard(); });
+nav('gallery.html').then(me => { isAdmin = me.role === 'admin'; $('#mine-box').hidden = $('#pimp').hidden = !isAdmin; refreshRegenCard(); });
 fillBackgrounds($('#x-bg'));
 fillBackgrounds($('#d-bg'));
 
@@ -180,18 +197,25 @@ async function load() {
   render();
 }
 
+const VERSION_CLS = { aktuell: 'cur', pendent: 'pend', alt: 'old' };
+const VERSION_TIP = { aktuell: 'neuestes freigegebenes Bild der Person', pendent: 'noch nicht freigegeben',
+                      alt: 'älteres Bild – es gibt ein neueres freigegebenes' };
 function render() {
   $('#grid').replaceChildren(...items.map(p => {
     const cb = el('input', { type: 'checkbox', className: 'sel', checked: selected.has(p.id), title: 'auswählen',
       onchange: () => { cb.checked ? selected.add(p.id) : selected.delete(p.id); updateBar(); } });
-    return el('div', { className: 'tile' }, cb,
-      p.status === 'pending' ? el('span', { className: 'badge pend new', textContent: 'zu prüfen' })
-        : (p.exported ? null : el('span', { className: 'badge new', textContent: 'neu' })),
+    // Alle Bilder einer Person: aktuell / pendent (noch nicht freigegeben) / alt; Kleidungs-Version mit eigenem Label
+    return el('div', { className: 'tile v-' + p.version }, cb,
+      p.status !== 'pending' && !p.exported ? el('span', { className: 'badge new', textContent: 'neu' }) : null,
       el('img', { src: p.urls.thumb, loading: 'lazy', alt: p.person || 'Portrait', onclick: () => open(p) }),
       el('div', { className: 'cap' },
         el('b', { textContent: p.person || 'ohne Namen' }),
         el('span', { className: 'muted', textContent: [GROUP[p.group], SRC[p.source], fmtDate(p.created, false)].filter(Boolean).join(' · ') }),
-        p.ai_enhanced ? el('div', {}, el('span', { className: 'badge ai', textContent: 'KI' })) : null));
+        el('div', { className: 'tags' },
+          el('span', { className: 'badge ' + VERSION_CLS[p.version], textContent: p.version, title: VERSION_TIP[p.version] }),
+          p.ai_enhanced ? el('span', { className: 'badge ai', textContent: 'KI' }) : null,
+          p.clothing_label ? el('span', { className: 'badge cloth', textContent: '👔 ' + p.clothing_label,
+            title: 'Version mit vereinheitlichter Kleidung (KI)' }) : null)));
   }));
   const neu = items.filter(i => !i.exported).length;
   $('#count').textContent = items.length ? `${items.length} Portrait(s), davon ${neu} neu` : 'Keine Portraits gefunden.';
@@ -331,6 +355,47 @@ for (const [id, scope] of [['#rg-outdated', 'outdated'], ['#rg-all', 'all']]) $(
   const n = +$(id).dataset.n, tok = $('#rg-all').dataset.tok;
   if (!confirm(`${n} KI-Version(en) neu erzeugen?\nDas sind ${n} kostenpflichtige KI-Aufrufe` + (tok ? ` (bisher Ø ${tok} Tokens je Aufruf).` : '.'))) return;
   regen({ scope }, $('#rg-msg'), () => { refreshRegenCard(); load(); });
+};
+
+// --- SP-47: Bestandsfotos (ZIP) ---
+let pimpFile = null;
+$('#pimp-file').addEventListener('change', async () => {
+  pimpFile = $('#pimp-file').files[0];
+  $('#pimp-go').hidden = true; $('#pimp-msg').replaceChildren();
+  if (!pimpFile) return;
+  say($('#pimp-prev'), 'muted', '⏳ ZIP wird geprüft …');
+  const fd = new FormData(); fd.append('file', pimpFile);
+  try {
+    const r = await api('/api/persons/photos/preview', { method: 'POST', body: fd });
+    const rows = r.entries.map(e => el('tr', {},
+      el('td', { textContent: e.file }),
+      el('td', { textContent: e.person || '–' }),
+      el('td', { className: e.problem ? 'err' : 'muted',
+        textContent: e.problem || (e.rule === 'nummer' ? 'über Nummer' : 'über Name') + (e.has_photo ? ' · hat schon ein Portrait' : '') })));
+    $('#pimp-prev').replaceChildren(el('p', { textContent: `${r.matched} von ${r.entries.length} Fotos zugeordnet.` }),
+      el('div', { className: 'scroll' }, el('table', { className: 'preview' },
+        el('thead', {}, el('tr', {}, el('th', { textContent: 'Datei' }), el('th', { textContent: 'Person' }), el('th', { textContent: 'Zuordnung' }))),
+        el('tbody', {}, ...rows))));
+    $('#pimp-go').hidden = !r.matched;
+  } catch (e) { say($('#pimp-prev'), 'err', e.message); }
+});
+$('#pimp-go').onclick = async () => {
+  if (!pimpFile || !confirm('Zugeordnete Fotos jetzt importieren?')) return;
+  $('#pimp-go').hidden = true;
+  const fd = new FormData(); fd.append('file', pimpFile); fd.append('replace', $('#pimp-replace').checked);
+  try {
+    const r = await api('/api/persons/photos/import', { method: 'POST', body: fd });
+    say($('#pimp-msg'), 'muted', `⏳ 0 / ${r.total} verarbeitet …`);
+    const poll = async () => {
+      const st = await api('/api/persons/photos/import/' + r.job);
+      if (st.running) { say($('#pimp-msg'), 'muted', `⏳ ${st.done} / ${st.total} verarbeitet …`); setTimeout(poll, 2000); return; }
+      const bad = st.results.filter(x => !x.ok);
+      $('#pimp-msg').replaceChildren(el('p', { className: 'ok', textContent: `✔ ${st.ok} Foto(s) importiert, ${bad.length} Fehler, ${st.skipped.length} übersprungen.` }),
+        ...bad.map(x => el('p', { className: 'err', textContent: `${x.file}: ${x.error}` })));
+      load();
+    };
+    setTimeout(poll, 1500);
+  } catch (e) { say($('#pimp-msg'), 'err', e.message); $('#pimp-go').hidden = false; }
 };
 
 function open(p) {

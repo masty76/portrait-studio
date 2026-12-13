@@ -8,7 +8,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Einstellungen – Portrait-Studio</title>
-<link rel="stylesheet" href="/app.css?v=51">
+<link rel="stylesheet" href="/app.css?v=52">
 <style>
   .bgs { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
   .bg { background:var(--sunken); border:2px solid transparent; border-radius:12px; overflow:hidden; }
@@ -75,6 +75,8 @@
     <label for="ai_clothing_prompt">Zusatz „Kleidung vereinheitlichen“ (nur Studio, pro Foto ankreuzbar)</label>
     <textarea id="ai_clothing_prompt" data-key="ai_clothing_prompt"></textarea>
     <button type="button" class="reset" data-reset="ai_clothing_prompt">↺ Standard einsetzen</button>
+    <label for="ai_clothing_label">Label der Kleidungs-Version in der Galerie (z. B. „Sakko &amp; Hemd“)</label>
+    <input type="text" id="ai_clothing_label" data-key="ai_clothing_label" maxlength="40">
     <button type="button" class="reset" data-reset="prompt_bewohnende">↺ Standard einsetzen</button>
     <p class="muted">Tipp: Englische Prompts funktionieren am zuverlässigsten. Die Person soll immer unverändert
       erkennbar bleiben – generative Bearbeitung kann Gesichtszüge verändern (Ergebnis wird als „KI“ markiert).</p>

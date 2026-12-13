@@ -7,6 +7,14 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 ### Geplant
 - SP-54 Freistellungsmodell wählbar, SP-55 Freigabe je Gruppe, SP-56 Sichtbarkeit ohne Bereich, SP-57 Standard-Avatar.
 
+## [1.2.0] – 2026-12-13
+### Neu
+- Galerie zeigt **alle Bilder einer Person** mit Label: **aktuell** (neuestes freigegebenes), **pendent** (noch nicht
+  freigegeben), **alt** (älter, abgeblendet). KI-Versionen mit Kleidungswechsel tragen ein eigenes Label
+  (Einstellung „Label der Kleidungs-Version“, Standard „Sakko & Hemd“; das Label bleibt an der erzeugten Version).
+### Geändert
+- Bestandsfoto-Import (ZIP) von der Seite Verzeichnis in die **Galerie** verschoben.
+
 ## [1.1.0] – 2026-12-13
 ### Neu
 - **Master + Versionen** (SP-65, ADR-027): Galerie-Detail zeigt Master (bereinigt, Standard-Hintergrund) und
@@ -47,6 +55,7 @@ Erste versionierte Ausgabe (Grundlage für das GitHub-Repository). Enthält alle
 - Betrieb: 8-GB-Grenze mit Speicherwächter in den Tests (SP-49); Spikes iGPU/NPU, leichte Modelle, OFIQ
   (SP-48, SP-50, SP-51).
 
-[Unveröffentlicht]: https://github.com/masty76/portrait-studio/compare/v1.1.0...HEAD
+[Unveröffentlicht]: https://github.com/masty76/portrait-studio/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/masty76/portrait-studio/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/masty76/portrait-studio/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/masty76/portrait-studio/releases/tag/v1.0.0
