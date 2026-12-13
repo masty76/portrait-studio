@@ -29,7 +29,7 @@ def admin(anon, monkeypatch):  # noqa: F811
         CALLS.append({"prompt": prompt, "shape": rgb.shape})
         if usage_out is not None:
             usage_out.update(input_tokens=10, output_tokens=20, total_tokens=30)
-        return np.clip(rgb.astype(int) + 5, 0, 255).astype(np.uint8)
+        return np.clip(rgb.astype(int) + 5 * len(CALLS), 0, 255).astype(np.uint8)  # je Aufruf anders
 
     monkeypatch.setattr(enhance_openai, "enhance", fake_enhance)
     monkeypatch.setattr(enhance_openai, "available", lambda cfg: True)
@@ -54,55 +54,98 @@ def _wait(c, job):
 def test_versions_regenerate_outdated_remove(admin, astronaut_bytes):
     pid = _upload(admin, astronaut_bytes)                      # ohne KI
     v = admin.get(f"/api/portraits/{pid}/versions").json()
-    assert v["ai"] is None and v["ai_url"] is None and "ai=false" in v["master"]["url"]
+    assert v["variants"] == {"ai": None, "clothing": None} and "v=master" in v["master"]["url"]
     assert admin.get(v["master"]["url"]).status_code == 200
 
-    # KI-Version für ein Bild erzeugen (ohne Kleidung)
-    st = _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [pid], "clothing": False}).json()["job"])
+    # KI-Veredelung für ein Bild erzeugen
+    st = _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [pid], "variant": "ai"}).json()["job"])
     assert st["ok"] == 1 and len(CALLS) == 1
     v = admin.get(f"/api/portraits/{pid}/versions").json()
-    assert v["ai"]["outdated"] is False and v["ai"]["clothing"] is False
+    assert v["variants"]["ai"]["outdated"] is False and v["variants"]["clothing"] is None
     assert (api.JOBS / pid / "enhanced.jpg").exists()
     p = admin.get("/api/portraits").json()["portraits"][0]
-    assert p["ai_enhanced"] is True and p["exported"] is None
+    assert p["ai_enhanced"] is True and p["exported"] is None and p["variants"] == ["ai"]
 
     # Standard-Hintergrund ändern -> veraltet
     con = auth.connect(api.AUTH_DB)
     other = next(k for k in api._presets() if k not in (api._default_bg(), "transparent"))
     appsettings.put(con, "default_background", other)
     v = admin.get(f"/api/portraits/{pid}/versions").json()
-    assert v["ai"]["outdated"] and "Standard-Hintergrund geändert" in v["ai"]["reasons"]
+    assert v["variants"]["ai"]["outdated"] and "Standard-Hintergrund geändert" in v["variants"]["ai"]["reasons"]
     assert admin.get("/api/versions/regenerate/preview?scope=outdated").json()["count"] == 1
     st = _wait(admin, admin.post("/api/versions/regenerate", json={"scope": "outdated"}).json()["job"])
     assert st["ok"] == 1
-    assert admin.get(f"/api/portraits/{pid}/versions").json()["ai"]["outdated"] is False
+    assert admin.get(f"/api/portraits/{pid}/versions").json()["variants"]["ai"]["outdated"] is False
     assert admin.get("/api/versions/regenerate/preview?scope=outdated").json()["count"] == 0
 
     # Entfernen -> Master gilt wieder
-    assert admin.post(f"/api/portraits/{pid}/ai/remove").status_code == 200
-    assert admin.get(f"/api/portraits/{pid}/versions").json()["ai"] is None
+    assert admin.post(f"/api/portraits/{pid}/ai/remove?variant=ai").status_code == 200
+    assert admin.get(f"/api/portraits/{pid}/versions").json()["variants"]["ai"] is None
     assert not (api.JOBS / pid / "enhanced.jpg").exists()
+    assert admin.get("/api/portraits").json()["portraits"][0]["ai_enhanced"] is False
+
+
+def test_two_variants_side_by_side(admin, astronaut_bytes):
+    """ADR-028: Veredelung UND Kleidungs-Version bleiben nebeneinander; Standard-Ausgabe = Kleidung."""
+    pid = _upload(admin, astronaut_bytes)
+    _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [pid], "variant": "ai"}).json()["job"])
+    _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [pid], "variant": "clothing"}).json()["job"])
+    clothing_prompt = appsettings.get(auth.connect(api.AUTH_DB), "ai_clothing_prompt")
+    assert [clothing_prompt in (c["prompt"] or "") for c in CALLS] == [False, True]
+    d = api.JOBS / pid
+    assert (d / "enhanced.jpg").exists() and (d / "clothing.jpg").exists()
+    assert versions.present(d) == ["ai", "clothing"]
+    v = admin.get(f"/api/portraits/{pid}/versions").json()["variants"]
+    assert v["ai"] and v["clothing"] and v["clothing"]["label"]
+    img = f"/api/portraits/{pid}/image"
+    # Standard = Kleidung; v=ai / v=master gezielt (unterschiedliche Bilder)
+    std, cl, ai, master = (admin.get(img + q).content for q in ("", "?v=clothing", "?v=ai", "?v=master"))
+    assert std == cl and ai != cl and master != ai
+    assert admin.get(img + "?v=xyz").status_code == 400
+    # Export mit bestimmter Version
+    r = admin.post("/api/export", data={"scope": "selected", "ids": pid, "variant": "ai"})
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    # Kleidung entfernen -> Veredelung bleibt, Standard wird die Veredelung
+    admin.post(f"/api/portraits/{pid}/ai/remove?variant=clothing")
+    assert versions.present(d) == ["ai"] and admin.get(img).content == ai
 
 
 def test_clothing_only_single_and_kept_in_bulk(admin, astronaut_bytes):
     a, b = _upload(admin, astronaut_bytes), _upload(admin, astronaut_bytes)
-    r = admin.post("/api/versions/regenerate", json={"ids": [a, b], "clothing": True})
-    assert r.status_code == 400                                 # Kleidung nur für EIN Bild
-    assert admin.post("/api/versions/regenerate", json={"scope": "all", "clothing": True}).status_code == 400
-    _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [a], "clothing": True}).json()["job"])
-    _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [b], "clothing": False}).json()["job"])
+    r = admin.post("/api/versions/regenerate", json={"ids": [a, b], "variant": "clothing"})
+    assert r.status_code == 400                                 # Kleidung neu nur für EIN Bild
+    assert admin.post("/api/versions/regenerate", json={"scope": "all", "variant": "clothing"}).status_code == 400
+    _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [a], "variant": "clothing"}).json()["job"])
+    _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [b], "variant": "ai"}).json()["job"])
     clothing_prompt = appsettings.get(auth.connect(api.AUTH_DB), "ai_clothing_prompt")
     CALLS.clear()
+    pre = admin.get("/api/versions/regenerate/preview?scope=all").json()
+    assert pre["count"] == 2 and pre["by_variant"] == {"ai": 1, "clothing": 1}
     _wait(admin, admin.post("/api/versions/regenerate", json={"scope": "all"}).json()["job"])
     assert len(CALLS) == 2
-    assert sum(clothing_prompt in (c["prompt"] or "") for c in CALLS) == 1   # nur a behält den Kleidungswechsel
-    assert versions.uses_clothing(versions.read_meta(api.JOBS / a))
-    assert not versions.uses_clothing(versions.read_meta(api.JOBS / b))
+    assert sum(clothing_prompt in (c["prompt"] or "") for c in CALLS) == 1   # nur a hat die Kleidungs-Version
+    assert versions.present(api.JOBS / a) == ["clothing"] and versions.present(api.JOBS / b) == ["ai"]
+
+
+def test_migrate_legacy_job(tmp_path):
+    """Vor 1.3: eine KI-Version in enhanced.jpg; mit Kleidung -> clothing.jpg. Idempotent."""
+    import json
+    for name, opts in (("a", ["clothing"]), ("b", [])):
+        d = tmp_path / name
+        d.mkdir()
+        (d / "enhanced.jpg").write_bytes(b"x")
+        (d / "meta.json").write_text(json.dumps({"ai_enhanced": True, "ai_options": opts,
+                                                 "ai_basis": {"background": "bg", "prompt": "p", "clothing_label": "Hemd"}}))
+    assert versions.migrate_all(tmp_path) == 2
+    assert versions.present(tmp_path / "a") == ["clothing"] and not (tmp_path / "a" / "enhanced.jpg").exists()
+    assert versions.clothing_label(versions.read_meta(tmp_path / "a"), "X") == "Hemd"
+    assert versions.present(tmp_path / "b") == ["ai"]
+    assert versions.migrate_all(tmp_path) == 2 and versions.present(tmp_path / "a") == ["clothing"]
 
 
 def test_ai_failure_keeps_master_and_old_version(admin, astronaut_bytes, monkeypatch):
     pid = _upload(admin, astronaut_bytes)
-    _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [pid], "clothing": False}).json()["job"])
+    _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [pid], "variant": "ai"}).json()["job"])
     before = (api.JOBS / pid / "enhanced.jpg").read_bytes()
 
     def boom(*a, **k):
@@ -134,7 +177,7 @@ def test_gallery_version_labels(admin, astronaut_bytes):
     from portrait_studio import portraits
     portraits.set_status(con, pend, "pending", None)
     appsettings.put(con, "ai_clothing_label", "Hemd")
-    _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [new], "clothing": True}).json()["job"])
+    _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [new], "variant": "clothing"}).json()["job"])
     got = {p["id"]: p for p in admin.get("/api/portraits").json()["portraits"]}
     assert (got[old]["version"], got[new]["version"], got[pend]["version"]) == ("alt", "aktuell", "pendent")
     assert got[new]["clothing_label"] == "Hemd" and got[old]["clothing_label"] is None
@@ -145,3 +188,11 @@ def test_gallery_version_labels(admin, astronaut_bytes):
     # Filter ändern die Labels nicht
     only = admin.get("/api/portraits?status=approved").json()["portraits"]
     assert {p["id"]: p["version"] for p in only} == {new: "aktuell", old: "alt"}
+
+
+def test_new_pages_need_login(admin):
+    """1.3: Export, Bestandsfotos, KI-Versionen als eigene Seiten (nur mit Anmeldung)."""
+    for page in ("export.html", "import.html", "aiversions.html"):
+        assert admin.get(f"/{page}").status_code == 200
+        r = TestClient(api.app).get(f"/{page}", follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/login.html"

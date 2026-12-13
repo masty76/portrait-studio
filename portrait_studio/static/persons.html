@@ -11,7 +11,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verzeichnis – Portrait-Studio</title>
-<link rel="stylesheet" href="/app.css?v=52">
+<link rel="stylesheet" href="/app.css?v=53">
 <style>
   .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .bar > input, .bar > select { flex: 1 1 150px; width:auto; }
@@ -66,8 +66,7 @@
           <th class="sortable" data-k="unit">Abteilung / Bereich<span class="arr">↕</span></th>
           <th class="sortable" data-k="contact">Kontakt<span class="arr">↕</span></th>
           <th class="sortable" data-k="status">Status<span class="arr">↕</span></th>
-          <th class="edit-only">Aufnahme / Link</th>
-          <th></th>
+          <th class="edit-only">Aktionen</th>
         </tr>
         <tr class="filters">
           <th></th>
@@ -78,7 +77,6 @@
           <th><details class="multi" id="f-unit"><summary id="f-unit-sum">alle</summary><div class="panel" id="f-unit-panel"></div></details></th>
           <th><input type="search" id="f-contact" placeholder="suchen" aria-label="Kontakt filtern"></th>
           <th><select id="f-state" aria-label="Status filtern"><option value="">alle</option><option value="none">ohne freigegebenes Portrait</option><option value="has">mit freigegebenem Portrait</option><option value="open">Link offen</option><option value="due">Erinnerung fällig</option><option value="stale">Foto veraltet</option><option value="active">nur aktive</option><option value="exited">ausgetreten</option><option value="declined">verzichtet auf Foto</option><option value="nonr">Nummer fehlt</option></select></th>
-          <th class="edit-only"></th>
           <th><button type="button" class="small secondary" id="f-reset" title="alle Filter zurücksetzen">✕</button></th>
         </tr>
       </thead>
@@ -159,7 +157,7 @@
   </form>
 </dialog>
 
-<script src="/app.js?v=51"></script>
+<script src="/app.js?v=53"></script>
 <script>
 const FIELD_LABEL = { name: 'Name (ganz)', first_name: 'Vorname', last_name: 'Nachname', group: 'Gruppe',
   external_id: 'Nummer (Pflicht)', unit: 'Abteilung / Bereich', email: 'E-Mail', phone: 'Mobil / WhatsApp' };
@@ -273,18 +271,18 @@ function render() {
       onclick: () => setDeclined(p, true) }));
     if (p.reminder_due) status.push(' ', el('span', { className: 'badge pend', textContent: 'Erinnerung fällig', title: 'keine E-Mail – bitte per WhatsApp nachfassen' }));
     if (p.last_invited) status.push(el('div', { className: 'muted', textContent: `eingeladen ${fmtDate(p.last_invited, false)} (${CH[p.last_invite_channel] || ''})` }));
-    // SP-64: Aktionen je Zeile – aktuelle Aufnahme löschen, neuen Link mit einem Klick senden, aufnehmen
+    // SP-64/1.3: Aktionen je Zeile als einheitliche Symbole (feste Reihenfolge, fehlende als Platzhalter -> Spalten fluchten)
+    // blau = aufnehmen, grün = neuen Link senden (E-Mail, sonst WhatsApp, sonst kopieren), rot = Aufnahme löschen, grau = bearbeiten
     const msg = el('span', { className: 'rowmsg' });
-    const act = el('td', { className: 'act edit-only' });
+    const act = el('td', { className: 'icons edit-only' });
+    const ghost = () => el('span', { className: 'ibtn ghost' });
     if (canEdit && !p.exit_date) {
-      act.append(el('a', { className: 'btn small secondary', href: '/?person=' + p.id, title: 'jetzt im Studio aufnehmen', textContent: '📷' }));
-      const via = p.email ? '✉' : p.phone ? '💬' : '🔗';
-      act.append(el('button', { type: 'button', className: 'small', textContent: `${via} Link senden`,
-        title: p.email ? 'neuen Aufnahme-Link per E-Mail senden' : p.phone ? 'neuen Aufnahme-Link per WhatsApp senden' : 'neuen Aufnahme-Link erzeugen und kopieren',
-        onclick: (e) => sendOne(p, e.target, msg) }));
-      if (p.latest_portrait) act.append(el('button', { type: 'button', className: 'small danger', textContent: '🗑 Aufnahme',
-        title: 'aktuelle Aufnahme löschen', onclick: () => deleteLatest(p) }));
-    }
+      act.append(iconBtn('index', 'blue', 'Jetzt im Studio aufnehmen', null, '/?person=' + p.id));
+      const [ic, how] = p.email ? ['mail', 'per E-Mail senden'] : p.phone ? ['chat', 'per WhatsApp senden'] : ['invites', 'erzeugen und kopieren'];
+      act.append(iconBtn(ic, 'green', 'Neuen Aufnahme-Link ' + how, (e) => sendOne(p, e.currentTarget, msg)));
+      act.append(p.latest_portrait ? iconBtn('trash', 'red', 'Aktuelle Aufnahme löschen', () => deleteLatest(p)) : ghost());
+    } else act.append(ghost(), ghost(), ghost());
+    act.append(isAdmin ? iconBtn('edit', 'gray', 'Person bearbeiten', () => edit(p)) : ghost());
     act.append(msg);
     const tr = el('tr', {},
       el('td', {}, p.thumb ? el('a', { href: '/gallery.html' }, el('img', { src: p.thumb, alt: '', loading: 'lazy' })) : el('div', { className: 'ph', textContent: '👤' })),
@@ -296,8 +294,7 @@ function render() {
       el('td', { textContent: p.unit || '' }),
       el('td', {}, p.email ? el('div', { textContent: p.email }) : null, p.phone ? el('div', { className: 'muted', textContent: p.phone }) : null),
       el('td', {}, ...status),
-      act,
-      el('td', {}, isAdmin ? el('button', { type: 'button', className: 'small secondary', textContent: 'bearbeiten', onclick: () => edit(p) }) : null));
+      act);
     return tr;
   }));
   $('#count').textContent = all.length ? `${items.length} von ${all.length} Person(en)` : 'Noch keine Personen.' + (isAdmin ? ' Oben „＋ Person erfassen“ oder unten importieren.' : '');
@@ -308,7 +305,7 @@ async function sendOne(p, btn, msg) {
   let channel = p.email ? 'mail' : p.phone ? 'whatsapp' : 'link';
   // WhatsApp-Fenster sofort (noch im Klick) öffnen – nach await würde es der Popup-Blocker stoppen
   const win = channel === 'whatsapp' ? window.open('', '_blank') : null;
-  btn.disabled = true; msg.className = 'rowmsg muted'; msg.textContent = '⏳';
+  btn.disabled = true; msg.className = 'rowmsg'; msg.textContent = '';
   try {
     let r;
     try { r = await api('/api/persons/invite', { method: 'POST', json: { ids: [p.id], channel } }); }
@@ -318,9 +315,11 @@ async function sendOne(p, btn, msg) {
     }
     const x = r.results[0];
     if (x.status === 'error') throw new Error(x.error);
-    if (channel === 'mail') { msg.className = 'rowmsg ok'; msg.textContent = '✔ Mail gesendet'; }
-    else if (channel === 'whatsapp') { win.location = x.whatsapp_url; msg.className = 'rowmsg ok'; msg.textContent = '✔ WhatsApp geöffnet'; }
-    else { await copyText(x.link); msg.className = 'rowmsg ok'; msg.textContent = '✔ Link kopiert'; }
+    let done = 'Mail gesendet';
+    if (channel === 'whatsapp') { win.location = x.whatsapp_url; done = 'WhatsApp geöffnet'; }
+    else if (channel === 'link') { await copyText(x.link); done = 'Link kopiert'; }
+    // Erfolg am Symbol zeigen (Haken), Text nur als Tooltip – die Spalte bleibt ruhig
+    btn.classList.add('done'); btn.title = '✔ ' + done; btn.replaceChildren(icon('check')); msg.textContent = '';
     setTimeout(load, 1500);
   } catch (e) { win?.close(); msg.className = 'rowmsg err'; msg.textContent = e.message; }
   finally { btn.disabled = false; }

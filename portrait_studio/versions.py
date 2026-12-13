@@ -1,16 +1,22 @@
-"""SP-65: Master und Versionen (ADR-027).
+"""SP-65/SP-67: Master und Versionen (ADR-027, ADR-028).
 
 Master = bereinigte, freigestellte Vorlage eines Portraits (``cutout.png`` + optional ``adjust.json``): ausgerichtet,
 Belichtung/Weißabgleich normalisiert. Versionen ohne KI (Format, Größe, DPI, Hintergrund, Retusche) berechnet
-``render.py`` beim Abruf – sie sind immer aktuell. KI-Versionen (Veredelung, optional Kleidungswechsel) werden hier aus
-dem Master mit dem aktuellen Standard-Hintergrund erzeugt und als ``enhanced.jpg`` gespeichert. Ihre Grundlage
-(Hintergrund, Prompt-Prüfsumme, Kleidung) steht in ``meta.json`` unter ``ai_basis``; weicht sie vom aktuellen Stand ab,
-gilt die KI-Version als veraltet und kann neu erzeugt werden.
+``render.py`` beim Abruf – sie sind immer aktuell.
 
-Eingabe/Ausgabe: Job-Ordner + Konfiguration; schreibt nur ``enhanced.jpg`` und ``meta.json``.
-Grenzen: KI-Aufruf über ``pipeline.enhance_openai`` (Netz, Kosten); Fehler werden gemeldet, der Master bleibt unberührt.
-Hautton/Identität: der Prompt verbietet Änderungen daran (enhance_openai.safe_prompt); Kleidungswechsel nur, wenn
-ausdrücklich gewählt (ADR-022).
+KI-Versionen werden aus dem Master mit dem aktuellen Standard-Hintergrund erzeugt und gespeichert. Seit 1.3 gibt es
+je Bild bis zu ZWEI, unabhängig voneinander (ADR-028):
+
+- ``ai``       – KI-Veredelung (Licht, Schärfe; Kleidung bleibt) -> ``enhanced.jpg``
+- ``clothing`` – zusätzlich vereinheitlichte Kleidung            -> ``clothing.jpg`` (nur ausdrücklich, ADR-022)
+
+``meta.json`` -> ``ai_versions`` = {variante: {basis, generated, label?}}. ``basis`` (Hintergrund, Prompt-Prüfsumme)
+zeigt, ob die Version veraltet ist. Ältere Ordner (eine KI-Version in ``enhanced.jpg`` + ``ai_basis``/``ai_options``)
+stellt ``migrate`` einmalig um (idempotent).
+
+Eingabe/Ausgabe: Job-Ordner + Konfiguration; schreibt nur die beiden KI-Dateien und ``meta.json``.
+Grenzen: KI-Aufruf über ``pipeline.enhance_openai`` (Netz, Kosten); Fehler werden gemeldet, der Master und eine
+bestehende Version bleiben unberührt. Hautton/Identität: der Prompt verbietet Änderungen daran.
 """
 from __future__ import annotations
 
@@ -23,55 +29,89 @@ import numpy as np
 
 from .pipeline import compose
 from .pipeline.io import encode_image
-from .render import load_rgba
+from .render import VARIANT_FILES, load_rgba
+
+VARIANTS = tuple(VARIANT_FILES)          # ("ai", "clothing")
+LABELS = {"ai": "KI-Veredelung", "clothing": "Kleidung"}
 
 
 def prompt_hash(prompt: str) -> str:
     return hashlib.sha256(" ".join((prompt or "").split()).encode()).hexdigest()[:16]
 
 
-def basis(background: str, prompt: str, clothing: bool, clothing_label: str = "") -> dict:
-    """Grundlage einer KI-Version: daraus wird „veraltet“ abgeleitet. ``clothing_label`` (z. B. „Sakko & Hemd“) ist nur
-    die Anzeige in der Galerie und zählt nicht für „veraltet“ (die Vorgabe selbst steckt in der Prompt-Prüfsumme)."""
-    b = {"background": background, "prompt": prompt_hash(prompt), "clothing": bool(clothing)}
-    if clothing and clothing_label:
-        b["clothing_label"] = clothing_label
-    return b
+def basis(background: str, prompt: str) -> dict:
+    """Grundlage einer KI-Version: daraus wird „veraltet“ abgeleitet."""
+    return {"background": background, "prompt": prompt_hash(prompt)}
 
 
-def clothing_label(meta: dict, fallback: str) -> str | None:
-    """Galerie-Label der Kleidungs-Version: das bei der Erzeugung gemerkte Label, sonst ``fallback``; None ohne
-    Kleidungswechsel."""
-    if not (meta.get("ai_enhanced") and uses_clothing(meta)):
-        return None
-    return (meta.get("ai_basis") or {}).get("clothing_label") or fallback or "Kleidung"
+def _write_meta(job_dir: Path, meta: dict) -> None:
+    meta["ai_enhanced"] = bool(meta.get("ai_versions"))
+    meta["ai_options"] = ["clothing"] if "clothing" in (meta.get("ai_versions") or {}) else []
+    (job_dir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
+
+
+def migrate(job_dir: Path) -> dict:
+    """Alt -> neu (eine KI-Version in enhanced.jpg, ``ai_basis``/``ai_options``) und Meta zurückgeben. Idempotent."""
+    try:
+        meta = json.loads((job_dir / "meta.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    if "ai_versions" in meta:
+        return meta
+    out: dict = {}
+    old = meta.pop("ai_basis", None)
+    generated = meta.pop("ai_generated", None) or meta.get("created")
+    enhanced = job_dir / VARIANT_FILES["ai"]
+    if enhanced.exists():
+        variant = "clothing" if "clothing" in (meta.get("ai_options") or []) else "ai"
+        if variant == "clothing":
+            enhanced.replace(job_dir / VARIANT_FILES["clothing"])
+        entry: dict = {"basis": {k: old[k] for k in ("background", "prompt") if k in old} if old else None,
+                       "generated": generated}
+        if old and old.get("clothing_label"):
+            entry["label"] = old["clothing_label"]
+        out[variant] = entry
+    meta["ai_versions"] = out
+    _write_meta(job_dir, meta)
+    return meta
+
+
+def migrate_all(jobs_dir: Path) -> int:
+    """Beim Start: alle Ordner umstellen. Gibt die Anzahl der Ordner mit KI-Version zurück."""
+    if not jobs_dir.is_dir():
+        return 0
+    return sum(bool(migrate(d).get("ai_versions")) for d in jobs_dir.iterdir() if (d / "meta.json").exists())
 
 
 def read_meta(job_dir: Path) -> dict:
-    try:
-        return json.loads((job_dir / "meta.json").read_text())
-    except (OSError, ValueError):
-        return {}
+    return migrate(job_dir)
 
 
-def has_ai(job_dir: Path) -> bool:
-    return (job_dir / "enhanced.jpg").exists()
-
-
-def uses_clothing(meta: dict) -> bool:
-    return "clothing" in (meta.get("ai_options") or [])
-
-
-def ai_state(job_dir: Path, current: dict) -> dict | None:
-    """None ohne KI-Version, sonst {outdated, reasons, basis, created}. ``current`` = basis() mit dem heutigen Stand
-    (Hintergrund, Prompt der Gruppe [+ Kleidung, falls die Version mit Kleidung erzeugt wurde])."""
-    if not has_ai(job_dir):
-        return None
+def present(job_dir: Path) -> list[str]:
+    """Vorhandene KI-Varianten (Datei existiert)."""
     meta = read_meta(job_dir)
-    old = meta.get("ai_basis")
+    return [v for v in VARIANTS if v in (meta.get("ai_versions") or {}) and (job_dir / VARIANT_FILES[v]).exists()]
+
+
+def clothing_label(meta: dict, fallback: str) -> str | None:
+    """Galerie-Label der Kleidungs-Version: das bei der Erzeugung gemerkte Label, sonst ``fallback``; None ohne."""
+    entry = (meta.get("ai_versions") or {}).get("clothing")
+    if entry is None:
+        return None
+    return entry.get("label") or fallback or "Kleidung"
+
+
+def state(job_dir: Path, variant: str, current: dict) -> dict | None:
+    """None ohne diese Version, sonst {outdated, reasons, created, label}. ``current`` = basis() mit dem heutigen
+    Stand (Hintergrund, Prompt der Gruppe [+ Kleidungsvorgabe bei ``clothing``])."""
+    meta = read_meta(job_dir)
+    entry = (meta.get("ai_versions") or {}).get(variant)
+    if entry is None or not (job_dir / VARIANT_FILES[variant]).exists():
+        return None
+    old = entry.get("basis")
     reasons = []
     if old is None:
-        # Ältere KI-Versionen (vor SP-65): nur der Hintergrund ist bekannt
+        # Vor 1.1 erzeugt: nur der Hintergrund der Aufnahme ist bekannt
         if meta.get("background") and meta["background"] != current["background"]:
             reasons.append("Standard-Hintergrund geändert")
         else:
@@ -80,9 +120,10 @@ def ai_state(job_dir: Path, current: dict) -> dict | None:
         if old.get("background") != current["background"]:
             reasons.append("Standard-Hintergrund geändert")
         if old.get("prompt") != current["prompt"]:
-            reasons.append("KI-Anweisung bzw. Kleidungsvorgabe geändert")
-    return {"outdated": bool(reasons), "reasons": reasons, "basis": old,
-            "clothing": uses_clothing(meta), "created": meta.get("ai_generated") or meta.get("created")}
+            reasons.append("Kleidungsvorgabe bzw. KI-Anweisung geändert" if variant == "clothing"
+                           else "KI-Anweisung geändert")
+    return {"outdated": bool(reasons), "reasons": reasons, "created": entry.get("generated"),
+            "label": entry.get("label")}
 
 
 def master_rgb(job_dir: Path, bg_name: str, backgrounds_dir: Path) -> np.ndarray:
@@ -96,10 +137,25 @@ def master_rgb(job_dir: Path, bg_name: str, backgrounds_dir: Path) -> np.ndarray
     return compose.composite(rgba[..., :3], rgba[..., 3], bg)
 
 
-def regenerate(job_dir: Path, bg_name: str, backgrounds_dir: Path, cfg, prompt: str, clothing: bool,
-               enhance_fn=None, clothing_label: str = "") -> dict:
-    """KI-Version aus dem Master neu erzeugen. Rückgabe: usage-Dict für ai_usage (ok/error/Tokens).
-    Wirft bei KI-Fehlern NICHT – der Master bleibt, die alte KI-Version auch (Aufrufer meldet den Fehler)."""
+def store(job_dir: Path, variant: str, image: np.ndarray, bg_name: str, prompt: str, label: str = "") -> None:
+    """KI-Bild einer Variante atomar speichern und in meta.json vermerken (auch beim Hochladen benutzt)."""
+    if variant not in VARIANTS:
+        raise ValueError(f"Variante muss eine von {VARIANTS} sein")
+    tmp = job_dir / (VARIANT_FILES[variant] + ".tmp")
+    tmp.write_bytes(encode_image(np.ascontiguousarray(image), "JPEG", quality=95, ai_edited=True))
+    tmp.replace(job_dir / VARIANT_FILES[variant])  # atomar: Abrufe sehen nie eine halbe Datei
+    meta = read_meta(job_dir)
+    entry: dict = {"basis": basis(bg_name, prompt), "generated": time.time()}
+    if variant == "clothing" and label:
+        entry["label"] = label
+    meta.setdefault("ai_versions", {})[variant] = entry
+    _write_meta(job_dir, meta)
+
+
+def regenerate(job_dir: Path, variant: str, bg_name: str, backgrounds_dir: Path, cfg, prompt: str,
+               enhance_fn=None, label: str = "") -> dict:
+    """Eine KI-Variante aus dem Master neu erzeugen. Rückgabe: usage-Dict für ai_usage (ok/error/Tokens).
+    Wirft bei KI-Fehlern NICHT – Master und bisherige Version bleiben (Aufrufer meldet den Fehler)."""
     if enhance_fn is None:
         from .pipeline import enhance_openai
         enhance_fn = enhance_openai.enhance
@@ -111,22 +167,13 @@ def regenerate(job_dir: Path, bg_name: str, backgrounds_dir: Path, cfg, prompt: 
         usage.update(ok=False, error=str(exc)[:300])
         return usage
     usage["ok"] = True
-    tmp = job_dir / "enhanced.jpg.tmp"
-    tmp.write_bytes(encode_image(np.ascontiguousarray(out), "JPEG", quality=95, ai_edited=True))
-    tmp.replace(job_dir / "enhanced.jpg")  # atomar: Abrufe sehen nie eine halbe Datei
-    meta = read_meta(job_dir)
-    meta.update(ai_enhanced=True, ai_options=["clothing"] if clothing else [],
-                ai_basis=basis(bg_name, prompt, clothing, clothing_label),
-                ai_generated=time.time())
-    (job_dir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
+    store(job_dir, variant, out, bg_name, prompt, label)
     return usage
 
 
-def remove_ai(job_dir: Path) -> None:
-    """KI-Version verwerfen – danach gilt wieder der Master."""
-    (job_dir / "enhanced.jpg").unlink(missing_ok=True)
+def remove(job_dir: Path, variant: str) -> None:
+    """Eine KI-Variante verwerfen – die andere bleibt; ohne KI-Version gilt wieder der Master."""
+    (job_dir / VARIANT_FILES[variant]).unlink(missing_ok=True)
     meta = read_meta(job_dir)
-    for k in ("ai_basis", "ai_generated"):
-        meta.pop(k, None)
-    meta.update(ai_enhanced=False, ai_options=[])
-    (job_dir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
+    (meta.get("ai_versions") or {}).pop(variant, None)
+    _write_meta(job_dir, meta)

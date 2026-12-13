@@ -1,0 +1,114 @@
+<!doctype html>
+<!-- Export & Druckbogen (seit 1.3 eigener Menüpunkt, Wunsch 2026-12-13). Auswahl aus der Galerie. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Export – Portrait-Studio</title>
+<link rel="stylesheet" href="/app.css?v=53">
+<style>
+  fieldset { border:1px solid var(--line); border-radius:10px; margin:10px 0 0; padding:8px 12px; }
+  legend { color: var(--muted); font-size:.85rem; padding: 0 4px; }
+</style>
+</head>
+<body>
+<main class="wide">
+  <div class="page-head"><div><h1>Export</h1>
+    <p class="hint">Bilder im gewünschten Ausgabeprofil herunterladen oder als Druckbogen ausgeben. Einzelne Bilder
+      wählst du in der <a href="/gallery.html">Galerie</a> aus.</p></div></div>
+  <div class="card">
+    <h2>Ausgabe</h2>
+    <p class="hint">Bilder werden jetzt im gewählten Ausgabeprofil erzeugt (Größe, DPI, Hintergrund, Dateiname).
+      „Neu“ = noch nie exportiert. Nur freigegebene Bilder verlassen das System.</p>
+    <label for="x-preset">Ausgabeprofil</label><select id="x-preset"></select>
+    <div class="row" id="x-custom" hidden>
+      <div><label for="x-bg">Hintergrund</label><select id="x-bg"></select></div>
+      <div><label for="x-fmt">Format</label><select id="x-fmt">
+        <option value="4:5">4:5 (Standard, 1024×1280)</option><option value="1:1">1:1 (1024×1024)</option><option value="2:3">2:3 (853×1280)</option></select></div>
+      <div><label for="x-type">Dateityp</label><select id="x-type">
+        <option value="jpg">JPG</option><option value="png">PNG</option><option value="cutout">freigestellt (PNG, ohne Hintergrund)</option></select></div>
+      <div><label for="x-rt">Retusche</label><select id="x-rt" title="leicht: Haut glätten, Glanz mindern, Augenweiß/Zähne dezent – der Hautton bleibt unverändert"><option value="none">keine</option><option value="light">leicht</option></select></div>
+    </div>
+    <label for="x-variant">Version (bei Bildern mit KI-Versionen)</label>
+    <select id="x-variant"><option value="">Standard (Kleidung, sonst KI-Veredelung, sonst Master)</option>
+      <option value="ai">KI-Veredelung (ohne Kleidungswechsel)</option><option value="clothing">Kleidungs-Version, wo vorhanden</option>
+      <option value="master">Master (ohne KI)</option></select>
+    <fieldset>
+      <legend>Welche Bilder?</legend>
+      <label class="inline"><input type="radio" name="scope" value="selected"> <span id="sel-label">in der Galerie ausgewählte (0)</span></label>
+      <label class="inline"><input type="radio" name="scope" value="new" checked> nur neue</label>
+      <label class="inline"><input type="radio" name="scope" value="all"> alle</label>
+      <select id="group" style="width:auto;margin-left:8px"><option value="">alle Gruppen</option>
+        <option value="mitarbeitende">Mitarbeitende</option><option value="bewohnende">Bewohnende</option></select>
+    </fieldset>
+    <div class="row" style="align-items:end">
+      <div><label for="pr-layout">Druckbogen (in der Galerie ausgewählte)</label><select id="pr-layout"></select></div>
+      <div><button id="print" type="button" class="secondary" style="margin:0">🖨 PDF erstellen</button></div>
+    </div>
+    <div class="row">
+      <button id="export" type="button">⬇ Exportieren</button>
+    </div>
+    <div id="x-msg"></div>
+  </div>
+
+
+</main>
+<script src="/app.js?v=53"></script>
+<script>
+// Export & Druck (seit 1.3 eigene Seite, vorher Karte in der Galerie). Auswahl kommt aus der Galerie (sessionStorage).
+let selected = [];
+try { selected = JSON.parse(sessionStorage.getItem('exportIds') || '[]'); } catch { selected = []; }
+const GROUPS = { mitarbeitende: 'Mitarbeitende', bewohnende: 'Bewohnende' };
+nav('export.html');
+fillBackgrounds($('#x-bg'));
+$('#sel-label').textContent = `in der Galerie ausgewählte (${selected.length})`;
+if (selected.length && new URLSearchParams(location.search).get('from') === 'gallery')
+  document.querySelector('input[name=scope][value=selected]').checked = true;
+const MM = (px, dpi) => Math.round(px / dpi * 25.4);
+api('/api/output-presets').then(({ presets }) => {
+  $('#x-preset').replaceChildren(...presets.map(p => {
+    const h = Math.round(p.width * { '4:5': 5 / 4, '1:1': 1, '2:3': 3 / 2 }[p.fmt]);
+    return new Option(`${p.name} – ${p.width}×${h} px, ${p.dpi} dpi (${MM(p.width, p.dpi)}×${MM(h, p.dpi)} mm)`, p.id);
+  }), new Option('Benutzerdefiniert …', ''));
+});
+$('#x-preset').addEventListener('change', () => { $('#x-custom').hidden = $('#x-preset').value !== ''; });
+const exportOpts = () => ({ ...($('#x-preset').value ? { preset: $('#x-preset').value }
+  : { bg: $('#x-bg').value, fmt: $('#x-fmt').value, type: $('#x-type').value, retouch: $('#x-rt').value }), variant: $('#x-variant').value });
+async function doExport(scope, ids, opts, msgBox) {
+  say(msgBox, 'muted', '⏳ Bilder werden erzeugt …');
+  try {
+    const n = await downloadPost('/api/export', { scope, ids: ids.join(','), ...opts, group: scope === 'selected' ? '' : $('#group').value });
+    say(msgBox, 'ok', `✔ ${n} Bild(er) exportiert.`);
+  } catch (e) { say(msgBox, 'err', e.message); }
+}
+// SP-36: Druckbogen-PDF
+api('/api/print-layouts').then(({ layouts }) => {
+  $('#pr-layout').replaceChildren(...layouts.map(l => new Option(l.name, l.id)));
+});
+async function printPdf(body, box) {
+  say(box, 'muted', '⏳ PDF wird erstellt …');
+  try {
+    const r = await authFetch('/api/print', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || r.statusText); }
+    const url = URL.createObjectURL(await r.blob());
+    // Als Download speichern (window.open nach await würde vom Popup-Blocker gestoppt)
+    const name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'druckbogen.pdf';
+    const a = el('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    const skipped = +(r.headers.get('x-skipped') || 0);
+    say(box, 'ok', `✔ ${r.headers.get('x-printed-count')} Einträge im PDF` + (skipped ? `, ${skipped} ohne Foto übersprungen.` : '.'));
+  } catch (e) { say(box, 'err', e.message); }
+}
+$('#print').onclick = () => {
+  if (!selected.length) return say($('#x-msg'), 'err', 'Bitte zuerst in der Galerie Bilder auswählen.');
+  printPdf({ layout_id: +$('#pr-layout').value, portrait_ids: selected }, $('#x-msg'));
+};
+$('#export').onclick = () => {
+  const scope = document.querySelector('input[name=scope]:checked').value;
+  if (scope === 'selected' && !selected.length) return say($('#x-msg'), 'err', 'Bitte zuerst in der Galerie Bilder auswählen.');
+  if (scope === 'all' && !confirm('Alle Portraits exportieren' + ($('#group').value ? ` (Gruppe ${GROUPS[$('#group').value]})` : '') + '?')) return;
+  doExport(scope, selected, exportOpts(), $('#x-msg'));
+};
+</script>
+</body>
+</html>

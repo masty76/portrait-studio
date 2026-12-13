@@ -8,10 +8,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Galerie – Portrait-Studio</title>
-<link rel="stylesheet" href="/app.css?v=52">
+<link rel="stylesheet" href="/app.css?v=53">
 <style>
   .ver { margin: 10px 0; padding: 12px; background: var(--sunken); border-radius: 10px; }
-  .ver .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .ver figure { margin: 0; } .ver figure img { border-radius: 8px; cursor: pointer; }
   .ver figcaption { font-size: .82rem; margin-top: 4px; }
   .ver ul { margin: 6px 0 0; padding-left: 18px; font-size: .88rem; }
@@ -20,6 +19,11 @@
   .bar > input, .bar > select { flex: 1 1 150px; width:auto; }
   .bar button { width:auto; margin:0; padding:10px 14px; }
   #count { margin: 10px 0 0; }
+  .selbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; position:sticky; top:8px; z-index:5; }
+  .selbar .sp { flex:1; } .selbar button, .selbar a.btn { width:auto; margin:0; padding:8px 14px; }
+  .ver .trio { display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; }
+  .ver .act { display:flex; flex-wrap:wrap; gap:6px; }
+  .ver .act button { width:auto; margin:6px 0 0; padding:6px 10px; font-size:.82rem; }
   .tile .tags { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
   .badge.cur { background:#dcfce7; color:#166534; } .badge.old { background:#e5e7eb; color:#4b5563; }
   .badge.cloth { background:#ede9fe; color:#5b21b6; }
@@ -42,66 +46,17 @@
       <select id="status"><option value="">alle Status</option><option value="pending">zu prüfen</option><option value="approved">freigegeben</option></select>
       <label class="inline"><input type="checkbox" id="onlynew"> nur neue</label>
       <label class="inline" id="mine-box" hidden><input type="checkbox" id="mine"> nur meine</label>
+      <label class="inline"><input type="checkbox" id="all"> alle sichtbaren auswählen</label>
     </div>
     <p id="count" class="muted"></p>
   </div>
 
-  <div class="card">
-    <h2>Exportieren</h2>
-    <p class="hint">Bilder werden jetzt im gewählten Ausgabeprofil erzeugt (Größe, DPI, Hintergrund, Dateiname).
-      „Neu“ = noch nie exportiert. Profile verwalten Admins unter Einstellungen.</p>
-    <label for="x-preset">Ausgabeprofil</label><select id="x-preset"></select>
-    <div class="row" id="x-custom" hidden>
-      <div><label for="x-bg">Hintergrund</label><select id="x-bg"></select></div>
-      <div><label for="x-fmt">Format</label><select id="x-fmt">
-        <option value="4:5">4:5 (Standard, 1024×1280)</option><option value="1:1">1:1 (1024×1024)</option><option value="2:3">2:3 (853×1280)</option></select></div>
-      <div><label for="x-type">Dateityp</label><select id="x-type">
-        <option value="jpg">JPG</option><option value="png">PNG</option><option value="cutout">freigestellt (PNG, ohne Hintergrund)</option></select></div>
-      <div><label for="x-rt">Retusche</label><select id="x-rt" title="leicht: Haut glätten, Glanz mindern, Augenweiß/Zähne dezent – der Hautton bleibt unverändert"><option value="none">keine</option><option value="light">leicht</option></select></div>
-    </div>
-    <fieldset>
-      <legend>Welche Bilder?</legend>
-      <label class="inline"><input type="radio" name="scope" value="selected" checked> <span id="sel-label">ausgewählte (0)</span></label>
-      <label class="inline"><input type="radio" name="scope" value="new"> nur neue</label>
-      <label class="inline"><input type="radio" name="scope" value="all"> alle</label>
-      <label class="inline"><input type="checkbox" id="all"> alle sichtbaren auswählen</label>
-    </fieldset>
-    <div class="row" style="align-items:end">
-      <div><label for="pr-layout">Druckbogen (ausgewählte)</label><select id="pr-layout"></select></div>
-      <div><button id="print" type="button" class="secondary" style="margin:0">🖨 PDF erstellen</button></div>
-    </div>
-    <div class="row">
-      <button id="export" type="button">⬇ Exportieren</button>
-      <button id="del" type="button" class="edit-only danger" disabled>🗑 Ausgewählte löschen</button>
-    </div>
-    <div id="x-msg"></div>
-  </div>
-
-  <!-- SP-47: Bestandsfotos aus ZIP (seit 1.2 in der Galerie, Wunsch) -->
-  <div class="card" id="pimp" hidden>
-    <h2>Bestandsfotos importieren (ZIP)</h2>
-    <p class="hint">Vorhandene Fotos als ZIP hochladen. Zuordnung über den Dateinamen: Personalnummer
-      (<code>4711.jpg</code>, <code>4711_Muster.jpg</code>) oder Name (<code>Erika Muster.jpg</code>). Jedes Foto
-      durchläuft dieselbe Verarbeitung wie eine Aufnahme (ohne KI). Höchstens 300 Fotos pro ZIP.</p>
-    <label class="btn secondary" for="pimp-file">ZIP wählen …</label>
-    <input type="file" id="pimp-file" accept=".zip,application/zip">
-    <label class="inline"><input type="checkbox" id="pimp-replace"> auch Personen, die schon ein Portrait haben (neues Foto kommt dazu)</label>
-    <div id="pimp-prev"></div>
-    <button type="button" id="pimp-go" hidden>Importieren</button>
-    <div id="pimp-msg"></div>
-  </div>
-  <!-- SP-65: KI-Versionen gesammelt neu erzeugen (Admins) -->
-  <div class="card" id="regen-card" hidden>
-    <h2>KI-Versionen neu erzeugen</h2>
-    <p class="hint">Formate, Größen und Hintergründe werden immer aktuell aus dem Master berechnet. KI-Versionen
-      (Veredelung, Kleidungswechsel) sind gespeichert und werden <b>veraltet</b>, wenn sich der Standard-Hintergrund
-      oder die KI-Anweisung/Kleidungsvorgabe ändert. Jede Neu-Erzeugung ist ein kostenpflichtiger KI-Aufruf;
-      der Kleidungswechsel bleibt je Bild so, wie er gewählt war.</p>
-    <div class="row">
-      <button type="button" id="rg-outdated" class="secondary">Veraltete neu erzeugen</button>
-      <button type="button" id="rg-all" class="secondary">Alle KI-Versionen neu erzeugen</button>
-    </div>
-    <div id="rg-msg"></div>
+  <!-- Auswahl: Export/Druck auf eigener Seite (export.html), Löschen hier -->
+  <div class="card selbar" id="selbar" hidden>
+    <b id="sel-count"></b><span class="sp"></span>
+    <a class="btn" id="to-export" href="/export.html?from=gallery">⬇ Exportieren / Druckbogen …</a>
+    <button type="button" id="del" class="edit-only danger">🗑 Löschen</button>
+    <button type="button" id="sel-clear" class="secondary">Auswahl aufheben</button>
   </div>
 
   <div id="grid" class="grid"></div>
@@ -118,7 +73,10 @@
     <div><label for="d-type">Typ</label><select id="d-type"><option value="jpg">JPG</option><option value="png">PNG</option><option value="cutout">freigestellt</option></select></div>
     <div><label for="d-rt">Retusche</label><select id="d-rt" title="leicht: Haut glätten, Glanz mindern, Augenweiß/Zähne dezent – der Hautton bleibt unverändert"><option value="none">keine</option><option value="light">leicht</option></select></div>
   </div>
-  <label class="inline" id="d-noai-box" hidden><input type="checkbox" id="d-noai"> Original ohne KI-Bearbeitung</label>
+  <div id="d-noai-box" hidden><label for="d-variant">Version für Vorschau und Export</label>
+    <select id="d-variant"><option value="">Standard (Kleidung, sonst KI-Veredelung)</option>
+      <option value="ai">KI-Veredelung</option><option value="clothing">Kleidungs-Version</option>
+      <option value="master">Master (ohne KI)</option></select></div>
   <!-- SP-46: Ausschnitt nachjustieren (gilt für alle Exporte/Anbindungen) + Kommentar -->
   <details id="d-adj" class="edit-only">
     <summary>✂ Ausschnitt anpassen</summary>
@@ -162,13 +120,12 @@
   <button id="d-exit" type="button" class="edit-only danger">🚪 Person ausgetreten – alle Bilder löschen</button>
 </dialog>
 
-<script src="/app.js?v=51"></script>
+<script src="/app.js?v=53"></script>
 <script>
 let items = [], selected = new Set(), current = null, isAdmin = false;
 const SRC = { studio: 'Studio', invite: 'Einladung', import: 'Bestandsfoto (Import)' };
 
-nav('gallery.html').then(me => { isAdmin = me.role === 'admin'; $('#mine-box').hidden = $('#pimp').hidden = !isAdmin; refreshRegenCard(); });
-fillBackgrounds($('#x-bg'));
+nav('gallery.html').then(me => { isAdmin = me.role === 'admin'; $('#mine-box').hidden = !isAdmin; });
 fillBackgrounds($('#d-bg'));
 
 // SP-35: Ausgabeprofile; "" = benutzerdefiniert (Hintergrund/Format/Typ einzeln)
@@ -176,14 +133,13 @@ const MM = (px, dpi) => Math.round(px / dpi * 25.4);
 let outPresets = [];
 api('/api/output-presets').then(({ presets }) => {
   outPresets = presets;
-  for (const sel of [$('#x-preset'), $('#d-preset')]) {
+  for (const sel of [$('#d-preset')]) {
     sel.replaceChildren(...presets.map(p => {
       const h = Math.round(p.width * { '4:5': 5 / 4, '1:1': 1, '2:3': 3 / 2 }[p.fmt]);
       return new Option(`${p.name} – ${p.width}×${h} px, ${p.dpi} dpi (${MM(p.width, p.dpi)}×${MM(h, p.dpi)} mm)`, p.id);
     }), new Option('Benutzerdefiniert …', ''));
   }
 });
-$('#x-preset').addEventListener('change', () => { $('#x-custom').hidden = $('#x-preset').value !== ''; });
 $('#d-preset').addEventListener('change', () => { $('#d-opts').hidden = $('#d-preset').value !== ''; $('#d-img').src = previewUrl(); });
 const exportOpts = (pfx) => $(`#${pfx}-preset`).value
   ? { preset: $(`#${pfx}-preset`).value }
@@ -213,7 +169,7 @@ function render() {
         el('span', { className: 'muted', textContent: [GROUP[p.group], SRC[p.source], fmtDate(p.created, false)].filter(Boolean).join(' · ') }),
         el('div', { className: 'tags' },
           el('span', { className: 'badge ' + VERSION_CLS[p.version], textContent: p.version, title: VERSION_TIP[p.version] }),
-          p.ai_enhanced ? el('span', { className: 'badge ai', textContent: 'KI' }) : null,
+          (p.variants || []).includes('ai') ? el('span', { className: 'badge ai', textContent: 'KI', title: 'KI-Veredelung vorhanden' }) : null,
           p.clothing_label ? el('span', { className: 'badge cloth', textContent: '👔 ' + p.clothing_label,
             title: 'Version mit vereinheitlichter Kleidung (KI)' }) : null)));
   }));
@@ -223,11 +179,12 @@ function render() {
 }
 
 function updateBar() {
-  $('#del').disabled = !selected.size;
-  $('#sel-label').textContent = `ausgewählte (${selected.size})`;
+  $('#selbar').hidden = !selected.size;
+  $('#sel-count').textContent = `${selected.size} ausgewählt`;
   $('#all').checked = items.length > 0 && selected.size === items.length;
-  if (selected.size) document.querySelector('input[name=scope][value=selected]').checked = true;
+  sessionStorage.setItem('exportIds', JSON.stringify([...selected]));  // übernimmt die Export-Seite
 }
+$('#sel-clear').onclick = () => { selected.clear(); render(); };
 
 async function doExport(scope, ids, opts, msgBox) {
   say(msgBox, 'muted', '⏳ Bilder werden erzeugt …');
@@ -239,40 +196,10 @@ async function doExport(scope, ids, opts, msgBox) {
   } catch (e) { say(msgBox, 'err', e.message); }
 }
 
-// SP-36: Druckbogen-PDF
-api('/api/print-layouts').then(({ layouts }) => {
-  $('#pr-layout').replaceChildren(...layouts.map(l => new Option(l.name, l.id)));
-});
-async function printPdf(body, box) {
-  say(box, 'muted', '⏳ PDF wird erstellt …');
-  try {
-    const r = await authFetch('/api/print', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || r.statusText); }
-    const url = URL.createObjectURL(await r.blob());
-    // Als Download speichern (window.open nach await würde vom Popup-Blocker gestoppt)
-    const name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'druckbogen.pdf';
-    const a = el('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    const skipped = +(r.headers.get('x-skipped') || 0);
-    say(box, 'ok', `✔ ${r.headers.get('x-printed-count')} Einträge im PDF` + (skipped ? `, ${skipped} ohne Foto übersprungen.` : '.'));
-  } catch (e) { say(box, 'err', e.message); }
-}
-$('#print').onclick = () => {
-  if (!selected.size) return say($('#x-msg'), 'err', 'Bitte zuerst Bilder auswählen.');
-  printPdf({ layout_id: +$('#pr-layout').value, portrait_ids: [...selected] }, $('#x-msg'));
-};
-
-$('#export').onclick = () => {
-  const scope = document.querySelector('input[name=scope]:checked').value;
-  if (scope === 'selected' && !selected.size) return say($('#x-msg'), 'err', 'Bitte zuerst Bilder auswählen (Häkchen oben links im Bild).');
-  if (scope === 'all' && !confirm('Alle Portraits exportieren' + ($('#group').value ? ` (Gruppe ${GROUP[$('#group').value]})` : '') + '?')) return;
-  doExport(scope, [...selected], exportOpts('x'), $('#x-msg'));
-};
-
 // Detailansicht: Vorschau folgt der Auswahl von Hintergrund/Format/Typ
 function detailOpts() {  // SP-11: bei KI-Bildern wahlweise das unveränderte Original
   const o = exportOpts('d');
-  if (current && current.ai_enhanced && $('#d-noai').checked) o.ai = 'false';
+  if (current && current.ai_enhanced && $('#d-variant').value) o.v = $('#d-variant').value;  // SP-67
   return o;
 }
 // SP-46: Werte der Schieber; adjDirty = ungespeichert verändert -> Vorschau mit adj-Parameter (nicht gecacht)
@@ -304,104 +231,55 @@ async function regen(body, box, done) {
   catch (e) { say(box, 'err', e.message); }
 }
 async function loadVersions(p) {
+  // SP-67 (ADR-028): Master | KI-Veredelung | Kleidungs-Version nebeneinander; jede einzeln erzeugen/erneuern/entfernen
   const box = $('#d-ver');
   box.replaceChildren(el('span', { className: 'muted', textContent: 'Versionen werden geladen …' }));
   let v;
   try { v = await api(`/api/portraits/${p.id}/versions`); } catch { box.replaceChildren(); return; }
   if (current !== p) return;
   const show = (url) => { $('#d-img').src = url; };
-  const ai = v.ai;
-  const aiFig = ai
-    ? el('figure', {}, el('img', { src: v.ai_url, alt: 'KI-Version', onclick: () => show(v.ai_url) }),
-        el('figcaption', {}, el('span', { className: 'badge ai', textContent: 'KI' }), ' ',
-          el('span', { className: 'badge ' + (ai.outdated ? 'pend' : 'admin'), textContent: ai.outdated ? 'veraltet' : 'aktuell',
-            title: ai.reasons.join(', ') }),
-          ai.clothing ? ' 👔 Kleidung' : '', ai.outdated ? el('div', { className: 'muted', textContent: ai.reasons.join(' · ') }) : null))
-    : el('figure', {}, el('div', { className: 'muted', style: 'padding:30px 6px;text-align:center', textContent: 'keine KI-Version' }));
+  const refresh = () => { loadVersions(p); load(); $('#d-img').src = previewUrl() + '&t=' + Date.now(); };
   const msg = el('div');
-  const clothing = el('input', { type: 'checkbox', checked: !!ai?.clothing });
-  const actions = v.ai_available ? el('div', { className: 'edit-only' },
-    el('label', { className: 'inline' }, clothing, '👔 mit Kleidungswechsel (nur mit Zustimmung der Person)'),
-    el('div', { className: 'row' },
-      el('button', { type: 'button', className: 'small', textContent: ai ? '✨ KI-Version neu erzeugen' : '✨ KI-Version erzeugen',
-        onclick: () => confirm('KI-Version aus dem Master neu erzeugen? (1 KI-Aufruf, kostenpflichtig)') &&
-          regen({ ids: [p.id], clothing: clothing.checked }, msg, () => { loadVersions(p); load(); $('#d-img').src = previewUrl() + '&t=' + Date.now(); }) }),
-      ai ? el('button', { type: 'button', className: 'small danger', textContent: 'KI-Version entfernen',
-        onclick: async () => { if (!confirm('KI-Version entfernen? Danach gilt wieder der Master.')) return;
-          await api(`/api/portraits/${p.id}/ai/remove`, { method: 'POST' }); loadVersions(p); load(); $('#d-img').src = previewUrl() + '&t=' + Date.now(); } }) : null))
-    : el('p', { className: 'muted', textContent: 'KI ist ausgeschaltet – Versionen werden aus dem Master berechnet.' });
+  const status = (st) => el('span', { className: 'badge ' + (st.outdated ? 'pend' : 'cur'), textContent: st.outdated ? 'veraltet' : 'aktuell',
+    title: st.reasons.join(', ') });
+  const fig = (variant, title, badge) => {
+    const st = v.variants[variant];
+    const caption = el('figcaption', {}, badge, ' ', st ? status(st) : el('span', { className: 'muted', textContent: 'nicht vorhanden' }),
+      st?.outdated ? el('div', { className: 'muted', textContent: st.reasons.join(' · ') }) : null);
+    const make = () => {
+      const what = variant === 'clothing' ? `Kleidungs-Version „${v.clothing_label}“` : 'KI-Veredelung';
+      const extra = variant === 'clothing' && !st ? '\n\nNur mit Zustimmung der Person: die Kleidung wird durch KI ersetzt.' : '';
+      if (confirm(`${what} aus dem Master ${st ? 'neu ' : ''}erzeugen? (1 KI-Aufruf, kostenpflichtig)${extra}`))
+        regen({ ids: [p.id], variant }, msg, refresh);
+    };
+    const remove = async () => {
+      if (!confirm('Diese KI-Version entfernen?')) return;
+      await api(`/api/portraits/${p.id}/ai/remove?variant=${variant}`, { method: 'POST' }); refresh();
+    };
+    const acts = v.ai_available || st ? el('div', { className: 'act edit-only' },
+      v.ai_available ? el('button', { type: 'button', className: 'small secondary', textContent: st ? '↻ neu erzeugen' : '✨ erzeugen', onclick: make }) : null,
+      st ? el('button', { type: 'button', className: 'small secondary danger', textContent: 'entfernen', onclick: remove }) : null) : null;
+    return el('figure', {}, st ? el('img', { src: st.url, alt: title, onclick: () => show(st.url) })
+        : el('div', { className: 'muted', style: 'aspect-ratio:4/5;display:grid;place-items:center;border:1px dashed var(--line);border-radius:8px;font-size:.8rem', textContent: title }),
+      caption, acts);
+  };
   box.replaceChildren(
     el('b', { textContent: 'Master & Versionen' }),
-    el('div', { className: 'pair', style: 'margin-top:8px' },
+    el('div', { className: 'trio', style: 'margin-top:8px' },
       el('figure', {}, el('img', { src: v.master.url, alt: 'Master', onclick: () => show(v.master.url) }),
-        el('figcaption', { textContent: 'Master (bereinigt, Standard-Hintergrund)' })), aiFig),
-    actions, msg,
-    v.presets.length ? el('details', {}, el('summary', { textContent: `Versionen aus Ausgabeprofilen (${v.presets.length})` }),
+        el('figcaption', {}, el('span', { className: 'badge', textContent: 'Master' }), ' bereinigt, Standard-Hintergrund')),
+      fig('ai', 'KI-Veredelung', el('span', { className: 'badge ai', textContent: 'KI' })),
+      fig('clothing', 'Kleidungs-Version', el('span', { className: 'badge cloth', textContent: '👔 ' + ((v.variants.clothing || {}).label || v.clothing_label) }))),
+    v.ai_available ? null : el('p', { className: 'muted', textContent: 'KI ist ausgeschaltet – neue KI-Versionen sind nicht möglich.' }),
+    msg,
+    v.presets.length ? el('details', {}, el('summary', { textContent: `Versionen aus Ausgabeprofilen (${v.presets.length}) – nutzen die Standard-Version` }),
       el('ul', {}, ...v.presets.map(x => el('li', {}, el('a', { href: '#', textContent: x.name, onclick: (e) => { e.preventDefault(); show(x.preview); } }),
         ' · ', el('a', { href: x.download, textContent: 'herunterladen' }))))) : null);
 }
-async function refreshRegenCard() {
-  if (!isAdmin) return;
-  try {
-    const [o, a] = await Promise.all([api('/api/versions/regenerate/preview?scope=outdated'), api('/api/versions/regenerate/preview?scope=all')]);
-    aiAvailable = o.ai_available;
-    $('#regen-card').hidden = !a.count && !o.ai_available;
-    $('#rg-outdated').textContent = `Veraltete neu erzeugen (${o.count})`; $('#rg-outdated').disabled = !o.count || !o.ai_available;
-    $('#rg-all').textContent = `Alle KI-Versionen neu erzeugen (${a.count})`; $('#rg-all').disabled = !a.count || !o.ai_available;
-    $('#rg-outdated').dataset.n = o.count; $('#rg-all').dataset.n = a.count; $('#rg-all').dataset.tok = o.avg_tokens || '';
-  } catch { $('#regen-card').hidden = true; }
-}
-for (const [id, scope] of [['#rg-outdated', 'outdated'], ['#rg-all', 'all']]) $(id).onclick = () => {
-  const n = +$(id).dataset.n, tok = $('#rg-all').dataset.tok;
-  if (!confirm(`${n} KI-Version(en) neu erzeugen?\nDas sind ${n} kostenpflichtige KI-Aufrufe` + (tok ? ` (bisher Ø ${tok} Tokens je Aufruf).` : '.'))) return;
-  regen({ scope }, $('#rg-msg'), () => { refreshRegenCard(); load(); });
-};
-
-// --- SP-47: Bestandsfotos (ZIP) ---
-let pimpFile = null;
-$('#pimp-file').addEventListener('change', async () => {
-  pimpFile = $('#pimp-file').files[0];
-  $('#pimp-go').hidden = true; $('#pimp-msg').replaceChildren();
-  if (!pimpFile) return;
-  say($('#pimp-prev'), 'muted', '⏳ ZIP wird geprüft …');
-  const fd = new FormData(); fd.append('file', pimpFile);
-  try {
-    const r = await api('/api/persons/photos/preview', { method: 'POST', body: fd });
-    const rows = r.entries.map(e => el('tr', {},
-      el('td', { textContent: e.file }),
-      el('td', { textContent: e.person || '–' }),
-      el('td', { className: e.problem ? 'err' : 'muted',
-        textContent: e.problem || (e.rule === 'nummer' ? 'über Nummer' : 'über Name') + (e.has_photo ? ' · hat schon ein Portrait' : '') })));
-    $('#pimp-prev').replaceChildren(el('p', { textContent: `${r.matched} von ${r.entries.length} Fotos zugeordnet.` }),
-      el('div', { className: 'scroll' }, el('table', { className: 'preview' },
-        el('thead', {}, el('tr', {}, el('th', { textContent: 'Datei' }), el('th', { textContent: 'Person' }), el('th', { textContent: 'Zuordnung' }))),
-        el('tbody', {}, ...rows))));
-    $('#pimp-go').hidden = !r.matched;
-  } catch (e) { say($('#pimp-prev'), 'err', e.message); }
-});
-$('#pimp-go').onclick = async () => {
-  if (!pimpFile || !confirm('Zugeordnete Fotos jetzt importieren?')) return;
-  $('#pimp-go').hidden = true;
-  const fd = new FormData(); fd.append('file', pimpFile); fd.append('replace', $('#pimp-replace').checked);
-  try {
-    const r = await api('/api/persons/photos/import', { method: 'POST', body: fd });
-    say($('#pimp-msg'), 'muted', `⏳ 0 / ${r.total} verarbeitet …`);
-    const poll = async () => {
-      const st = await api('/api/persons/photos/import/' + r.job);
-      if (st.running) { say($('#pimp-msg'), 'muted', `⏳ ${st.done} / ${st.total} verarbeitet …`); setTimeout(poll, 2000); return; }
-      const bad = st.results.filter(x => !x.ok);
-      $('#pimp-msg').replaceChildren(el('p', { className: 'ok', textContent: `✔ ${st.ok} Foto(s) importiert, ${bad.length} Fehler, ${st.skipped.length} übersprungen.` }),
-        ...bad.map(x => el('p', { className: 'err', textContent: `${x.file}: ${x.error}` })));
-      load();
-    };
-    setTimeout(poll, 1500);
-  } catch (e) { say($('#pimp-msg'), 'err', e.message); $('#pimp-go').hidden = false; }
-};
-
 function open(p) {
   current = p;
   loadVersions(p);
-  $('#d-noai-box').hidden = !p.ai_enhanced; $('#d-noai').checked = false;
+  $('#d-noai-box').hidden = !p.ai_enhanced; $('#d-variant').value = '';
   // SP-27: Einwilligungsnachweis
   $('#d-consent').textContent = '';
   api(`/api/portraits/${p.id}/consent`).then(c => {
@@ -423,14 +301,17 @@ function open(p) {
   $('#d-approve').disabled = $('#d-reject').disabled = false;
   $('#dlg').showModal();
 }
-for (const id of ['#d-bg', '#d-fmt', '#d-type', '#d-rt', '#d-noai']) $(id).addEventListener('change', () => { $('#d-img').src = previewUrl(); });
+for (const id of ['#d-bg', '#d-fmt', '#d-type', '#d-rt', '#d-variant']) $(id).addEventListener('change', () => { $('#d-img').src = previewUrl(); });
 let adjTimer = null;
 for (const k of ADJ) $('#a-' + k).addEventListener('input', () => {
   adjDirty = true; clearTimeout(adjTimer);
   adjTimer = setTimeout(() => { $('#d-img').src = previewUrl(); }, 250);  // nicht bei jedem Pixel neu rechnen
 });
 $('#a-reset').onclick = () => { setAdj(null); adjDirty = true; $('#d-img').src = previewUrl(); };
-$('#d-export').onclick = () => doExport('selected', [current.id], detailOpts(), $('#d-msg'));
+$('#d-export').onclick = () => {
+  const { v, ...o } = detailOpts();
+  doExport('selected', [current.id], { ...o, variant: v || '' }, $('#d-msg'));
+};
 
 // SP-38: Freigeben / Ablehnen
 $('#d-reason-tpl').onchange = () => { if ($('#d-reason-tpl').value) $('#d-reason').value = $('#d-reason-tpl').value; };

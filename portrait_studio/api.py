@@ -24,7 +24,8 @@ Hintergründe (SP-31): GET /api/backgrounds/preview, Admin: POST/DELETE /api/adm
 Verzeichnis (SP-32): GET/POST /api/persons, PATCH/DELETE /api/persons/{id} (DELETE = Austritt),
                      POST /api/persons/import/preview + /api/persons/import (CSV/XLSX, nur Admin),
                      POST /api/persons/invite (Links per Mail / WhatsApp / nur Link)
-Seiten: / (Aufnehmen), /gallery.html, /invites.html, /persons.html, /profile.html, /admin.html, /settings.html
+Seiten: / (Aufnehmen), /gallery.html, /export.html, /invites.html, /persons.html, /profile.html, /admin.html,
+/settings.html?s=…, /import.html, /aiversions.html
         – ohne Session -> /login.html
 Gespeichert wird pro Portrait nur die Vorlage (data/jobs/<id>/cutout.png). Portraits bleiben bis zum Austritt
 (Q10); Einladungs-Entwürfe werden nach ``retention_hours`` gelöscht.
@@ -129,6 +130,7 @@ def _auth_con():
         selfservice.init(_local.con)          # SP-28
         portraits.backfill(_local.con, JOBS)  # Jobs von vor SP-23 in die Galerie übernehmen (idempotent)
         portraits.migrate_files(JOBS)         # ADR-010: fertige Bilder alter Jobs entfernen (idempotent)
+        versions.migrate_all(JOBS)            # SP-67/ADR-028: KI-Versionen getrennt (Veredelung/Kleidung)
     return _local.con
 
 
@@ -285,14 +287,16 @@ async def _run_pipeline(data: bytes, background: str | None, enhance: bool, prom
         raise HTTPException(422, str(exc)) from exc
 
 
-def _save_result(d: Path, res, meta: dict) -> None:
-    """ADR-010: nur die Vorlage (cutout.png) + meta.json speichern; bei KI-Veredelung zusätzlich das veredelte
-    Bild (enhanced.jpg), weil es sich nicht neu erzeugen lässt."""
+def _save_result(d: Path, res, meta: dict, variant: str = "ai", bg: str = "", prompt: str = "", label: str = "") -> None:
+    """ADR-010: nur die Vorlage (cutout.png) + meta.json speichern; bei KI zusätzlich das KI-Bild der Variante
+    (ADR-028: ``ai`` = Veredelung, ``clothing`` = mit Kleidungswechsel), weil es sich nicht neu erzeugen lässt."""
     d.mkdir(parents=True, exist_ok=True)
     (d / "cutout.png").write_bytes(encode_image(res.cutout, "PNG"))
-    if meta.get("ai_enhanced") and res.image.shape[2] == 3:
-        (d / "enhanced.jpg").write_bytes(encode_image(res.image, "JPEG", quality=95, ai_edited=True))
-    (d / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
+    ai = bool(meta.get("ai_enhanced")) and res.image.shape[2] == 3
+    (d / "meta.json").write_text(json.dumps({**meta, "ai_versions": {}, "ai_enhanced": False, "ai_options": []},
+                                            indent=2, ensure_ascii=False))
+    if ai:
+        versions.store(d, variant, res.image, bg, prompt, label)
 
 
 def _job_urls(job_id: str, _unused: str | None = None) -> dict:
@@ -685,11 +689,11 @@ async def process_upload(file: UploadFile = File(...), background: str | None = 
         person_id = persons.create(_auth_con(), group=group, unit=unit, first_name=new_person[1], last_name=new_person[2])
         _audit("person.create", user, person, quelle="Aufnahme, Nummer folgt")
     meta = {"id": job_id, "filename": file.filename, "owner": user.id, "person": person.strip()[:100],
-            "group": group, **res.meta,
-            "ai_options": ["clothing"] if clothing and res.meta.get("ai_enhanced") else []}
-    if res.meta.get("ai_enhanced"):  # SP-65: Grundlage der KI-Version (für "veraltet")
-        meta["ai_basis"] = versions.basis(background, prompt, clothing, appsettings.get(_auth_con(), "ai_clothing_label"))
-    _save_result(JOBS / job_id, res, meta)
+            "group": group, **res.meta}
+    # SP-67/ADR-028: mit Kleidungswechsel entsteht die Kleidungs-Version, sonst die Veredelung
+    _save_result(JOBS / job_id, res, meta, "clothing" if clothing else "ai", background, prompt,
+                 appsettings.get(_auth_con(), "ai_clothing_label"))
+    meta = versions.read_meta(JOBS / job_id)
     portraits.add(_auth_con(), job_id, user.id, meta, "studio", person, group, person_id)
     _person_changed(person_id, "portrait.approved", job_id)  # SP-43: Studio-Uploads sind sofort freigegeben
     meta["urls"] = _job_urls(job_id)
@@ -852,9 +856,7 @@ async def invite_photo(file: UploadFile = File(...), g: _Guest = Depends(open_in
     blocking = invites.blocking_warnings(res.meta["warnings"], block)
     shutil.rmtree(g.draft, ignore_errors=True)  # neuer Entwurf ersetzt den alten (Datensparsamkeit)
     meta = {**res.meta, "ok": not blocking}
-    if res.meta.get("ai_enhanced"):  # SP-65
-        meta["ai_basis"] = versions.basis(bg, prompt, False)
-    _save_result(g.draft, res, meta)
+    _save_result(g.draft, res, meta, "ai", bg, prompt)
     # KI-Hinweise (fehlgeschlagen/nicht verfügbar) sind Sache der Verwaltung, nicht der fotografierten Person
     shown = [w for w in res.meta["warnings"] if not w.get("code", "").startswith("enhance_")]
     return {"ok": not blocking, "warnings": shown, "blocking": blocking}
@@ -992,7 +994,9 @@ def list_portraits(group: str | None = None, q: str | None = None, source: str |
     for p in rows:
         d = _portrait_out(p)
         d["version"] = states.get(p["id"], "aktuell")
-        d["clothing_label"] = versions.clothing_label(versions.read_meta(JOBS / p["id"]), fallback)
+        meta = versions.read_meta(JOBS / p["id"])
+        d["clothing_label"] = versions.clothing_label(meta, fallback)
+        d["variants"] = [v for v in versions.VARIANTS if v in (meta.get("ai_versions") or {})]
         out.append(d)
     return {"portraits": out}
 
@@ -1032,6 +1036,12 @@ REGEN_JOBS: dict[str, dict] = {}       # Auftrags-ID -> Fortschritt (prozessloka
 _REGEN_LOCK = threading.Lock()         # höchstens EIN Auftrag gleichzeitig (Kosten, Reihenfolge)
 
 
+def _check_variant(v: str) -> str:
+    if v not in ("", "master", *versions.VARIANTS):
+        raise HTTPException(400, "Version muss ai, clothing oder master sein.")
+    return v
+
+
 def _ai_prompt(group: str, clothing: bool) -> str:
     con = _auth_con()
     prompt = appsettings.get(con, f"prompt_{group or 'mitarbeitende'}")
@@ -1040,33 +1050,41 @@ def _ai_prompt(group: str, clothing: bool) -> str:
     return prompt
 
 
-def _ai_state(p: dict) -> dict | None:
-    job = JOBS / p["id"]
-    clothing = versions.uses_clothing(versions.read_meta(job))
-    cur = versions.basis(_default_bg(), _ai_prompt(p["grp"], clothing), clothing)
-    return versions.ai_state(job, cur)
+def _ai_state(p: dict, variant: str) -> dict | None:
+    cur = versions.basis(_default_bg(), _ai_prompt(p["grp"], variant == "clothing"))
+    return versions.state(JOBS / p["id"], variant, cur)
 
 
 @app.get("/api/portraits/{pid}/versions")
 def portrait_versions(pid: str, user: User = Depends(current_user)):
-    """Master + Versionen eines Portraits: KI-Version (Status), Ausgabeprofile als abgeleitete Versionen."""
+    """Master + Versionen eines Portraits: KI-Versionen (Veredelung, Kleidung) mit Status, Ausgabeprofile als
+    abgeleitete Versionen (die nutzen die Standard-Version, ADR-028)."""
     p = _own_portrait(pid, user)
     img = f"/api/portraits/{pid}/image"
     out_presets = [{"id": x["id"], "name": x["name"], "preview": f"{img}?preset={x['id']}&w=400",
                     "download": f"{img}?preset={x['id']}&dl=true"}
                    for x in output_presets.list_all(_auth_con())]
-    return {"master": {"url": f"{img}?w=600&ai=false", "background": _default_bg()},
-            "ai": _ai_state(p), "ai_available": enhance_openai.available(_ai_cfg()),
-            "ai_url": f"{img}?w=600" if (JOBS / pid / "enhanced.jpg").exists() else None,
-            "presets": out_presets}
+    var = {}
+    for v in versions.VARIANTS:
+        st = _ai_state(p, v)
+        if st is not None:
+            st["url"] = f"{img}?w=600&v={v}"
+            if v == "clothing":
+                st["label"] = st["label"] or appsettings.get(_auth_con(), "ai_clothing_label")
+        var[v] = st
+    return {"master": {"url": f"{img}?w=600&v=master", "background": _default_bg()},
+            "variants": var, "ai_available": enhance_openai.available(_ai_cfg()),
+            "clothing_label": appsettings.get(_auth_con(), "ai_clothing_label"), "presets": out_presets}
 
 
 @app.post("/api/portraits/{pid}/ai/remove")
-@audited("portrait.ai_remove", "pid")
-def portrait_ai_remove(pid: str, user: User = Depends(require_editor)):
+@audited("portrait.ai_remove", "pid", lambda k, r: {"version": k["variant"]})
+def portrait_ai_remove(pid: str, variant: str = "ai", user: User = Depends(require_editor)):
     p = _own_portrait(pid, user)
-    versions.remove_ai(JOBS / pid)
-    portraits.set_ai(_auth_con(), pid, False)
+    if variant not in versions.VARIANTS:
+        raise HTTPException(400, "Version muss ai oder clothing sein.")
+    versions.remove(JOBS / pid, variant)
+    portraits.set_ai(_auth_con(), pid, bool(versions.present(JOBS / pid)))
     shutil.rmtree(CACHE / pid, ignore_errors=True)
     if p.get("status") == "approved":
         _person_changed(p.get("person_id"), None, pid)
@@ -1076,41 +1094,50 @@ def portrait_ai_remove(pid: str, user: User = Depends(require_editor)):
 class RegenIn(BaseModel):
     scope: str = "selected"            # selected | outdated | all  (outdated/all: nur vorhandene KI-Versionen)
     ids: list[str] = []
-    clothing: bool | None = None       # nur bei EINEM Bild wählbar; sonst bleibt es je Bild wie bisher (ADR-022)
+    variant: str | None = None         # ai | clothing; None = vorhandene Versionen (ohne: Veredelung)
 
 
-def _regen_targets(body: RegenIn, user: User) -> list[dict]:
+def _regen_targets(body: RegenIn, user: User) -> list[tuple[dict, str]]:
+    """(Portrait, Variante)-Paare. Kleidungswechsel NEU nur für EIN Bild (ADR-022); bestehende Kleidungs-Versionen
+    werden bei Sammelaufträgen mit erneuert."""
     if body.scope not in ("selected", "outdated", "all"):
         raise HTTPException(400, "scope muss selected, outdated oder all sein.")
     if body.scope != "selected" and not user.is_admin:
         raise HTTPException(403, "Sammel-Neuerzeugung nur für Admins.")
-    if body.clothing is not None and (body.scope != "selected" or len(body.ids) != 1):
+    if body.variant not in (None, *versions.VARIANTS):
+        raise HTTPException(400, "Version muss ai oder clothing sein.")
+    if body.variant is not None and body.scope != "selected":
+        raise HTTPException(400, "Eine bestimmte Version kann nur für ausgewählte Bilder gewählt werden.")
+    if body.variant == "clothing" and len(body.ids) != 1:
         raise HTTPException(400, "Kleidungswechsel kann nur für ein einzelnes Bild gewählt werden.")
     con = _auth_con()
     if body.scope == "selected":
         if not body.ids or len(body.ids) > 500:
             raise HTTPException(400, "Bitte 1 bis 500 Bilder wählen.")
         rows = [_own_portrait(i, user) for i in dict.fromkeys(body.ids)]
+        pairs = [(p, v) for p in rows for v in ([body.variant] if body.variant else versions.present(JOBS / p["id"]) or ["ai"])]
     else:
-        rows = [p for p in portraits.search(con, None, limit=10**6, visible=_vis(user))
-                if (JOBS / p["id"] / "enhanced.jpg").exists()]
+        rows = portraits.search(con, None, limit=10**6, visible=_vis(user))
+        pairs = [(p, v) for p in rows for v in versions.present(JOBS / p["id"])]
         if body.scope == "outdated":
-            rows = [p for p in rows if (_ai_state(p) or {}).get("outdated")]
+            pairs = [(p, v) for p, v in pairs if (_ai_state(p, v) or {}).get("outdated")]
     exited = persons.exited_ids(con)
-    return [p for p in rows if p.get("person_id") not in exited]
+    return [(p, v) for p, v in pairs if p.get("person_id") not in exited]
 
 
 @app.get("/api/versions/regenerate/preview")
 def regen_preview(scope: str = "outdated", user: User = Depends(require_editor)):
     """Wie viele KI-Aufrufe eine Sammel-Neuerzeugung auslösen würde (+ Ø Tokens je Aufruf bisher)."""
-    n = len(_regen_targets(RegenIn(scope=scope, ids=[]), user)) if scope != "selected" else 0
+    pairs = _regen_targets(RegenIn(scope=scope, ids=[]), user) if scope != "selected" else []
     tot = ai_usage.summary(_auth_con(), recent=0)["total"]
     avg = round(tot["total_tokens"] / tot["calls"]) if tot["calls"] else None
-    return {"count": n, "avg_tokens": avg, "ai_available": enhance_openai.available(_ai_cfg())}
+    return {"count": len(pairs), "images": len({p["id"] for p, _ in pairs}),
+            "by_variant": {v: sum(1 for _, x in pairs if x == v) for v in versions.VARIANTS},
+            "avg_tokens": avg, "ai_available": enhance_openai.available(_ai_cfg())}
 
 
 @app.post("/api/versions/regenerate")
-@audited("versions.regenerate", lambda k, r: k["body"].scope, lambda k, r: {"bilder": r["total"]})
+@audited("versions.regenerate", lambda k, r: k["body"].scope, lambda k, r: {"aufrufe": r["total"]})
 def regen_start(body: RegenIn, user: User = Depends(require_editor)):
     cfg = _ai_cfg()
     if not enhance_openai.available(cfg):
@@ -1120,22 +1147,22 @@ def regen_start(body: RegenIn, user: User = Depends(require_editor)):
         raise HTTPException(409, "Es läuft bereits eine Neu-Erzeugung – bitte warten.")
     job = uuid.uuid4().hex[:12]
     REGEN_JOBS[job] = {"job": job, "total": len(todo), "done": 0, "ok": 0, "running": True, "results": []}
-    threading.Thread(target=_run_regen, args=(job, todo, body.clothing, cfg, user.id), daemon=True).start()
+    threading.Thread(target=_run_regen, args=(job, todo, cfg, user.id), daemon=True).start()
     return REGEN_JOBS[job]
 
 
-def _run_regen(job: str, todo: list[dict], clothing: bool | None, cfg, user_id: int) -> None:
+def _run_regen(job: str, todo: list[tuple[dict, str]], cfg, user_id: int) -> None:
     st = REGEN_JOBS[job]
     with _REGEN_LOCK:
         try:
             bg = _default_bg()
             con = _auth_con()
-            for p in todo:
+            label = appsettings.get(con, "ai_clothing_label")
+            for p, variant in todo:
                 d = JOBS / p["id"]
-                cl = versions.uses_clothing(versions.read_meta(d)) if clothing is None else clothing
                 try:
-                    usage = versions.regenerate(d, bg, BACKGROUNDS, cfg, _ai_prompt(p["grp"], cl), cl,
-                                                clothing_label=appsettings.get(_auth_con(), "ai_clothing_label"))
+                    usage = versions.regenerate(d, variant, bg, BACKGROUNDS, cfg, _ai_prompt(p["grp"], variant == "clothing"),
+                                                label=label)
                 except (OSError, ValueError) as exc:
                     usage = {"ok": False, "error": str(exc), "model": cfg.openai_image_model, "local": True}
                 if not usage.get("local"):
@@ -1146,8 +1173,8 @@ def _run_regen(job: str, todo: list[dict], clothing: bool | None, cfg, user_id: 
                     if p.get("status") == "approved":
                         _person_changed(p.get("person_id"), None, p["id"])
                     st["ok"] += 1
-                st["results"].append({"id": p["id"], "person": p["person"], "ok": bool(usage.get("ok")),
-                                      "error": usage.get("error")})
+                st["results"].append({"id": p["id"], "person": p["person"], "variant": variant,
+                                      "ok": bool(usage.get("ok")), "error": usage.get("error")})
                 st["done"] += 1
         finally:
             st["running"] = False
@@ -1765,11 +1792,13 @@ def person_export(person_id: int, _admin: User = Depends(require_admin)):
 @app.get("/api/portraits/{pid}/image")
 def portrait_image(pid: str, bg: str | None = None, fmt: str = "4:5", type: str = "jpg",  # noqa: A002
                    w: int | None = None, dl: bool = False, preset: int | None = None, retouch: str = "none",
-                   ai: bool = True, adj: str | None = None, user: User = Depends(current_user)):
+                   ai: bool = True, adj: str | None = None, v: str = "", user: User = Depends(current_user)):
     """Portrait aus der Vorlage erzeugen. Mit w (Vorschau) wird zwischengespeichert; Cache-Schlüssel enthält die
     Hintergrund-Version, damit ein ersetzter Hintergrund sofort sichtbar ist.
-    adj (SP-46): "zoom,dx,dy,drehung" – ungespeicherte Nachjustierung für die Editor-Vorschau (nie gecacht)."""
+    adj (SP-46): "zoom,dx,dy,drehung" – ungespeicherte Nachjustierung für die Editor-Vorschau (nie gecacht).
+    v (SP-67): Version – "" Standard (Kleidung > Veredelung > Master) | ai | clothing | master."""
     p = _own_portrait(pid, user)
+    v = _check_variant(v)
     if adj is not None:
         try:
             z, dx, dy, rot = (float(v) for v in adj.split(","))
@@ -1788,16 +1817,16 @@ def portrait_image(pid: str, bg: str | None = None, fmt: str = "4:5", type: str 
     bg = _check_bg(bg)
     if w is not None:
         w = max(64, min(w, render.MAX_THUMB))
-        rt = ("" if retouch == "none" else f"_rt{retouch}") + ("" if ai else "_noai")
+        rt = ("" if retouch == "none" else f"_rt{retouch}") + ("" if ai else "_noai") + (f"_v{v}" if v else "")
         key = f"{render.background_version(bg, BACKGROUNDS)}_{fmt}_{type}_{w}{rt}".replace(":", "x").replace("/", "_")
         cached = CACHE / pid / f"{_safe_name(key)}.{'jpg' if type == 'jpg' else 'png'}"
         if not cached.exists():
-            data, _ = _render(pid, bg, fmt, type, w, retouch=retouch, ai=ai)
+            data, _ = _render(pid, bg, fmt, type, w, retouch=retouch, ai=ai, variant=v)
             cached.parent.mkdir(parents=True, exist_ok=True)
             cached.write_bytes(data)
         return FileResponse(cached, media_type=render.TYPES.get(type, "image/png"),
                             headers={"Cache-Control": "private, max-age=300"})
-    target = _Target(pr, bg, fmt, type, retouch, ai)
+    target = _Target(pr, bg, fmt, type, retouch, ai, v)
     data, mime = target.render(p)
     headers = {"Cache-Control": "private, no-store"}
     if dl:
@@ -1843,7 +1872,7 @@ class _Target:
     """Wie ein Export gerendert und benannt wird: aus einem Ausgabeprofil (SP-35) oder ad hoc (bg/fmt/type)."""
 
     def __init__(self, preset: dict | None, bg: str | None, fmt: str, kind: str, retouch: str = "none",
-                 ai: bool = True):
+                 ai: bool = True, variant: str = ""):
         if preset:
             self.bg, self.fmt, self.kind = _check_bg(preset["background"] or None), preset["fmt"], preset["type"]
             self.profile = {"out_width": preset["width"], "dpi": preset["dpi"], "quality": preset["quality"],
@@ -1858,6 +1887,8 @@ class _Target:
             self.profile = {"retouch": retouch} if retouch != "none" else {}
         if not ai:  # SP-11: Original ohne KI-Bearbeitung (Vorlage + gewählter Hintergrund)
             self.profile["ai"] = False
+        if variant:  # SP-67: bestimmte KI-Version (ai/clothing) oder Master
+            self.profile["variant"] = variant
 
     def render(self, p: dict) -> tuple[bytes, str]:
         return _render(p["id"], self.bg, self.fmt, self.kind, **self.profile)
@@ -1884,12 +1915,13 @@ def _preset_or_404(preset_id: int | None) -> dict | None:
          lambda k, r: {"anzahl": int(r.headers.get("X-Exported-Count", "1")), "profil": k["preset"]})
 def export(scope: str = Form("selected"), ids: str = Form(""), bg: str | None = Form(None), fmt: str = Form("4:5"),
            type: str = Form("jpg"), group: str = Form(""), preset: int | None = Form(None),  # noqa: A002
-           retouch: str = Form("none"), ai: bool = Form(True), user: User = Depends(current_user)):
+           retouch: str = Form("none"), ai: bool = Form(True), variant: str = Form(""),
+           user: User = Depends(current_user)):
     """Export: scope = selected (ids) | new (noch nie exportiert) | all. Ein Portrait -> Einzeldatei, sonst ZIP.
     Mit ``preset`` (Ausgabeprofil, SP-35) bestimmen dessen Werte Größe, DPI, Hintergrund und Dateiname;
     sonst ad hoc bg/fmt/type. Bilder werden jetzt erzeugt und als exportiert markiert.
     POST statt GET: der Export ändert Daten (Export-Vermerk) -> nicht per fremdem Link auslösbar."""
-    target = _Target(_preset_or_404(preset), bg, fmt, type, retouch, ai)
+    target = _Target(_preset_or_404(preset), bg, fmt, type, retouch, ai, _check_variant(variant))
     if scope == "selected":
         rows = [_own_portrait(i, user) for i in dict.fromkeys(i for i in ids.split(",") if i)]
         if rows and not any(r["status"] == "approved" for r in rows):
@@ -2618,7 +2650,7 @@ def set_default_background(body: DefaultBgIn, _admin: User = Depends(require_adm
 
 # --- Seiten (nur mit Session; Inhalte kommen über die geschützte API) ------------------------------
 PAGES = {"index.html", "dashboard.html", "audit.html", "gallery.html", "invites.html", "persons.html", "profile.html",
-         "admin.html", "settings.html"}
+         "admin.html", "settings.html", "export.html", "import.html", "aiversions.html"}  # 1.3: eigene Menüpunkte
 
 
 def _page_route(name: str):

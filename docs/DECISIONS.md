@@ -226,3 +226,14 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   Neu-Erzeugung (einzeln oder für alle) möglich ist.
 - Folgen: kein zusätzliches gespeichertes Master-JPEG (spart Speicher, bleibt aktuell); Kosten der KI-Neuerzeugung
   werden vorab angezeigt; Kleidungswechsel bleibt ausdrückliche Option (ADR-022).
+
+## ADR-028 Zwei KI-Versionen je Bild, Standard-Ausgabe (2026-12-13, SP-67)
+- Kontext: Der Auftraggeber möchte zu einem Bild die KI-Veredelung UND zusätzlich eine Version mit vereinheitlichter Kleidung
+  behalten (bisher ersetzte die Kleidungs-Version die Veredelung).
+- Entscheidung: je Bild bis zu zwei gespeicherte KI-Versionen – `enhanced.jpg` (Veredelung) und `clothing.jpg`
+  (Kleidung) –, je mit eigener Grundlage (`ai_versions` in meta.json) und eigenem „veraltet“. Ohne ausdrückliche Wahl
+  nutzen Export, Anbindungen und Ausgabeprofile **Kleidung > Veredelung > Master** (die Kleidungs-Version wurde bewusst
+  bestellt). Export und Detailansicht können die Version wählen (`variant`/`v` = ai | clothing | master).
+  Neue Kleidungs-Versionen nur einzeln (ADR-022); Sammelaufträge erneuern vorhandene Versionen.
+- Folgen: alte Ordner werden beim Start umgestellt (enhanced.jpg mit Kleidung -> clothing.jpg); bis zu zwei
+  KI-Aufrufe je Bild bei „alle neu erzeugen“ (Vorschau zeigt Anzahl je Version).

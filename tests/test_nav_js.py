@@ -24,13 +24,18 @@ def menus():
 
 def test_admin_sieht_alles(menus):
     # SP-63: Reihenfolge = Ablauf (Verzeichnis zuerst), Profil unten im Kontobereich
-    assert menus["admin"] == ["nav-dashboard", "nav-persons", "nav-index", "nav-invites", "nav-gallery",
-                              "nav-admin", "nav-settings", "nav-audit", "nav-profile"]
+    # 1.3: Export eigener Punkt; Verwaltung (Benutzer, Bestandsfotos, KI-Versionen, Protokoll) + Einstellungs-Bereiche
+    assert menus["admin"] == ["nav-dashboard", "nav-persons", "nav-index", "nav-invites", "nav-gallery", "nav-export",
+                              "nav-admin", "nav-import", "nav-aiversions", "nav-audit",
+                              "nav-settings-allgemein", "nav-settings-ki", "nav-settings-mail", "nav-settings-ablauf",
+                              "nav-settings-pruefung", "nav-settings-ausgabe", "nav-settings-hintergruende",
+                              "nav-settings-anbindungen", "nav-profile"]
 
 
 def test_editor_ohne_adminpunkte(menus):
-    assert menus["editor"] == ["nav-dashboard", "nav-persons", "nav-index", "nav-invites", "nav-gallery", "nav-profile"]
+    assert menus["editor"] == ["nav-dashboard", "nav-persons", "nav-index", "nav-invites", "nav-gallery", "nav-export",
+                               "nav-profile"]
 
 
 def test_viewer_ohne_aufnahme_und_einladungen(menus):
-    assert menus["viewer"] == ["nav-dashboard", "nav-persons", "nav-gallery", "nav-profile"]
+    assert menus["viewer"] == ["nav-dashboard", "nav-persons", "nav-gallery", "nav-export", "nav-profile"]

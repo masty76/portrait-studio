@@ -34,6 +34,23 @@ TYPES = {"jpg": "image/jpeg", "png": "image/png", "cutout": "image/png"}
 # damit über dem Kopf Luft bleibt und die Schultern nicht ganz verschwinden.
 EYE_Y_SQUARE = 0.42
 MAX_THUMB = 600
+# SP-67 (ADR-028): gespeicherte KI-Versionen je Bild. Ohne ausdrückliche Wahl gilt die Kleidungs-Version (sie wurde
+# bewusst bestellt), sonst die Veredelung, sonst der Master.
+VARIANT_FILES = {"ai": "enhanced.jpg", "clothing": "clothing.jpg"}
+VARIANT_ORDER = ("clothing", "ai")
+
+
+def ai_file(job_dir: Path, variant: str = "") -> Path | None:
+    """Datei der zu verwendenden KI-Version. variant: "" = Standard (Kleidung > Veredelung), "ai"/"clothing" =
+    genau diese (fehlt sie: Master), "master" = keine KI."""
+    if variant == "master":
+        return None
+    order = (variant,) if variant in VARIANT_FILES else VARIANT_ORDER
+    for v in order:
+        f = job_dir / VARIANT_FILES[v]
+        if f.exists():
+            return f
+    return None
 
 
 def crop_box(w: int, h: int, fmt: str, eye_y: float) -> tuple[int, int, int, int]:
@@ -147,7 +164,8 @@ def apply_retouch(rgba: np.ndarray, level: str, face_model: Path | None = None) 
 def render(job_dir: Path, bg_name: str, fmt: str, kind: str, backgrounds_dir: Path, eye_y: float,
            width: int | None = None, preview: bool = False, out_width: int | None = None,
            dpi: int | None = None, quality: int | None = None, retouch: str = "none",
-           face_model: Path | None = None, ai: bool = True, adjust: dict | None = None) -> tuple[bytes, str]:
+           face_model: Path | None = None, ai: bool = True, adjust: dict | None = None,
+           variant: str = "") -> tuple[bytes, str]:
     """Portrait aus job_dir erzeugen.
 
     kind: jpg (mit Hintergrund) | png (mit Hintergrund; bei 'transparent' mit Alpha) | cutout (immer RGBA, ohne
@@ -165,8 +183,8 @@ def render(job_dir: Path, bg_name: str, fmt: str, kind: str, backgrounds_dir: Pa
     h, w = rgba.shape[:2]
     x0, y0, cw, ch = crop_box(w, h, fmt, eye_y)
 
-    enhanced = job_dir / "enhanced.jpg"
-    used_ai = ai and kind != "cutout" and enhanced.exists()
+    enhanced = ai_file(job_dir, variant) if ai and kind != "cutout" else None
+    used_ai = enhanced is not None
     if used_ai:
         # KI-Bild: Hintergrund ist Teil des Bildes, nur zuschneiden
         img = apply_adjust(cv2.cvtColor(cv2.imread(str(enhanced)), cv2.COLOR_BGR2RGB), adj, eye_y)[y0:y0 + ch, x0:x0 + cw]

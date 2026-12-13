@@ -1,0 +1,83 @@
+<!doctype html>
+<!-- SP-47: Bestandsfotos aus ZIP (Verwaltung; seit 1.3 eigener Menüpunkt). -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bestandsfotos – Portrait-Studio</title>
+<link rel="stylesheet" href="/app.css?v=53">
+<style>
+  table.preview td { padding: 4px 8px; }
+</style>
+</head>
+<body>
+<main class="wide">
+  <div class="page-head"><div><h1>Bestandsfotos importieren</h1></div></div>
+  <div id="denied"></div>
+  <div class="card" id="pimp" hidden>
+    <h2>ZIP hochladen</h2>
+    <p class="hint">Vorhandene Fotos als ZIP hochladen. Zuordnung über den Dateinamen: Personalnummer
+      (<code>4711.jpg</code>, <code>4711_Muster.jpg</code>) oder Name (<code>Erika Muster.jpg</code>). Jedes Foto
+      durchläuft dieselbe Verarbeitung wie eine Aufnahme (ohne KI). Höchstens 300 Fotos pro ZIP.</p>
+    <label class="btn secondary" for="pimp-file">ZIP wählen …</label>
+    <input type="file" id="pimp-file" accept=".zip,application/zip">
+    <label class="inline"><input type="checkbox" id="pimp-replace"> auch Personen, die schon ein Portrait haben (neues Foto kommt dazu)</label>
+    <div id="pimp-prev"></div>
+    <button type="button" id="pimp-go" hidden>Importieren</button>
+    <div id="pimp-msg"></div>
+  </div>
+
+</main>
+<script src="/app.js?v=53"></script>
+<script>
+nav('import.html').then(me => {
+  if (me.role !== 'admin') return say($('#denied'), 'err', 'Nur für Administration.');
+  $('#pimp').hidden = false;
+});
+// Nach dem Import: Link zur Galerie anbieten (dort erscheinen die neuen Bilder)
+const load = () => $('#pimp-msg').append(el('p', {}, el('a', { href: '/gallery.html', textContent: '→ zur Galerie' })));
+// --- SP-47: Bestandsfotos (ZIP) ---
+let pimpFile = null;
+$('#pimp-file').addEventListener('change', async () => {
+  pimpFile = $('#pimp-file').files[0];
+  $('#pimp-go').hidden = true; $('#pimp-msg').replaceChildren();
+  if (!pimpFile) return;
+  say($('#pimp-prev'), 'muted', '⏳ ZIP wird geprüft …');
+  const fd = new FormData(); fd.append('file', pimpFile);
+  try {
+    const r = await api('/api/persons/photos/preview', { method: 'POST', body: fd });
+    const rows = r.entries.map(e => el('tr', {},
+      el('td', { textContent: e.file }),
+      el('td', { textContent: e.person || '–' }),
+      el('td', { className: e.problem ? 'err' : 'muted',
+        textContent: e.problem || (e.rule === 'nummer' ? 'über Nummer' : 'über Name') + (e.has_photo ? ' · hat schon ein Portrait' : '') })));
+    $('#pimp-prev').replaceChildren(el('p', { textContent: `${r.matched} von ${r.entries.length} Fotos zugeordnet.` }),
+      el('div', { className: 'scroll' }, el('table', { className: 'preview' },
+        el('thead', {}, el('tr', {}, el('th', { textContent: 'Datei' }), el('th', { textContent: 'Person' }), el('th', { textContent: 'Zuordnung' }))),
+        el('tbody', {}, ...rows))));
+    $('#pimp-go').hidden = !r.matched;
+  } catch (e) { say($('#pimp-prev'), 'err', e.message); }
+});
+$('#pimp-go').onclick = async () => {
+  if (!pimpFile || !confirm('Zugeordnete Fotos jetzt importieren?')) return;
+  $('#pimp-go').hidden = true;
+  const fd = new FormData(); fd.append('file', pimpFile); fd.append('replace', $('#pimp-replace').checked);
+  try {
+    const r = await api('/api/persons/photos/import', { method: 'POST', body: fd });
+    say($('#pimp-msg'), 'muted', `⏳ 0 / ${r.total} verarbeitet …`);
+    const poll = async () => {
+      const st = await api('/api/persons/photos/import/' + r.job);
+      if (st.running) { say($('#pimp-msg'), 'muted', `⏳ ${st.done} / ${st.total} verarbeitet …`); setTimeout(poll, 2000); return; }
+      const bad = st.results.filter(x => !x.ok);
+      $('#pimp-msg').replaceChildren(el('p', { className: 'ok', textContent: `✔ ${st.ok} Foto(s) importiert, ${bad.length} Fehler, ${st.skipped.length} übersprungen.` }),
+        ...bad.map(x => el('p', { className: 'err', textContent: `${x.file}: ${x.error}` })));
+      load();
+    };
+    setTimeout(poll, 1500);
+  } catch (e) { say($('#pimp-msg'), 'err', e.message); $('#pimp-go').hidden = false; }
+};
+
+
+</script>
+</body>
+</html>

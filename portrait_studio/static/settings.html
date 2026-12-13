@@ -8,7 +8,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Einstellungen – Portrait-Studio</title>
-<link rel="stylesheet" href="/app.css?v=52">
+<link rel="stylesheet" href="/app.css?v=53">
 <style>
   .bgs { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
   .bg { background:var(--sunken); border:2px solid transparent; border-radius:12px; overflow:hidden; }
@@ -26,7 +26,7 @@
 </head>
 <body>
 <main class="wide">
-  <h1>Einstellungen</h1>
+  <h1 id="title">Einstellungen</h1>
   <div id="denied"></div>
 
   <form class="card cfg" id="general" hidden>
@@ -339,11 +339,25 @@
     <div id="up-msg"></div>
   </form>
 </main>
-<script src="/app.js?v=51"></script>
+<script src="/app.js?v=53"></script>
 <script>
-nav('settings.html').then(me => {
+// 1.3: Einstellungen in Bereiche geteilt – jeder Bereich ist ein eigener Menüpunkt (settings.html?s=<bereich>)
+const SECTIONS = {
+  allgemein: ['Allgemein', ['#general']],
+  ki: ['KI & Verbrauch', ['#ai', '#usage']],
+  mail: ['E-Mail & Nachrichten', ['#mail', '#tpl']],
+  ablauf: ['Erinnerungen & Abläufe', ['#rem']],
+  pruefung: ['Fotoprüfung', ['#quality']],
+  ausgabe: ['Ausgabe & Druck', ['#op-card', '#pl-card']],
+  hintergruende: ['Hintergründe', ['#bg-card', '#up']],
+  anbindungen: ['Anbindungen & API', ['#tg-card', '#tk-card']],
+};
+const section = SECTIONS[new URLSearchParams(location.search).get('s')] ? new URLSearchParams(location.search).get('s') : 'allgemein';
+$('#title').textContent = SECTIONS[section][0];
+document.title = SECTIONS[section][0] + ' – Portrait-Studio';
+nav('settings.html?s=' + section).then(me => {
   if (me.role !== 'admin') return say($('#denied'), 'err', 'Nur für Administration.');
-  for (const id of ['#general', '#ai', '#usage', '#mail', '#rem', '#tpl', '#quality', '#op-card', '#tg-card', '#tk-card', '#pl-card', '#bg-card', '#up']) $(id).hidden = false;
+  for (const id of SECTIONS[section][1]) $(id).hidden = false;
   loadTargets();
   loadTokens();
   loadScheduler();

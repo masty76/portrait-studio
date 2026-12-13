@@ -1,0 +1,79 @@
+<!doctype html>
+<!-- SP-65/SP-67: KI-Versionen gesammelt neu erzeugen (Verwaltung). -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KI-Versionen – Portrait-Studio</title>
+<link rel="stylesheet" href="/app.css?v=53">
+<style>
+
+</style>
+</head>
+<body>
+<main class="wide">
+  <div class="page-head"><div><h1>KI-Versionen</h1></div></div>
+  <div id="denied"></div>
+  <div class="card" id="rg-stats" hidden></div>
+  <div class="card" id="regen-card" hidden>
+    <h2>Neu erzeugen</h2>
+    <p class="hint">Formate, Größen und Hintergründe werden immer aktuell aus dem Master berechnet. KI-Versionen
+      (Veredelung, Kleidungswechsel) sind gespeichert und werden <b>veraltet</b>, wenn sich der Standard-Hintergrund
+      oder die KI-Anweisung/Kleidungsvorgabe ändert. Jede Neu-Erzeugung ist ein kostenpflichtiger KI-Aufruf;
+      erneuert werden je Bild die vorhandenen Versionen (KI-Veredelung und/oder Kleidungs-Version).
+      Neue Kleidungs-Versionen bestellt man einzeln in der Galerie (Detailansicht).</p>
+    <div class="row">
+      <button type="button" id="rg-outdated" class="secondary">Veraltete neu erzeugen</button>
+      <button type="button" id="rg-all" class="secondary">Alle KI-Versionen neu erzeugen</button>
+    </div>
+    <div id="rg-msg"></div>
+  </div>
+
+
+</main>
+<script src="/app.js?v=53"></script>
+<script>
+// SP-65/SP-67: Sammel-Neuerzeugung der KI-Versionen (Verwaltung; seit 1.3 eigener Menüpunkt)
+nav('aiversions.html').then(me => {
+  if (me.role !== 'admin') return say($('#denied'), 'err', 'Nur für Administration.');
+  refreshRegenCard();
+});
+const isAdmin = true;  // Seite ist nur für Admins (Server prüft ohnehin)
+async function pollRegen(job, box, done) {
+  const st = await api('/api/versions/regenerate/' + job);
+  if (st.running) { say(box, 'muted', `⏳ ${st.done} / ${st.total} erzeugt …`); setTimeout(() => pollRegen(job, box, done), 2000); return; }
+  const bad = st.results.filter(x => !x.ok);
+  box.replaceChildren(el('p', { className: bad.length ? 'warn' : 'ok', textContent: `✔ ${st.ok} von ${st.total} KI-Version(en) neu erzeugt.` }),
+    ...bad.map(x => el('p', { className: 'err', textContent: `${x.person || x.id}: ${x.error}` })));
+  done?.();
+}
+async function regen(body, box, done) {
+  try { const j = await api('/api/versions/regenerate', { method: 'POST', json: body }); say(box, 'muted', '⏳ gestartet …'); pollRegen(j.job, box, done); }
+  catch (e) { say(box, 'err', e.message); }
+}
+const load = () => {};
+async function refreshRegenCard() {
+  if (!isAdmin) return;
+  try {
+    const [o, a] = await Promise.all([api('/api/versions/regenerate/preview?scope=outdated'), api('/api/versions/regenerate/preview?scope=all')]);
+    aiAvailable = o.ai_available;
+    $('#regen-card').hidden = false;
+    $('#rg-stats').hidden = false;
+    $('#rg-stats').replaceChildren(el('h2', { textContent: 'Bestand' }), el('p', { textContent:
+      `${a.images} Bild(er) mit KI-Versionen: ${a.by_variant.ai} KI-Veredelung(en), ${a.by_variant.clothing} Kleidungs-Version(en). `
+      + `Davon veraltet: ${o.count}.` + (o.ai_available ? '' : ' Die Bild-KI ist ausgeschaltet (Einstellungen → KI).') }));
+    $('#rg-outdated').textContent = `Veraltete neu erzeugen (${o.count})`; $('#rg-outdated').disabled = !o.count || !o.ai_available;
+    $('#rg-all').textContent = `Alle KI-Versionen neu erzeugen (${a.count})`; $('#rg-all').disabled = !a.count || !o.ai_available;
+    $('#rg-outdated').dataset.n = o.count; $('#rg-all').dataset.n = a.count; $('#rg-all').dataset.tok = o.avg_tokens || '';
+  } catch { $('#regen-card').hidden = true; }
+}
+for (const [id, scope] of [['#rg-outdated', 'outdated'], ['#rg-all', 'all']]) $(id).onclick = () => {
+  const n = +$(id).dataset.n, tok = $('#rg-all').dataset.tok;
+  if (!confirm(`${n} KI-Version(en) neu erzeugen?\nDas sind ${n} kostenpflichtige KI-Aufrufe` + (tok ? ` (bisher Ø ${tok} Tokens je Aufruf).` : '.'))) return;
+  regen({ scope }, $('#rg-msg'), () => { refreshRegenCard(); load(); });
+};
+
+
+</script>
+</body>
+</html>

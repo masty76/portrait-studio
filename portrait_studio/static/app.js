@@ -42,7 +42,32 @@ const ICON = {
   profile: 'M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM20 21a8 8 0 0 0-16 0',
   logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
   menu: 'M3 6h18M3 12h18M3 18h18',
+  // 1.3: Export, Verwaltung und Einstellungs-Bereiche
+  export: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
+  import: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12',
+  aiversions: 'M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
+  mail: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 6l-10 7L2 6',
+  clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2',
+  shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4',
+  printer: 'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
+  layers: 'M12 2l10 5-10 5L2 7zM2 17l10 5 10-5M2 12l10 5 10-5',
+  plug: 'M12 22v-5M9 8V2M15 8V2M18 8v5a6 6 0 0 1-12 0V8z',
+  // Aktions-Symbole (Verzeichnis)
+  chat: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z',
+  trash: 'M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6',
+  edit: 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z',
+  check: 'M20 6L9 17l-5-5',
 };
+// Einheitlicher Symbol-Knopf (1.3): Farbe = Art der Aktion (blue aufnehmen, green senden, red löschen, gray bearbeiten)
+function iconBtn(name, color, title, onclick, href) {
+  const b = el(href ? 'a' : 'button', { className: `ibtn ${color}`, title, ariaLabel: title, ...(href ? { href } : { type: 'button', onclick }) });
+  b.append(icon(name));
+  return b;
+}
+// Einstellungen (1.3): ein Menüpunkt je Bereich, alle auf settings.html?s=<bereich> (siehe settings.html SECTIONS)
+const SETTINGS_NAV = [['allgemein', 'Allgemein', 'settings'], ['ki', 'KI & Verbrauch', 'aiversions'],
+  ['mail', 'E-Mail & Nachrichten', 'mail'], ['ablauf', 'Erinnerungen & Abläufe', 'clock'], ['pruefung', 'Fotoprüfung', 'shield'],
+  ['ausgabe', 'Ausgabe & Druck', 'printer'], ['hintergruende', 'Hintergründe', 'layers'], ['anbindungen', 'Anbindungen & API', 'plug']];
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor');
@@ -59,17 +84,20 @@ const ROLE = { admin: 'Administration', editor: 'Bearbeitung', viewer: 'Nur lese
 async function nav(active) {
   const me = await ME;
   const work = [['/dashboard.html', 'Übersicht', 'dashboard.html'], ['/persons.html', 'Verzeichnis', 'persons.html'],
-    ['/', 'Aufnehmen', 'index.html'], ['/invites.html', 'Einladungen', 'invites.html'], ['/gallery.html', 'Galerie', 'gallery.html']];
-  const admin = me.role === 'admin' ? [['/admin.html', 'Benutzer', 'admin.html'], ['/settings.html', 'Einstellungen', 'settings.html'],
-    ['/audit.html', 'Protokoll', 'audit.html']] : [];
+    ['/', 'Aufnehmen', 'index.html'], ['/invites.html', 'Einladungen', 'invites.html'], ['/gallery.html', 'Galerie', 'gallery.html'],
+    ['/export.html', 'Export', 'export.html']];
+  // Verwaltung (nur Admin): Benutzer, Bestandsfotos, KI-Versionen, Protokoll; darunter die Einstellungs-Bereiche
+  const admin = me.role === 'admin' ? [['/admin.html', 'Benutzer', 'admin.html'], ['/import.html', 'Bestandsfotos', 'import.html'],
+    ['/aiversions.html', 'KI-Versionen', 'aiversions.html'], ['/audit.html', 'Protokoll', 'audit.html']] : [];
+  const conf = me.role === 'admin' ? SETTINGS_NAV.map(([s, label, ic]) => [`/settings.html?s=${s}`, label, `settings.html?s=${s}`, ic]) : [];
   // SP-42: Betrachter:innen sehen keine Aufnahme-/Einladungsseiten; Seiten blenden Bearbeiten-Knöpfe aus (.edit-only)
   // Achtung: neue Liste bauen, nicht die alte leeren – sonst verschwindet bei Admins das ganze Menü (Fehler SP-42)
   const visible = me.role === 'viewer' ? work.filter(([, , page]) => !['index.html', 'invites.html'].includes(page)) : work;
   if (me.role === 'viewer') document.documentElement.classList.add('viewer');
-  const item = ([href, label, page]) => {
-    const key = page.split('.')[0];
+  const item = ([href, label, page, ic]) => {
+    const key = page.split('.')[0] + (page.includes('?s=') ? '-' + page.split('?s=')[1] : '');
     return el('a', { href, className: 'item' + (page === active ? ' on' : ''), id: 'nav-' + key,
-      ariaCurrent: page === active ? 'page' : null }, icon(key), el('span', { textContent: label }));
+      ariaCurrent: page === active ? 'page' : null }, icon(ic || key), el('span', { textContent: label }));
   };
   const logout = el('a', { href: '#', title: 'Abmelden', ariaLabel: 'Abmelden', onclick: async (e) => {
     e.preventDefault(); await fetch('/api/logout', { method: 'POST' }); location.href = '/login.html'; } }, icon('logout'));
@@ -79,12 +107,13 @@ async function nav(active) {
     el('a', { className: 'brand', href: '/dashboard.html' }, el('span', { className: 'logo', textContent: 'PS' }), 'Portrait-Studio'),
     el('div', { className: 'sec', textContent: 'Arbeitsbereich' }), ...visible.map(item),
     admin.length ? el('div', { className: 'sec', textContent: 'Verwaltung' }) : null, ...admin.map(item),
+    conf.length ? el('div', { className: 'sec', textContent: 'Einstellungen' }) : null, ...conf.map(item),
     el('div', { className: 'grow' }),
     el('div', { className: 'me' }, el('span', { className: 'avatar', textContent: initials }),
       el('div', { className: 'who' }, el('span', { textContent: name }), el('small', { textContent: (ROLE[me.role] || me.role) + (me.version ? ' · v' + me.version : '') })),
       el('a', { href: '/profile.html', title: 'Profil', ariaLabel: 'Profil', id: 'nav-profile', className: active === 'profile.html' ? 'on' : '' }, icon('profile')),
       logout));
-  const current = [...work, ...admin, ['/profile.html', 'Profil', 'profile.html']].find(([, , page]) => page === active);
+  const current = [...work, ...admin, ...conf, ['/profile.html', 'Profil', 'profile.html']].find(([, , page]) => page === active);
   const head = el('header', { className: 'mobile' },
     el('button', { type: 'button', ariaLabel: 'Menü öffnen', onclick: () => document.body.classList.toggle('menu-open') }, icon('menu')),
     el('b', { textContent: 'Portrait-Studio' }), el('span', { className: 'title', textContent: current ? current[1] : '' }));

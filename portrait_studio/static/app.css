@@ -150,3 +150,21 @@ dialog img { width:100%; border-radius: 10px; display:block; }
 /* SP-46: Ausschnitt-Editor */
 .adj label { display:block; margin:6px 0; }
 .adj input[type=range] { width:100%; }
+
+/* 1.3: einheitliche Symbol-Knöpfe (Verzeichnis-Aktionen); Farbe = Art der Aktion */
+button.ibtn, a.ibtn { display:inline-grid; place-items:center; width:32px; height:32px; padding:0; margin:0 2px;
+  border-radius:8px; border:1px solid; vertical-align:middle; cursor:pointer; transition: background .15s, color .15s; }
+.ibtn svg { width:17px; height:17px; }
+button.ibtn.blue, a.ibtn.blue { background:#eff6ff; color:#1d4ed8; border-color:#bfdbfe; }
+button.ibtn.blue:hover, a.ibtn.blue:hover { background:#1d4ed8; color:#fff; }
+button.ibtn.green, a.ibtn.green { background:#f0fdf4; color:#15803d; border-color:#bbf7d0; }
+button.ibtn.green:hover, a.ibtn.green:hover { background:#15803d; color:#fff; }
+button.ibtn.red, a.ibtn.red { background:#fef2f2; color:#b91c1c; border-color:#fecaca; }
+button.ibtn.red:hover, a.ibtn.red:hover { background:#b91c1c; color:#fff; }
+button.ibtn.gray, a.ibtn.gray { background:#f8fafc; color:#475569; border-color:#e2e8f0; }
+button.ibtn.gray:hover, a.ibtn.gray:hover { background:#475569; color:#fff; }
+button.ibtn.done { background:#16a34a; color:#fff; border-color:#16a34a; }
+.ibtn.ghost { visibility:hidden; }
+button.ibtn:disabled { opacity:.5; cursor:wait; }
+td.icons { white-space:nowrap; }
+td.icons .rowmsg { display:block; font-size:.78rem; margin-top:2px; }
