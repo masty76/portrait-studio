@@ -5,8 +5,21 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 
 ## [Unveröffentlicht]
 ### Geplant
-- SP-65 Master + Versionen: KI-Versionen aus dem Master neu erzeugen (einzeln/alle), Galerie zeigt Master + Versionen.
 - SP-54 Freistellungsmodell wählbar, SP-55 Freigabe je Gruppe, SP-56 Sichtbarkeit ohne Bereich, SP-57 Standard-Avatar.
+
+## [1.1.0] – 2026-12-13
+### Neu
+- **Master + Versionen** (SP-65, ADR-027): Galerie-Detail zeigt Master (bereinigt, Standard-Hintergrund) und
+  KI-Version mit Status „aktuell/veraltet“ (Grund: Hintergrund bzw. KI-Anweisung/Kleidung geändert) sowie die
+  Versionen aus den Ausgabeprofilen. KI-Version für ein Bild erzeugen/neu erzeugen (optional mit Kleidungswechsel)
+  oder entfernen; Admins erzeugen veraltete oder alle KI-Versionen gesammelt neu (Hintergrundauftrag, Kostenhinweis).
+- API: `GET /api/portraits/{id}/versions`, `POST /api/portraits/{id}/ai/remove`, `POST /api/versions/regenerate`,
+  `GET /api/versions/regenerate/preview`, `GET /api/versions/regenerate/{job}`.
+### Geändert
+- Verzeichnis: Auswahl-Häkchen und Sammel-Leiste (Mail/WhatsApp/Links/Druckbogen) entfernt – Links per Zeilenknopf,
+  Druckbögen über die Galerie; Self-Service-Anfragen mit direktem „Link senden“.
+- KI-Versionen merken sich ihre Grundlage (`ai_basis` in meta.json); Neu-Erzeugung setzt das Bild auf „neu“ für den
+  Export und stößt die Anbindungen an.
 
 ## [1.0.0] – 2026-12-13
 Erste versionierte Ausgabe (Grundlage für das GitHub-Repository). Enthält alle bis dahin umgesetzten Sub-Projekte.
@@ -34,5 +47,6 @@ Erste versionierte Ausgabe (Grundlage für das GitHub-Repository). Enthält alle
 - Betrieb: 8-GB-Grenze mit Speicherwächter in den Tests (SP-49); Spikes iGPU/NPU, leichte Modelle, OFIQ
   (SP-48, SP-50, SP-51).
 
-[Unveröffentlicht]: https://github.com/masty76/portrait-studio/compare/v1.0.0...HEAD
+[Unveröffentlicht]: https://github.com/masty76/portrait-studio/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/masty76/portrait-studio/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/masty76/portrait-studio/releases/tag/v1.0.0

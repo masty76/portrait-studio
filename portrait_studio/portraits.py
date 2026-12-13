@@ -171,6 +171,12 @@ def mark_exported(con: sqlite3.Connection, ids: list[str]) -> None:
         con.executemany("UPDATE portraits SET exported = ? WHERE id = ?", [(now, i) for i in ids])
 
 
+def set_ai(con: sqlite3.Connection, pid: str, ai: bool) -> None:
+    """SP-65: KI-Version neu erzeugt/entfernt -> Kennzeichen setzen; Bild gilt wieder als "neu" für den Export."""
+    with con:
+        con.execute("UPDATE portraits SET ai_enhanced = ?, exported = NULL WHERE id = ?", (int(ai), pid))
+
+
 def delete(con: sqlite3.Connection, pid: str) -> None:
     with con:
         con.execute("DELETE FROM portraits WHERE id = ?", (pid,))

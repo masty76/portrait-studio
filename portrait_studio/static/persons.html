@@ -1,6 +1,7 @@
 <!doctype html>
 <!-- SP-64: Tabelle mit sortierbaren Spalten und Filterzeile (Nummer, Nachname, Vorname, Gruppe, Abteilung als
-     Mehrfachauswahl, Kontakt, Status); Aktionen je Zeile: aktuelle Aufnahme löschen, neuen Link mit einem Klick senden.
+     Mehrfachauswahl, Kontakt, Status); Aktionen je Zeile: aktuelle Aufnahme löschen, neuen Link mit einem Klick senden (keine Mehrfachauswahl mehr;
+     Druckbögen über die Galerie).
      Filtern/Sortieren im Browser über die vollständige (sichtbare) Liste.
      SP-32: Personenverzeichnis (Mitarbeitende + Bewohnende). Alle Angemeldeten: suchen, auswählen, Einladungslinks
      per E-Mail / WhatsApp / als Link verschicken. Admins zusätzlich: anlegen, bearbeiten, Austritt, Import CSV/Excel
@@ -10,7 +11,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verzeichnis – Portrait-Studio</title>
-<link rel="stylesheet" href="/app.css?v=50">
+<link rel="stylesheet" href="/app.css?v=51">
 <style>
   .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .bar > input, .bar > select { flex: 1 1 150px; width:auto; }
@@ -31,16 +32,6 @@
   details.multi .panel { position: absolute; z-index: 6; top: calc(100% + 4px); left: 0; min-width: 220px; max-height: 320px;
     overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 8px; }
   details.multi .panel label { margin: 2px 0; font-weight: 400; display: flex; }
-  .selbar { display:flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; margin-bottom: 12px;
-    background: var(--accent-soft); border-radius: 10px; }
-  .selbar button, .selbar select { width: auto; margin: 0; padding: 7px 12px; font-size: .88rem; }
-  .selbar .sp { flex: 1; }
-  td.act { white-space: nowrap; }
-  td.act button, td.act a.btn { margin: 2px 2px; }
-  .rowmsg { font-size: .8rem; display: block; max-width: 220px; white-space: normal; }
-  #send-res li { margin: 6px 0; }
-  #send-res button, #send-res a.btn { display:inline-block; width:auto; padding:6px 10px; margin:0 0 0 8px; font-size:.85rem; }
-  #send-res a.btn { background: #16a34a; color:#fff; }
   #map { display:grid; grid-template-columns: repeat(auto-fill, minmax(170px,1fr)); gap: 8px; }
   #map label { margin-top: 4px; }
   .preview td { font-size:.85rem; color: var(--muted); }
@@ -58,29 +49,15 @@
   <!-- SP-28: Self-Service-Anfragen (/neu) -->
   <div class="card" id="req-card" hidden>
     <h2>Anfragen über „Neues Foto anfordern“</h2>
-    <p class="muted">Diese Personen haben selbst einen Aufnahme-Link angefordert. Auswählen und wie gewohnt senden –
+    <p class="muted">Diese Personen haben selbst einen Aufnahme-Link angefordert. „Link senden“ verschickt ihn –
       damit ist die Anfrage erledigt.</p>
     <div id="req-list"></div>
   </div>
 
   <div class="card">
-    <!-- Auswahl-Aktionen erscheinen erst, wenn Personen ausgewählt sind -->
-    <div class="selbar" id="selbar" hidden>
-      <b id="sel-count"></b>
-      <button id="s-mail" class="edit-only" type="button">✉ Link per E-Mail</button>
-      <button id="s-wa" class="edit-only" type="button" style="background:#16a34a;color:#fff">💬 per WhatsApp</button>
-      <button id="s-link" type="button" class="edit-only secondary">🔗 Links anzeigen</button>
-      <select id="pr-layout" title="Drucklayout"></select>
-      <label class="inline" style="margin:0"><input type="checkbox" id="pr-missing"> auch ohne Foto</label>
-      <button id="s-print" type="button" class="secondary">🖨 Druckbogen</button>
-      <span class="sp"></span>
-      <button id="s-clear" type="button" class="secondary">Auswahl aufheben</button>
-    </div>
-    <div id="send-res"></div>
     <div class="scroll"><table id="ptable">
       <thead>
         <tr>
-          <th><input type="checkbox" id="all" title="alle angezeigten auswählen" aria-label="alle angezeigten auswählen"></th>
           <th></th>
           <th class="sortable" data-k="external_id">Nummer<span class="arr">↕</span></th>
           <th class="sortable" data-k="last_name">Nachname<span class="arr">↕</span></th>
@@ -93,7 +70,7 @@
           <th></th>
         </tr>
         <tr class="filters">
-          <th></th><th></th>
+          <th></th>
           <th><input type="search" id="f-nr" placeholder="suchen" aria-label="Nummer filtern"></th>
           <th><input type="search" id="f-last" placeholder="suchen" aria-label="Nachname filtern"></th>
           <th><input type="search" id="f-first" placeholder="suchen" aria-label="Vorname filtern"></th>
@@ -200,7 +177,7 @@
 const FIELD_LABEL = { name: 'Name (ganz)', first_name: 'Vorname', last_name: 'Nachname', group: 'Gruppe',
   external_id: 'Nummer (Pflicht)', unit: 'Abteilung / Bereich', email: 'E-Mail', phone: 'Mobil / WhatsApp' };
 const CH = { mail: 'E-Mail', whatsapp: 'WhatsApp', link: 'Link' };
-let all = [], items = [], selected = new Set(), unitSel = new Set(), sortKey = 'last_name', sortDir = 1, isAdmin = false, canEdit = false, editing = null, impFile = null, impPrev = null;
+let all = [], items = [], unitSel = new Set(), sortKey = 'last_name', sortDir = 1, isAdmin = false, canEdit = false, editing = null, impFile = null, impPrev = null;
 
 nav('persons.html').then(me => {
   isAdmin = me.role === 'admin'; canEdit = me.role !== 'viewer';
@@ -221,7 +198,9 @@ async function loadRequests() {
     $('#req-card').hidden = !requests.length;
     $('#req-list').replaceChildren(...requests.map(r => el('p', {},
       el('b', { textContent: r.name }), ` · ${r.unit || '–'} · angefragt ${new Date(r.created * 1000).toLocaleString('de-CH')} `,
-      el('button', { type: 'button', className: 'small secondary', textContent: 'auswählen', onclick: () => { selected.add(r.person_id); load(); } }),
+      (() => { const m = el('span', { className: 'rowmsg' });  // SP-64: direkt neuen Link senden (erledigt die Anfrage)
+        return el('span', {}, el('button', { type: 'button', className: 'small', textContent: 'Link senden', onclick: (e) => {
+          const p = all.find(x => x.id === r.person_id); if (p) sendOne(p, e.target, m); } }), m); })(),
       el('button', { type: 'button', className: 'small secondary', textContent: 'verwerfen', onclick: async () => {
         await api(`/api/requests/${r.id}/dismiss`, { method: 'POST' }).catch(() => {}); loadRequests(); } }))));
   } catch (e) { $('#req-card').hidden = true; }  // Betrachter:innen (viewer) haben keinen Zugriff
@@ -291,8 +270,6 @@ document.addEventListener('click', (e) => { if (!$('#f-unit').contains(e.target)
 
 function render() {
   $('#list').replaceChildren(...items.map(p => {
-    const cb = el('input', { type: 'checkbox', checked: selected.has(p.id), ariaLabel: 'auswählen',
-      onchange: () => { cb.checked ? selected.add(p.id) : selected.delete(p.id); tr.classList.toggle('sel', cb.checked); updateBar(); } });
     const status = [];
     status.push(p.portraits ? el('span', { className: 'badge admin', textContent: `${p.portraits} Portrait${p.portraits > 1 ? 's' : ''}` })
                             : el('span', { className: 'badge off', textContent: 'kein Portrait' }));
@@ -322,8 +299,7 @@ function render() {
         title: 'aktuelle Aufnahme löschen', onclick: () => deleteLatest(p) }));
     }
     act.append(msg);
-    const tr = el('tr', { className: selected.has(p.id) ? 'sel' : '' },
-      el('td', {}, cb),
+    const tr = el('tr', {},
       el('td', {}, p.thumb ? el('a', { href: '/gallery.html' }, el('img', { src: p.thumb, alt: '', loading: 'lazy' })) : el('div', { className: 'ph', textContent: '👤' })),
       el('td', { className: 'mono' }, p.external_id ? document.createTextNode(p.external_id)
         : el('span', { className: 'badge pend', textContent: 'fehlt', title: 'bei der Aufnahme angelegt – Nummer nachtragen oder per Import verknüpfen' })),
@@ -338,7 +314,6 @@ function render() {
     return tr;
   }));
   $('#count').textContent = all.length ? `${items.length} von ${all.length} Person(en)` : 'Noch keine Personen.' + (isAdmin ? ' Oben „＋ Person erfassen“ oder unten importieren.' : '');
-  updateBar();
 }
 
 // SP-64: neuer Link mit einem Klick – E-Mail, sonst WhatsApp, sonst Link kopieren. Ältere offene Links werden ungültig.
@@ -376,62 +351,6 @@ async function setDeclined(p, on) {
   catch (e) { alert(e.message); }
 }
 
-function updateBar() {
-  const sel = items.filter(i => selected.has(i.id));
-  const selAll = all.filter(i => selected.has(i.id));
-  $('#selbar').hidden = !selAll.length;
-  $('#sel-count').textContent = `${selAll.length} ausgewählt (${selAll.filter(i => i.email).length} mit E-Mail, ${selAll.filter(i => i.phone).length} mit Mobilnummer)`;
-  $('#all').checked = items.length > 0 && sel.length === items.length;
-}
-$('#all').onchange = () => { for (const i of items) $('#all').checked ? selected.add(i.id) : selected.delete(i.id); render(); };
-$('#s-clear').onclick = () => { selected.clear(); render(); };
-
-// --- Versand ---
-async function send(channel) {
-  const ids = [...selected];
-  const word = { mail: 'per E-Mail senden', whatsapp: 'für WhatsApp vorbereiten', link: 'erzeugen' }[channel];
-  if (!confirm(`Neue Aufnahme-Links für ${ids.length} Person(en) ${word}?\nBisherige offene Links dieser Personen werden ungültig.`)) return;
-  say($('#send-res'), 'muted', '⏳ Links werden erstellt …');
-  try {
-    const r = await api('/api/persons/invite', { method: 'POST', json: { ids, channel } });
-    const lis = r.results.map(x => {
-      const li = el('li', {}, el('b', { textContent: x.name || '#' + x.id }), ' ');
-      if (x.status === 'error') li.append(el('span', { className: 'err', textContent: '✖ ' + x.error }));
-      else if (channel === 'mail') li.append(el('span', { className: 'ok', textContent: '✔ Mail gesendet' }));
-      else if (channel === 'whatsapp') li.append(el('a', { className: 'btn', href: x.whatsapp_url, target: '_blank', rel: 'noopener', textContent: '💬 WhatsApp öffnen',
-        onclick: (e) => { e.target.textContent = '✔ geöffnet'; } }));
-      else { const b = el('button', { type: 'button', className: 'secondary', textContent: '📋 kopieren', onclick: () => copyText(x.link, b) });
-             li.append(el('span', { className: 'secret', textContent: x.link }), b); }
-      return li;
-    });
-    const head = channel === 'whatsapp' ? 'Für jede Person „WhatsApp öffnen“ antippen und dort senden:' :
-                 `${r.ok} erfolgreich, ${r.errors} Fehler.`;
-    $('#send-res').replaceChildren(el('p', { className: r.errors ? 'warn' : 'ok', textContent: head }), el('ul', { className: 'tips' }, ...lis));
-    load();
-  } catch (e) { say($('#send-res'), 'err', e.message); }
-}
-// SP-36: Druckbogen (neuestes Portrait je Person)
-api('/api/print-layouts').then(({ layouts }) => {
-  $('#pr-layout').replaceChildren(...layouts.map(l => new Option(l.name, l.id)));
-});
-$('#s-print').onclick = async () => {
-  say($('#send-res'), 'muted', '⏳ PDF wird erstellt …');
-  try {
-    const r = await authFetch('/api/print', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ layout_id: +$('#pr-layout').value, person_ids: [...selected], include_missing: $('#pr-missing').checked }) });
-    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || r.statusText); }
-    const url = URL.createObjectURL(await r.blob());
-    // Als Download speichern (window.open nach await würde vom Popup-Blocker gestoppt)
-    const name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'druckbogen.pdf';
-    const a = el('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    const skipped = +(r.headers.get('x-skipped') || 0);
-    say($('#send-res'), skipped ? 'warn' : 'ok', `✔ ${r.headers.get('x-printed-count')} im PDF` + (skipped ? `, ${skipped} ohne Foto übersprungen.` : '.'));
-  } catch (e) { say($('#send-res'), 'err', e.message); }
-};
-$('#s-mail').onclick = () => send('mail');
-$('#s-wa').onclick = () => send('whatsapp');
-$('#s-link').onclick = () => send('link');
 
 // --- Bearbeiten / Anlegen / Austritt (Admin) ---
 function edit(p) {

@@ -8,8 +8,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Galerie – Portrait-Studio</title>
-<link rel="stylesheet" href="/app.css?v=50">
+<link rel="stylesheet" href="/app.css?v=51">
 <style>
+  .ver { margin: 10px 0; padding: 12px; background: var(--sunken); border-radius: 10px; }
+  .ver .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .ver figure { margin: 0; } .ver figure img { border-radius: 8px; cursor: pointer; }
+  .ver figcaption { font-size: .82rem; margin-top: 4px; }
+  .ver ul { margin: 6px 0 0; padding-left: 18px; font-size: .88rem; }
+  .ver button { margin-top: 8px; }
   .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .bar > input, .bar > select { flex: 1 1 150px; width:auto; }
   .bar button { width:auto; margin:0; padding:10px 14px; }
@@ -67,11 +73,27 @@
     <div id="x-msg"></div>
   </div>
 
+  <!-- SP-65: KI-Versionen gesammelt neu erzeugen (Admins) -->
+  <div class="card" id="regen-card" hidden>
+    <h2>KI-Versionen neu erzeugen</h2>
+    <p class="hint">Formate, Größen und Hintergründe werden immer aktuell aus dem Master berechnet. KI-Versionen
+      (Veredelung, Kleidungswechsel) sind gespeichert und werden <b>veraltet</b>, wenn sich der Standard-Hintergrund
+      oder die KI-Anweisung/Kleidungsvorgabe ändert. Jede Neu-Erzeugung ist ein kostenpflichtiger KI-Aufruf;
+      der Kleidungswechsel bleibt je Bild so, wie er gewählt war.</p>
+    <div class="row">
+      <button type="button" id="rg-outdated" class="secondary">Veraltete neu erzeugen</button>
+      <button type="button" id="rg-all" class="secondary">Alle KI-Versionen neu erzeugen</button>
+    </div>
+    <div id="rg-msg"></div>
+  </div>
+
   <div id="grid" class="grid"></div>
 </main>
 
 <dialog id="dlg">
   <img id="d-img" alt="Portrait">
+  <!-- SP-65: Master + Versionen -->
+  <div id="d-ver" class="ver"></div>
   <label for="d-preset">Ausgabeprofil</label><select id="d-preset"></select>
   <div id="d-opts" hidden>
     <div><label for="d-bg">Hintergrund</label><select id="d-bg"></select></div>
@@ -128,7 +150,7 @@
 let items = [], selected = new Set(), current = null, isAdmin = false;
 const SRC = { studio: 'Studio', invite: 'Einladung', import: 'Bestandsfoto (Import)' };
 
-nav('gallery.html').then(me => { isAdmin = me.role === 'admin'; $('#mine-box').hidden = !isAdmin; });
+nav('gallery.html').then(me => { isAdmin = me.role === 'admin'; $('#mine-box').hidden = !isAdmin; refreshRegenCard(); });
 fillBackgrounds($('#x-bg'));
 fillBackgrounds($('#d-bg'));
 
@@ -243,8 +265,77 @@ function previewUrl() {
   if (adjDirty) q.set('adj', adjValues().join(','));
   return `/api/portraits/${current.id}/image?${q}`;
 }
+// --- SP-65: Master + Versionen ---
+let aiAvailable = false;
+async function pollRegen(job, box, done) {
+  const st = await api('/api/versions/regenerate/' + job);
+  if (st.running) { say(box, 'muted', `⏳ ${st.done} / ${st.total} erzeugt …`); setTimeout(() => pollRegen(job, box, done), 2000); return; }
+  const bad = st.results.filter(x => !x.ok);
+  box.replaceChildren(el('p', { className: bad.length ? 'warn' : 'ok', textContent: `✔ ${st.ok} von ${st.total} KI-Version(en) neu erzeugt.` }),
+    ...bad.map(x => el('p', { className: 'err', textContent: `${x.person || x.id}: ${x.error}` })));
+  done?.();
+}
+async function regen(body, box, done) {
+  try { const j = await api('/api/versions/regenerate', { method: 'POST', json: body }); say(box, 'muted', '⏳ gestartet …'); pollRegen(j.job, box, done); }
+  catch (e) { say(box, 'err', e.message); }
+}
+async function loadVersions(p) {
+  const box = $('#d-ver');
+  box.replaceChildren(el('span', { className: 'muted', textContent: 'Versionen werden geladen …' }));
+  let v;
+  try { v = await api(`/api/portraits/${p.id}/versions`); } catch { box.replaceChildren(); return; }
+  if (current !== p) return;
+  const show = (url) => { $('#d-img').src = url; };
+  const ai = v.ai;
+  const aiFig = ai
+    ? el('figure', {}, el('img', { src: v.ai_url, alt: 'KI-Version', onclick: () => show(v.ai_url) }),
+        el('figcaption', {}, el('span', { className: 'badge ai', textContent: 'KI' }), ' ',
+          el('span', { className: 'badge ' + (ai.outdated ? 'pend' : 'admin'), textContent: ai.outdated ? 'veraltet' : 'aktuell',
+            title: ai.reasons.join(', ') }),
+          ai.clothing ? ' 👔 Kleidung' : '', ai.outdated ? el('div', { className: 'muted', textContent: ai.reasons.join(' · ') }) : null))
+    : el('figure', {}, el('div', { className: 'muted', style: 'padding:30px 6px;text-align:center', textContent: 'keine KI-Version' }));
+  const msg = el('div');
+  const clothing = el('input', { type: 'checkbox', checked: !!ai?.clothing });
+  const actions = v.ai_available ? el('div', { className: 'edit-only' },
+    el('label', { className: 'inline' }, clothing, '👔 mit Kleidungswechsel (nur mit Zustimmung der Person)'),
+    el('div', { className: 'row' },
+      el('button', { type: 'button', className: 'small', textContent: ai ? '✨ KI-Version neu erzeugen' : '✨ KI-Version erzeugen',
+        onclick: () => confirm('KI-Version aus dem Master neu erzeugen? (1 KI-Aufruf, kostenpflichtig)') &&
+          regen({ ids: [p.id], clothing: clothing.checked }, msg, () => { loadVersions(p); load(); $('#d-img').src = previewUrl() + '&t=' + Date.now(); }) }),
+      ai ? el('button', { type: 'button', className: 'small danger', textContent: 'KI-Version entfernen',
+        onclick: async () => { if (!confirm('KI-Version entfernen? Danach gilt wieder der Master.')) return;
+          await api(`/api/portraits/${p.id}/ai/remove`, { method: 'POST' }); loadVersions(p); load(); $('#d-img').src = previewUrl() + '&t=' + Date.now(); } }) : null))
+    : el('p', { className: 'muted', textContent: 'KI ist ausgeschaltet – Versionen werden aus dem Master berechnet.' });
+  box.replaceChildren(
+    el('b', { textContent: 'Master & Versionen' }),
+    el('div', { className: 'pair', style: 'margin-top:8px' },
+      el('figure', {}, el('img', { src: v.master.url, alt: 'Master', onclick: () => show(v.master.url) }),
+        el('figcaption', { textContent: 'Master (bereinigt, Standard-Hintergrund)' })), aiFig),
+    actions, msg,
+    v.presets.length ? el('details', {}, el('summary', { textContent: `Versionen aus Ausgabeprofilen (${v.presets.length})` }),
+      el('ul', {}, ...v.presets.map(x => el('li', {}, el('a', { href: '#', textContent: x.name, onclick: (e) => { e.preventDefault(); show(x.preview); } }),
+        ' · ', el('a', { href: x.download, textContent: 'herunterladen' }))))) : null);
+}
+async function refreshRegenCard() {
+  if (!isAdmin) return;
+  try {
+    const [o, a] = await Promise.all([api('/api/versions/regenerate/preview?scope=outdated'), api('/api/versions/regenerate/preview?scope=all')]);
+    aiAvailable = o.ai_available;
+    $('#regen-card').hidden = !a.count && !o.ai_available;
+    $('#rg-outdated').textContent = `Veraltete neu erzeugen (${o.count})`; $('#rg-outdated').disabled = !o.count || !o.ai_available;
+    $('#rg-all').textContent = `Alle KI-Versionen neu erzeugen (${a.count})`; $('#rg-all').disabled = !a.count || !o.ai_available;
+    $('#rg-outdated').dataset.n = o.count; $('#rg-all').dataset.n = a.count; $('#rg-all').dataset.tok = o.avg_tokens || '';
+  } catch { $('#regen-card').hidden = true; }
+}
+for (const [id, scope] of [['#rg-outdated', 'outdated'], ['#rg-all', 'all']]) $(id).onclick = () => {
+  const n = +$(id).dataset.n, tok = $('#rg-all').dataset.tok;
+  if (!confirm(`${n} KI-Version(en) neu erzeugen?\nDas sind ${n} kostenpflichtige KI-Aufrufe` + (tok ? ` (bisher Ø ${tok} Tokens je Aufruf).` : '.'))) return;
+  regen({ scope }, $('#rg-msg'), () => { refreshRegenCard(); load(); });
+};
+
 function open(p) {
   current = p;
+  loadVersions(p);
   $('#d-noai-box').hidden = !p.ai_enhanced; $('#d-noai').checked = false;
   // SP-27: Einwilligungsnachweis
   $('#d-consent').textContent = '';

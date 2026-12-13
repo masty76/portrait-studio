@@ -79,6 +79,7 @@ from . import (
     selfservice,
     stale,
     targets,
+    versions,
 )
 from .auth import User, current_user, require_admin, require_editor
 from .config import settings
@@ -686,6 +687,8 @@ async def process_upload(file: UploadFile = File(...), background: str | None = 
     meta = {"id": job_id, "filename": file.filename, "owner": user.id, "person": person.strip()[:100],
             "group": group, **res.meta,
             "ai_options": ["clothing"] if clothing and res.meta.get("ai_enhanced") else []}
+    if res.meta.get("ai_enhanced"):  # SP-65: Grundlage der KI-Version (für "veraltet")
+        meta["ai_basis"] = versions.basis(background, prompt, clothing)
     _save_result(JOBS / job_id, res, meta)
     portraits.add(_auth_con(), job_id, user.id, meta, "studio", person, group, person_id)
     _person_changed(person_id, "portrait.approved", job_id)  # SP-43: Studio-Uploads sind sofort freigegeben
@@ -849,6 +852,8 @@ async def invite_photo(file: UploadFile = File(...), g: _Guest = Depends(open_in
     blocking = invites.blocking_warnings(res.meta["warnings"], block)
     shutil.rmtree(g.draft, ignore_errors=True)  # neuer Entwurf ersetzt den alten (Datensparsamkeit)
     meta = {**res.meta, "ok": not blocking}
+    if res.meta.get("ai_enhanced"):  # SP-65
+        meta["ai_basis"] = versions.basis(bg, prompt, False)
     _save_result(g.draft, res, meta)
     # KI-Hinweise (fehlgeschlagen/nicht verfügbar) sind Sache der Verwaltung, nicht der fotografierten Person
     shown = [w for w in res.meta["warnings"] if not w.get("code", "").startswith("enhance_")]
@@ -1011,6 +1016,139 @@ def _remove_portrait(pid: str) -> None:
     shutil.rmtree(JOBS / pid, ignore_errors=True)
     shutil.rmtree(CACHE / pid, ignore_errors=True)
     portraits.delete(_auth_con(), pid)
+
+
+# --- SP-65: Master + Versionen, KI-Versionen neu erzeugen (ADR-027) -------------------------------------------
+REGEN_JOBS: dict[str, dict] = {}       # Auftrags-ID -> Fortschritt (prozesslokal)
+_REGEN_LOCK = threading.Lock()         # höchstens EIN Auftrag gleichzeitig (Kosten, Reihenfolge)
+
+
+def _ai_prompt(group: str, clothing: bool) -> str:
+    con = _auth_con()
+    prompt = appsettings.get(con, f"prompt_{group or 'mitarbeitende'}")
+    if clothing:
+        prompt = f"{prompt} {appsettings.get(con, 'ai_clothing_prompt')}".strip()
+    return prompt
+
+
+def _ai_state(p: dict) -> dict | None:
+    job = JOBS / p["id"]
+    clothing = versions.uses_clothing(versions.read_meta(job))
+    cur = versions.basis(_default_bg(), _ai_prompt(p["grp"], clothing), clothing)
+    return versions.ai_state(job, cur)
+
+
+@app.get("/api/portraits/{pid}/versions")
+def portrait_versions(pid: str, user: User = Depends(current_user)):
+    """Master + Versionen eines Portraits: KI-Version (Status), Ausgabeprofile als abgeleitete Versionen."""
+    p = _own_portrait(pid, user)
+    img = f"/api/portraits/{pid}/image"
+    out_presets = [{"id": x["id"], "name": x["name"], "preview": f"{img}?preset={x['id']}&w=400",
+                    "download": f"{img}?preset={x['id']}&dl=true"}
+                   for x in output_presets.list_all(_auth_con())]
+    return {"master": {"url": f"{img}?w=600&ai=false", "background": _default_bg()},
+            "ai": _ai_state(p), "ai_available": enhance_openai.available(_ai_cfg()),
+            "ai_url": f"{img}?w=600" if (JOBS / pid / "enhanced.jpg").exists() else None,
+            "presets": out_presets}
+
+
+@app.post("/api/portraits/{pid}/ai/remove")
+@audited("portrait.ai_remove", "pid")
+def portrait_ai_remove(pid: str, user: User = Depends(require_editor)):
+    p = _own_portrait(pid, user)
+    versions.remove_ai(JOBS / pid)
+    portraits.set_ai(_auth_con(), pid, False)
+    shutil.rmtree(CACHE / pid, ignore_errors=True)
+    if p.get("status") == "approved":
+        _person_changed(p.get("person_id"), None, pid)
+    return {"ok": True}
+
+
+class RegenIn(BaseModel):
+    scope: str = "selected"            # selected | outdated | all  (outdated/all: nur vorhandene KI-Versionen)
+    ids: list[str] = []
+    clothing: bool | None = None       # nur bei EINEM Bild wählbar; sonst bleibt es je Bild wie bisher (ADR-022)
+
+
+def _regen_targets(body: RegenIn, user: User) -> list[dict]:
+    if body.scope not in ("selected", "outdated", "all"):
+        raise HTTPException(400, "scope muss selected, outdated oder all sein.")
+    if body.scope != "selected" and not user.is_admin:
+        raise HTTPException(403, "Sammel-Neuerzeugung nur für Admins.")
+    if body.clothing is not None and (body.scope != "selected" or len(body.ids) != 1):
+        raise HTTPException(400, "Kleidungswechsel kann nur für ein einzelnes Bild gewählt werden.")
+    con = _auth_con()
+    if body.scope == "selected":
+        if not body.ids or len(body.ids) > 500:
+            raise HTTPException(400, "Bitte 1 bis 500 Bilder wählen.")
+        rows = [_own_portrait(i, user) for i in dict.fromkeys(body.ids)]
+    else:
+        rows = [p for p in portraits.search(con, None, limit=10**6, visible=_vis(user))
+                if (JOBS / p["id"] / "enhanced.jpg").exists()]
+        if body.scope == "outdated":
+            rows = [p for p in rows if (_ai_state(p) or {}).get("outdated")]
+    exited = persons.exited_ids(con)
+    return [p for p in rows if p.get("person_id") not in exited]
+
+
+@app.get("/api/versions/regenerate/preview")
+def regen_preview(scope: str = "outdated", user: User = Depends(require_editor)):
+    """Wie viele KI-Aufrufe eine Sammel-Neuerzeugung auslösen würde (+ Ø Tokens je Aufruf bisher)."""
+    n = len(_regen_targets(RegenIn(scope=scope, ids=[]), user)) if scope != "selected" else 0
+    tot = ai_usage.summary(_auth_con(), recent=0)["total"]
+    avg = round(tot["total_tokens"] / tot["calls"]) if tot["calls"] else None
+    return {"count": n, "avg_tokens": avg, "ai_available": enhance_openai.available(_ai_cfg())}
+
+
+@app.post("/api/versions/regenerate")
+@audited("versions.regenerate", lambda k, r: k["body"].scope, lambda k, r: {"bilder": r["total"]})
+def regen_start(body: RegenIn, user: User = Depends(require_editor)):
+    cfg = _ai_cfg()
+    if not enhance_openai.available(cfg):
+        raise HTTPException(400, "Die Bild-KI ist nicht eingeschaltet (Einstellungen → KI).")
+    todo = _regen_targets(body, user)
+    if _REGEN_LOCK.locked():
+        raise HTTPException(409, "Es läuft bereits eine Neu-Erzeugung – bitte warten.")
+    job = uuid.uuid4().hex[:12]
+    REGEN_JOBS[job] = {"job": job, "total": len(todo), "done": 0, "ok": 0, "running": True, "results": []}
+    threading.Thread(target=_run_regen, args=(job, todo, body.clothing, cfg, user.id), daemon=True).start()
+    return REGEN_JOBS[job]
+
+
+def _run_regen(job: str, todo: list[dict], clothing: bool | None, cfg, user_id: int) -> None:
+    st = REGEN_JOBS[job]
+    with _REGEN_LOCK:
+        try:
+            bg = _default_bg()
+            con = _auth_con()
+            for p in todo:
+                d = JOBS / p["id"]
+                cl = versions.uses_clothing(versions.read_meta(d)) if clothing is None else clothing
+                try:
+                    usage = versions.regenerate(d, bg, BACKGROUNDS, cfg, _ai_prompt(p["grp"], cl), cl)
+                except (OSError, ValueError) as exc:
+                    usage = {"ok": False, "error": str(exc), "model": cfg.openai_image_model, "local": True}
+                if not usage.get("local"):
+                    ai_usage.record(con, usage, user_id, p["id"], p["grp"])
+                if usage.get("ok"):
+                    portraits.set_ai(con, p["id"], True)
+                    shutil.rmtree(CACHE / p["id"], ignore_errors=True)
+                    if p.get("status") == "approved":
+                        _person_changed(p.get("person_id"), None, p["id"])
+                    st["ok"] += 1
+                st["results"].append({"id": p["id"], "person": p["person"], "ok": bool(usage.get("ok")),
+                                      "error": usage.get("error")})
+                st["done"] += 1
+        finally:
+            st["running"] = False
+
+
+@app.get("/api/versions/regenerate/{job}")
+def regen_status(job: str, _user: User = Depends(require_editor)):
+    st = REGEN_JOBS.get(job)
+    if st is None:
+        raise HTTPException(404)
+    return st
 
 
 # --- Übersicht (SP-39) ---------------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 # Portrait-Studio – Anforderungsspezifikation
 
-Version der Spezifikation: **1.0** (gehört zu App-Version 1.0.0, Stand 2026-12-13).
+Version der Spezifikation: **1.1** (gehört zu App-Version 1.1.0, Stand 2026-12-13).
 Änderungen an Anforderungen werden hier gepflegt und im [CHANGELOG](../CHANGELOG.md) je App-Version vermerkt.
 Begründungen stehen als ADR in [DECISIONS.md](DECISIONS.md), Umsetzungsdetails in `docs/tasks/SP-xx-*.md`.
 
@@ -49,7 +49,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | VZ-04 | Import als vollständige Liste: fehlende Personen werden als Austritt **vorgeschlagen**, nie automatisch | ✔ 1.0 (SP-40) |
 | VZ-05 | Tabelle mit **sortierbaren Spalten** und **Filter je Spalte**: Nummer, Nachname, Vorname (Textsuche), Gruppe, Abteilung (Mehrfachauswahl), Kontakt, Status | ✔ 1.0 (SP-64) |
 | VZ-06 | Aktionen je Zeile: **aktuelle Aufnahme löschen**, **neuen Einladungslink mit einem Klick senden** (E-Mail, sonst WhatsApp, sonst Link kopieren), aufnehmen, bearbeiten | ✔ 1.0 (SP-64) |
-| VZ-07 | Mehrfachauswahl: Links per E-Mail/WhatsApp/als Liste, Druckbogen | ✔ 1.0 |
+| VZ-07 | Mehrfachauswahl im Verzeichnis (Links gesammelt, Druckbogen) – auf Wunsch entfernt; Links je Zeile, Druckbögen über die Galerie | ✕ 1.1 |
 | VZ-08 | Status je Person: Portraits, Link offen, Erinnerung fällig, Foto veraltet, verzichtet, ausgetreten, Nummer fehlt | ✔ 1.0 |
 | VZ-09 | Austritt mit Nachfrist (Standard 30 Tage), danach automatische Löschung von Person und Bildern; sofortiges Löschen möglich | ✔ 1.0 (SP-40) |
 | VZ-10 | Datenauskunft je Person als ZIP (DSGVO Art. 15) | ✔ 1.0 |
@@ -91,11 +91,11 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | ID | Anforderung | Status |
 |---|---|---|
 | VE-01 | Versionen mit anderer Auflösung, Seitenverhältnis, DPI, Format, Hintergrund und Retusche-Typ werden aus dem Master über **Ausgabeprofile** erzeugt – ohne neue Aufnahme, immer mit aktuellem Stand (neuer Hintergrund wirkt sofort) | ✔ 1.0 (SP-31, SP-35) |
-| VE-02 | KI-Versionen (Veredelung, **Kleidungswechsel**) entstehen aus dem Master mit Standard-Hintergrund und werden gespeichert, gekennzeichnet (IPTC/XMP) und als „KI“ markiert | ◐ heute bei der Aufnahme; aus dem Master: SP-65 |
-| VE-03 | Galerie zeigt je Aufnahme **Master und Versionen**; KI-Versionen, deren Grundlage (Hintergrund, Prompt, Kleidung) sich geändert hat, gelten als „veraltet“ | ○ SP-65 |
-| VE-04 | **Neu-Erzeugung** einer KI-Version für ein Bild oder für alle (nur veraltete / alle) als Hintergrundauftrag mit Fortschritt und Kostenhinweis vorab | ○ SP-65 |
-| VE-05 | Kleidungswechsel nur mit ausdrücklicher Option; Sammel-Neuerzeugung mit Kleidung nur für Bilder, bei denen er schon gewählt war | ○ SP-65 (ADR-022) |
-| VE-06 | KI-Version entfernen → Master gilt wieder | ○ SP-65 |
+| VE-02 | KI-Versionen (Veredelung, **Kleidungswechsel**) entstehen aus dem Master mit Standard-Hintergrund und werden gespeichert, gekennzeichnet (IPTC/XMP) und als „KI“ markiert | ✔ 1.1 (SP-65) |
+| VE-03 | Galerie zeigt je Aufnahme **Master und Versionen**; KI-Versionen, deren Grundlage (Hintergrund, Prompt, Kleidung) sich geändert hat, gelten als „veraltet“ | ✔ 1.1 (SP-65) |
+| VE-04 | **Neu-Erzeugung** einer KI-Version für ein Bild oder für alle (nur veraltete / alle) als Hintergrundauftrag mit Fortschritt und Kostenhinweis vorab | ✔ 1.1 (SP-65) |
+| VE-05 | Kleidungswechsel nur mit ausdrücklicher Option; Sammel-Neuerzeugung mit Kleidung nur für Bilder, bei denen er schon gewählt war | ✔ 1.1 (SP-65) |
+| VE-06 | KI-Version entfernen → Master gilt wieder | ✔ 1.1 (SP-65) |
 
 ### 4.6 Galerie, Freigabe, Export
 | ID | Anforderung | Status |
