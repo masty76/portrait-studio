@@ -157,24 +157,27 @@ const VERSION_CLS = { aktuell: 'cur', pendent: 'pend', alt: 'old' };
 const VERSION_TIP = { aktuell: 'neuestes freigegebenes Bild der Person', pendent: 'noch nicht freigegeben',
                       alt: 'älteres Bild – es gibt ein neueres freigegebenes' };
 function render() {
-  $('#grid').replaceChildren(...items.map(p => {
-    const cb = el('input', { type: 'checkbox', className: 'sel', checked: selected.has(p.id), title: 'auswählen',
-      onchange: () => { cb.checked ? selected.add(p.id) : selected.delete(p.id); updateBar(); } });
-    // Alle Bilder einer Person: aktuell / pendent (noch nicht freigegeben) / alt; Kleidungs-Version mit eigenem Label
+  // Je KI-Version eine Kachel (2026-12-13): KI-Veredelung und Kleidungs-Version nebeneinander, je mit Label;
+  // ohne KI-Version zeigt die Kachel den Master. Auswahl gilt für das Bild (beide Kacheln gemeinsam).
+  const tiles = items.flatMap(p => (p.variants && p.variants.length ? p.variants : ['master']).map(v => [p, v]));
+  $('#grid').replaceChildren(...tiles.map(([p, v]) => {
+    const cb = el('input', { type: 'checkbox', className: 'sel', checked: selected.has(p.id), title: 'Bild auswählen',
+      onchange: () => { cb.checked ? selected.add(p.id) : selected.delete(p.id); render(); } });
+    const vBadge = v === 'ai' ? el('span', { className: 'badge ai', textContent: '✨ KI-Veredelung' })
+      : v === 'clothing' ? el('span', { className: 'badge cloth', textContent: '👔 ' + (p.clothing_label || 'Kleidung'),
+          title: 'KI-Version mit vereinheitlichter Kleidung' })
+      : el('span', { className: 'badge', textContent: 'Master', title: 'keine KI-Version' });
     return el('div', { className: 'tile v-' + p.version }, cb,
       p.status !== 'pending' && !p.exported ? el('span', { className: 'badge new', textContent: 'neu' }) : null,
-      el('img', { src: p.urls.thumb, loading: 'lazy', alt: p.person || 'Portrait', onclick: () => open(p) }),
+      el('img', { src: `${p.urls.thumb}&v=${v}`, loading: 'lazy', alt: p.person || 'Portrait', onclick: () => open(p, v) }),
       el('div', { className: 'cap' },
         el('b', { textContent: p.person || 'ohne Namen' }),
         el('span', { className: 'muted', textContent: [GROUP[p.group], SRC[p.source], fmtDate(p.created, false)].filter(Boolean).join(' · ') }),
         el('div', { className: 'tags' },
-          el('span', { className: 'badge ' + VERSION_CLS[p.version], textContent: p.version, title: VERSION_TIP[p.version] }),
-          (p.variants || []).includes('ai') ? el('span', { className: 'badge ai', textContent: 'KI', title: 'KI-Veredelung vorhanden' }) : null,
-          p.clothing_label ? el('span', { className: 'badge cloth', textContent: '👔 ' + p.clothing_label,
-            title: 'Version mit vereinheitlichter Kleidung (KI)' }) : null)));
+          el('span', { className: 'badge ' + VERSION_CLS[p.version], textContent: p.version, title: VERSION_TIP[p.version] }), vBadge)));
   }));
   const neu = items.filter(i => !i.exported).length;
-  $('#count').textContent = items.length ? `${items.length} Portrait(s), davon ${neu} neu` : 'Keine Portraits gefunden.';
+  $('#count').textContent = items.length ? `${items.length} Bild(er) in ${tiles.length} Version(en), davon ${neu} neu` : 'Keine Portraits gefunden.';
   updateBar();
 }
 
@@ -276,10 +279,10 @@ async function loadVersions(p) {
       el('ul', {}, ...v.presets.map(x => el('li', {}, el('a', { href: '#', textContent: x.name, onclick: (e) => { e.preventDefault(); show(x.preview); } }),
         ' · ', el('a', { href: x.download, textContent: 'herunterladen' }))))) : null);
 }
-function open(p) {
+function open(p, v = '') {  // v: Version der angeklickten Kachel (Vorschau startet damit)
   current = p;
   loadVersions(p);
-  $('#d-noai-box').hidden = !p.ai_enhanced; $('#d-variant').value = '';
+  $('#d-noai-box').hidden = !p.ai_enhanced; $('#d-variant').value = v && v !== 'master' ? v : '';
   // SP-27: Einwilligungsnachweis
   $('#d-consent').textContent = '';
   api(`/api/portraits/${p.id}/consent`).then(c => {
