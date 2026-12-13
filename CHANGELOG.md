@@ -7,6 +7,12 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 ### Geplant
 - SP-54 Freistellungsmodell wählbar, SP-55 Freigabe je Gruppe, SP-56 Sichtbarkeit ohne Bereich, SP-57 Standard-Avatar.
 
+## [1.4.1] – 2026-12-14
+### Behoben
+- Dienst hing nach dem Update auf 1.4.0: die Freistellung der vorhandenen KI-Versionen lief mit BiRefNet (~6.7 GB) im
+  Hintergrund und trieb den Dienst in den Speichermangel (OOM, Neustart-Schleife). Jetzt mit dem leichten Modell
+  isnet (`PS_CUTOUT_SEG_MODEL`, Spitze ~1.1 GB gemessen).
+
 ## [1.4.0] – 2026-12-13
 ### Neu
 - **Hintergrund „on the fly“ auch für KI-Versionen**: jede KI-Version wird einmalig lokal freigestellt
@@ -84,7 +90,8 @@ Erste versionierte Ausgabe (Grundlage für das GitHub-Repository). Enthält alle
 - Betrieb: 8-GB-Grenze mit Speicherwächter in den Tests (SP-49); Spikes iGPU/NPU, leichte Modelle, OFIQ
   (SP-48, SP-50, SP-51).
 
-[Unveröffentlicht]: https://github.com/masty76/portrait-studio/compare/v1.4.0...HEAD
+[Unveröffentlicht]: https://github.com/masty76/portrait-studio/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/masty76/portrait-studio/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/masty76/portrait-studio/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/masty76/portrait-studio/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/masty76/portrait-studio/compare/v1.2.0...v1.3.0

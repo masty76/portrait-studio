@@ -299,7 +299,7 @@ _CUTOUT_WORKER: list[threading.Thread] = []
 
 def _make_cutout(pid: str, variant: str) -> None:
     try:
-        if versions.make_cutout(JOBS / pid, variant, settings.seg_model,
+        if versions.make_cutout(JOBS / pid, variant, settings.cutout_seg_model,
                                 settings.alpha_refine_eps if settings.alpha_refine else None):
             shutil.rmtree(CACHE / pid, ignore_errors=True)  # Vorschaubilder mit neuem Hintergrund neu rechnen
     except Exception:  # noqa: BLE001 – Nacharbeit darf nie den Dienst stören; beim nächsten Start erneut
