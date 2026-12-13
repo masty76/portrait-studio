@@ -237,3 +237,14 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   Neue Kleidungs-Versionen nur einzeln (ADR-022); Sammelaufträge erneuern vorhandene Versionen.
 - Folgen: alte Ordner werden beim Start umgestellt (enhanced.jpg mit Kleidung -> clothing.jpg); bis zu zwei
   KI-Aufrufe je Bild bei „alle neu erzeugen“ (Vorschau zeigt Anzahl je Version).
+
+## ADR-029 Hintergrund von KI-Versionen lokal tauschen (2026-12-13)
+- Kontext: Der Auftraggeber möchte den Hintergrund in der Galerie „on the fly“ ändern – auch bei KI-Versionen, deren Hintergrund
+  im KI-Bild eingebacken ist.
+- Entscheidung: jede KI-Version wird einmalig lokal freigestellt (gleiche Freistellung + Farbsaum-Entfernung wie die
+  Pipeline) und als `enhanced_cutout.png` / `clothing_cutout.png` abgelegt. Abrufe mit einem anderen als dem
+  eingebackenen Hintergrund setzen die KI-Person auf den neuen Hintergrund; mit dem eingebackenen bleibt das
+  Original-KI-Bild. Freistellung läuft in EINEM Hintergrund-Thread (8-GB-Grenze), nach KI-Neuerzeugung sofort.
+- Folgen: ein neuer Standard-Hintergrund macht KI-Versionen nicht mehr veraltet; zusätzlicher Speicher ~1–2 MB je
+  KI-Version (abgeleitet, jederzeit neu berechenbar); Kanten an KI-Bildern hängen von der lokalen Freistellung ab.
+

@@ -1,6 +1,6 @@
 # Portrait-Studio – Anforderungsspezifikation
 
-Version der Spezifikation: **1.3** (gehört zu App-Version 1.3.0, Stand 2026-12-13).
+Version der Spezifikation: **1.4** (gehört zu App-Version 1.4.0, Stand 2026-12-13).
 Änderungen an Anforderungen werden hier gepflegt und im [CHANGELOG](../CHANGELOG.md) je App-Version vermerkt.
 Begründungen stehen als ADR in [DECISIONS.md](DECISIONS.md), Umsetzungsdetails in `docs/tasks/SP-xx-*.md`.
 
@@ -99,6 +99,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | VE-07 | Galerie zeigt alle Bilder einer Person mit Label aktuell / pendent / alt | ✔ 1.2 |
 | VE-08 | Kleidungs-Version mit eigenem, einstellbarem Label (z. B. „Sakko & Hemd“) | ✔ 1.2 |
 | VE-09 | Je Bild KI-Veredelung und Kleidungs-Version nebeneinander, einzeln erzeugen/entfernen; Standard-Ausgabe Kleidung > Veredelung > Master, Version beim Export wählbar | ✔ 1.3 (SP-67) |
+| VE-10 | Hintergrund im Galerie-Detail wechseln wirkt sofort auf Master, KI-Veredelung und Kleidung (lokale Freistellung der KI-Versionen); Standard-Hintergrund-Wechsel ohne KI-Neuerzeugung | ✔ 1.4 |
 | UI-10 | Menü: Export eigener Punkt; Verwaltung (Benutzer, Bestandsfotos, KI-Versionen, Protokoll); Einstellungen in Bereiche geteilt; Verzeichnis-Aktionen als Symbole mit Farbcode | ✔ 1.3 (SP-67) |
 
 ### 4.6 Galerie, Freigabe, Export

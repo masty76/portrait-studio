@@ -66,10 +66,19 @@ def test_versions_regenerate_outdated_remove(admin, astronaut_bytes):
     p = admin.get("/api/portraits").json()["portraits"][0]
     assert p["ai_enhanced"] is True and p["exported"] is None and p["variants"] == ["ai"]
 
-    # Standard-Hintergrund ändern -> veraltet
+    # KI-Version ist freigestellt -> anderer Hintergrund wirkt sofort, ohne neuen KI-Aufruf (2026-12-13)
+    assert (api.JOBS / pid / "enhanced_cutout.png").exists()
     con = auth.connect(api.AUTH_DB)
-    other = next(k for k in api._presets() if k not in (api._default_bg(), "transparent"))
+    base = api._default_bg()
+    other = next(k for k in api._presets() if k not in (base, "transparent"))
+    img = f"/api/portraits/{pid}/image?v=ai&w=200"
+    on_base, on_other = admin.get(f"{img}&bg={base}").content, admin.get(f"{img}&bg={other}").content
+    assert on_base != on_other
     appsettings.put(con, "default_background", other)
+    v = admin.get(f"/api/portraits/{pid}/versions").json()
+    assert v["variants"]["ai"]["outdated"] is False                 # Hintergrund macht nicht mehr veraltet
+    # Ohne Freistellung (z. B. noch in Arbeit) gilt der Hintergrund weiterhin als Grund -> veraltet
+    (api.JOBS / pid / "enhanced_cutout.png").unlink()
     v = admin.get(f"/api/portraits/{pid}/versions").json()
     assert v["variants"]["ai"]["outdated"] and "Standard-Hintergrund geändert" in v["variants"]["ai"]["reasons"]
     assert admin.get("/api/versions/regenerate/preview?scope=outdated").json()["count"] == 1

@@ -40,6 +40,7 @@ import functools
 import inspect
 import json
 import logging
+import queue
 import re
 import secrets
 import shutil
@@ -131,6 +132,8 @@ def _auth_con():
         portraits.backfill(_local.con, JOBS)  # Jobs von vor SP-23 in die Galerie übernehmen (idempotent)
         portraits.migrate_files(JOBS)         # ADR-010: fertige Bilder alter Jobs entfernen (idempotent)
         versions.migrate_all(JOBS)            # SP-67/ADR-028: KI-Versionen getrennt (Veredelung/Kleidung)
+        for d, v in versions.missing_cutouts(JOBS):  # Hintergrund-Tausch: fehlende Freistellungen nachholen
+            _queue_cutout(d.name, v)
     return _local.con
 
 
@@ -287,6 +290,37 @@ async def _run_pipeline(data: bytes, background: str | None, enhance: bool, prom
         raise HTTPException(422, str(exc)) from exc
 
 
+# --- Freistellung der KI-Versionen (Hintergrund wechseln ohne KI, 2026-12-13) --------------------------
+# EIN Hintergrund-Thread arbeitet die Warteschlange nacheinander ab (8-GB-Grenze: nie parallele Inferenzen aus
+# dieser Quelle; schwere Modelle sind zusätzlich über segment._HEAVY_LOCK mit Uploads serialisiert).
+_CUTOUT_Q: queue.Queue[tuple[str, str]] = queue.Queue()
+_CUTOUT_WORKER: list[threading.Thread] = []
+
+
+def _make_cutout(pid: str, variant: str) -> None:
+    try:
+        if versions.make_cutout(JOBS / pid, variant, settings.seg_model,
+                                settings.alpha_refine_eps if settings.alpha_refine else None):
+            shutil.rmtree(CACHE / pid, ignore_errors=True)  # Vorschaubilder mit neuem Hintergrund neu rechnen
+    except Exception:  # noqa: BLE001 – Nacharbeit darf nie den Dienst stören; beim nächsten Start erneut
+        log.exception("Freistellung der KI-Version %s/%s fehlgeschlagen", pid, variant)
+
+
+def _cutout_worker() -> None:
+    while True:
+        pid, variant = _CUTOUT_Q.get()
+        _make_cutout(pid, variant)
+        _CUTOUT_Q.task_done()
+
+
+def _queue_cutout(pid: str, variant: str) -> None:
+    _CUTOUT_Q.put((pid, variant))
+    if not _CUTOUT_WORKER:
+        t = threading.Thread(target=_cutout_worker, daemon=True, name="ki-freistellung")
+        _CUTOUT_WORKER.append(t)
+        t.start()
+
+
 def _save_result(d: Path, res, meta: dict, variant: str = "ai", bg: str = "", prompt: str = "", label: str = "") -> None:
     """ADR-010: nur die Vorlage (cutout.png) + meta.json speichern; bei KI zusätzlich das KI-Bild der Variante
     (ADR-028: ``ai`` = Veredelung, ``clothing`` = mit Kleidungswechsel), weil es sich nicht neu erzeugen lässt."""
@@ -297,6 +331,8 @@ def _save_result(d: Path, res, meta: dict, variant: str = "ai", bg: str = "", pr
                                             indent=2, ensure_ascii=False))
     if ai:
         versions.store(d, variant, res.image, bg, prompt, label)
+        if d.parent == JOBS:  # Entwürfe (Einladung) erst nach dem Abgeben, siehe invite_submit
+            _queue_cutout(d.name, variant)
 
 
 def _job_urls(job_id: str, _unused: str | None = None) -> dict:
@@ -916,6 +952,8 @@ def invite_confirm(body: ConfirmIn, g: _Guest = Depends(open_invite)):
     meta_p.write_text(json.dumps(meta, indent=2, ensure_ascii=False))
     JOBS.mkdir(parents=True, exist_ok=True)
     shutil.move(str(g.draft), str(JOBS / job_id))  # gleiche Partition -> rename, kein Kopieren
+    for v in versions.present(JOBS / job_id):     # KI-Version freistellen (Hintergrund wechselbar)
+        _queue_cutout(job_id, v)
     (JOBS / job_id).touch()  # Aufbewahrungsfrist ab Abgabe zählen
     pending = _approval_required(g.invite.group)
     _audit("invite.submitted", None, g.invite.person, username="(Einladungslink)", portrait=job_id)
@@ -1168,6 +1206,7 @@ def _run_regen(job: str, todo: list[tuple[dict, str]], cfg, user_id: int) -> Non
                 if not usage.get("local"):
                     ai_usage.record(con, usage, user_id, p["id"], p["grp"])
                 if usage.get("ok"):
+                    _make_cutout(p["id"], variant)   # gleich hier: Hintergrund ist sofort wechselbar
                     portraits.set_ai(con, p["id"], True)
                     shutil.rmtree(CACHE / p["id"], ignore_errors=True)
                     if p.get("status") == "approved":

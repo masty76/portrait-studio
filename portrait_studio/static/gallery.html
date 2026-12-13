@@ -21,7 +21,11 @@
   #count { margin: 10px 0 0; }
   .selbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; position:sticky; top:8px; z-index:5; }
   .selbar .sp { flex:1; } .selbar button, .selbar a.btn { width:auto; margin:0; padding:8px 14px; }
-  .ver .trio { display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; }
+  /* gleich breite Spalten (minmax 0: lange Beschriftungen dürfen eine Spalte nicht verbreitern) */
+  .ver .trio { display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:10px; }
+  .ver .trio img, .ver .trio .empty { width:100%; aspect-ratio:4/5; object-fit:cover; display:block; }
+  .ver .bgsel { display:flex; align-items:center; gap:8px; margin-top:8px; }
+  .ver .bgsel select { width:auto; margin:0; }
   .ver .act { display:flex; flex-wrap:wrap; gap:6px; }
   .ver .act button { width:auto; margin:6px 0 0; padding:6px 10px; font-size:.82rem; }
   .tile .tags { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
@@ -240,7 +244,18 @@ async function loadVersions(p) {
   let v;
   try { v = await api(`/api/portraits/${p.id}/versions`); } catch { box.replaceChildren(); return; }
   if (current !== p) return;
-  const show = (url) => { $('#d-img').src = url; };
+  const show = (url) => { $('#d-img').src = withBg(url); };
+  // Hintergrund „on the fly“: gilt für alle drei Bilder (KI-Versionen werden lokal freigestellt und neu hinterlegt)
+  const bgSel = el('select', { id: 'd-vbg', ariaLabel: 'Hintergrund' });
+  const withBg = (url) => url + (bgSel.value ? '&bg=' + encodeURIComponent(bgSel.value) : '');
+  const imgs = [];
+  const pic = (url, alt) => { const i = el('img', { alt, onclick: () => show(url) }); i.dataset.base = url; i.src = withBg(url); imgs.push(i); return i; };
+  fillBackgrounds(bgSel).then(() => { if (!$('#d-preset').value && $('#d-bg').value) bgSel.value = $('#d-bg').value; for (const i of imgs) i.src = withBg(i.dataset.base); });
+  bgSel.onchange = () => {
+    for (const i of imgs) i.src = withBg(i.dataset.base);
+    // Hauptvorschau/Export folgen: benutzerdefinierte Ausgabe mit diesem Hintergrund
+    $('#d-preset').value = ''; $('#d-opts').hidden = false; $('#d-bg').value = bgSel.value; $('#d-img').src = previewUrl();
+  };
   const refresh = () => { loadVersions(p); load(); $('#d-img').src = previewUrl() + '&t=' + Date.now(); };
   const msg = el('div');
   const status = (st) => el('span', { className: 'badge ' + (st.outdated ? 'pend' : 'cur'), textContent: st.outdated ? 'veraltet' : 'aktuell',
@@ -262,15 +277,16 @@ async function loadVersions(p) {
     const acts = v.ai_available || st ? el('div', { className: 'act edit-only' },
       v.ai_available ? el('button', { type: 'button', className: 'small secondary', textContent: st ? '↻ neu erzeugen' : '✨ erzeugen', onclick: make }) : null,
       st ? el('button', { type: 'button', className: 'small secondary danger', textContent: 'entfernen', onclick: remove }) : null) : null;
-    return el('figure', {}, st ? el('img', { src: st.url, alt: title, onclick: () => show(st.url) })
-        : el('div', { className: 'muted', style: 'aspect-ratio:4/5;display:grid;place-items:center;border:1px dashed var(--line);border-radius:8px;font-size:.8rem', textContent: title }),
+    return el('figure', {}, st ? pic(st.url, title)
+        : el('div', { className: 'muted empty', style: 'display:grid;place-items:center;border:1px dashed var(--line);border-radius:8px;font-size:.8rem', textContent: title }),
       caption, acts);
   };
   box.replaceChildren(
     el('b', { textContent: 'Master & Versionen' }),
+    el('div', { className: 'bgsel' }, el('label', { htmlFor: 'd-vbg', textContent: 'Hintergrund' }), bgSel),
     el('div', { className: 'trio', style: 'margin-top:8px' },
-      el('figure', {}, el('img', { src: v.master.url, alt: 'Master', onclick: () => show(v.master.url) }),
-        el('figcaption', {}, el('span', { className: 'badge', textContent: 'Master' }), ' bereinigt, Standard-Hintergrund')),
+      el('figure', {}, pic(v.master.url, 'Master'),
+        el('figcaption', {}, el('span', { className: 'badge', textContent: 'Master' }), ' bereinigt')),
       fig('ai', 'KI-Veredelung', el('span', { className: 'badge ai', textContent: 'KI' })),
       fig('clothing', 'Kleidungs-Version', el('span', { className: 'badge cloth', textContent: '👔 ' + ((v.variants.clothing || {}).label || v.clothing_label) }))),
     v.ai_available ? null : el('p', { className: 'muted', textContent: 'KI ist ausgeschaltet – neue KI-Versionen sind nicht möglich.' }),

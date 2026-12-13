@@ -14,7 +14,11 @@ je Bild bis zu ZWEI, unabhängig voneinander (ADR-028):
 zeigt, ob die Version veraltet ist. Ältere Ordner (eine KI-Version in ``enhanced.jpg`` + ``ai_basis``/``ai_options``)
 stellt ``migrate`` einmalig um (idempotent).
 
-Eingabe/Ausgabe: Job-Ordner + Konfiguration; schreibt nur die beiden KI-Dateien und ``meta.json``.
+Hintergrund wechseln ohne KI (2026-12-13): ``make_cutout`` stellt jede KI-Version einmalig LOKAL frei
+(gleiches Freistellungsmodell wie bei der Aufnahme) -> ``*_cutout.png``. render.py setzt die KI-Person damit auf jeden
+anderen Hintergrund; ein neuer Standard-Hintergrund macht KI-Versionen deshalb nicht mehr „veraltet“.
+
+Eingabe/Ausgabe: Job-Ordner + Konfiguration; schreibt nur die KI-Dateien (+ Freistellung) und ``meta.json``.
 Grenzen: KI-Aufruf über ``pipeline.enhance_openai`` (Netz, Kosten); Fehler werden gemeldet, der Master und eine
 bestehende Version bleiben unberührt. Hautton/Identität: der Prompt verbietet Änderungen daran.
 """
@@ -29,7 +33,7 @@ import numpy as np
 
 from .pipeline import compose
 from .pipeline.io import encode_image
-from .render import VARIANT_FILES, load_rgba
+from .render import CUTOUT_FILES, VARIANT_FILES, load_rgba
 
 VARIANTS = tuple(VARIANT_FILES)          # ("ai", "clothing")
 LABELS = {"ai": "KI-Veredelung", "clothing": "Kleidung"}
@@ -117,7 +121,8 @@ def state(job_dir: Path, variant: str, current: dict) -> dict | None:
         else:
             reasons.append("Grundlage unbekannt (vor Version 1.1 erzeugt)")
     else:
-        if old.get("background") != current["background"]:
+        # Hintergrund zählt nur, solange die KI-Version noch nicht freigestellt ist (danach wird er beim Abruf getauscht)
+        if old.get("background") != current["background"] and not (job_dir / CUTOUT_FILES[variant]).exists():
             reasons.append("Standard-Hintergrund geändert")
         if old.get("prompt") != current["prompt"]:
             reasons.append("Kleidungsvorgabe bzw. KI-Anweisung geändert" if variant == "clothing"
@@ -144,6 +149,7 @@ def store(job_dir: Path, variant: str, image: np.ndarray, bg_name: str, prompt: 
     tmp = job_dir / (VARIANT_FILES[variant] + ".tmp")
     tmp.write_bytes(encode_image(np.ascontiguousarray(image), "JPEG", quality=95, ai_edited=True))
     tmp.replace(job_dir / VARIANT_FILES[variant])  # atomar: Abrufe sehen nie eine halbe Datei
+    (job_dir / CUTOUT_FILES[variant]).unlink(missing_ok=True)  # alte Freistellung passt nicht mehr
     meta = read_meta(job_dir)
     entry: dict = {"basis": basis(bg_name, prompt), "generated": time.time()}
     if variant == "clothing" and label:
@@ -174,6 +180,39 @@ def regenerate(job_dir: Path, variant: str, bg_name: str, backgrounds_dir: Path,
 def remove(job_dir: Path, variant: str) -> None:
     """Eine KI-Variante verwerfen – die andere bleibt; ohne KI-Version gilt wieder der Master."""
     (job_dir / VARIANT_FILES[variant]).unlink(missing_ok=True)
+    (job_dir / CUTOUT_FILES[variant]).unlink(missing_ok=True)
     meta = read_meta(job_dir)
     (meta.get("ai_versions") or {}).pop(variant, None)
     _write_meta(job_dir, meta)
+
+
+def make_cutout(job_dir: Path, variant: str, seg_model: str, refine_eps: float | None = None, seg_fn=None) -> bool:
+    """KI-Version lokal freistellen (Maske + Kantenverfeinerung + Farbsaum entfernen) -> ``*_cutout.png`` (RGBA).
+    Gleiches Vorgehen wie die Pipeline (ADR-004/SP-07). Schwere Modelle laufen über segment._HEAVY_LOCK nacheinander.
+    Gibt False zurück, wenn die KI-Version fehlt."""
+    import cv2
+
+    from .pipeline import matting, segment
+    src = job_dir / VARIANT_FILES[variant]
+    if not src.exists():
+        return False
+    rgb = cv2.cvtColor(cv2.imread(str(src)), cv2.COLOR_BGR2RGB)
+    alpha = (seg_fn or segment.person_mask)(rgb, seg_model)
+    if refine_eps:
+        alpha = matting.refine_alpha(rgb, alpha, eps=refine_eps)
+    fg = matting.estimate_foreground(rgb, alpha)
+    tmp = job_dir / (CUTOUT_FILES[variant] + ".tmp")
+    tmp.write_bytes(encode_image(np.dstack([fg, alpha]).astype(np.uint8), "PNG"))
+    if not src.exists():          # währenddessen entfernt -> verwerfen
+        tmp.unlink(missing_ok=True)
+        return False
+    tmp.replace(job_dir / CUTOUT_FILES[variant])
+    return True
+
+
+def missing_cutouts(jobs_dir: Path) -> list[tuple[Path, str]]:
+    """(Ordner, Variante) aller KI-Versionen ohne Freistellung – für die Nacharbeit nach dem Start."""
+    if not jobs_dir.is_dir():
+        return []
+    return [(d, v) for d in sorted(jobs_dir.iterdir()) if (d / "meta.json").exists()
+            for v in present(d) if not (d / CUTOUT_FILES[v]).exists()]

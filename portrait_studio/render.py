@@ -38,6 +38,19 @@ MAX_THUMB = 600
 # bewusst bestellt), sonst die Veredelung, sonst der Master.
 VARIANT_FILES = {"ai": "enhanced.jpg", "clothing": "clothing.jpg"}
 VARIANT_ORDER = ("clothing", "ai")
+# Freigestellte KI-Versionen (RGBA, lokal aus der KI-Version berechnet, versions.make_cutout): damit wirkt ein anderer
+# Hintergrund sofort auch auf KI-Bilder, ohne neuen KI-Aufruf (2026-12-13).
+CUTOUT_FILES = {"ai": "enhanced_cutout.png", "clothing": "clothing_cutout.png"}
+
+
+def baked_background(job_dir: Path, variant: str) -> str | None:
+    """Hintergrund, der im KI-Bild eingebacken ist (aus meta.json; alte Ordner: Hintergrund der Aufnahme)."""
+    try:
+        meta = json.loads((job_dir / "meta.json").read_text())
+    except (OSError, ValueError):
+        return None
+    entry = (meta.get("ai_versions") or {}).get(variant) or {}
+    return (entry.get("basis") or {}).get("background") or meta.get("background")
 
 
 def ai_file(job_dir: Path, variant: str = "") -> Path | None:
@@ -185,12 +198,19 @@ def render(job_dir: Path, bg_name: str, fmt: str, kind: str, backgrounds_dir: Pa
 
     enhanced = ai_file(job_dir, variant) if ai and kind != "cutout" else None
     used_ai = enhanced is not None
+    swap = None
     if used_ai:
-        # KI-Bild: Hintergrund ist Teil des Bildes, nur zuschneiden
+        v = next(k for k, f in VARIANT_FILES.items() if f == enhanced.name)
+        cut_file = job_dir / CUTOUT_FILES[v]
+        if bg_name != baked_background(job_dir, v) and cut_file.exists():
+            swap = apply_adjust(load_rgba(cut_file), adj, eye_y)  # KI-Person auf anderen Hintergrund setzen
+    if used_ai and swap is None:
+        # KI-Bild mit seinem eingebackenen Hintergrund: nur zuschneiden
         img = apply_adjust(cv2.cvtColor(cv2.imread(str(enhanced)), cv2.COLOR_BGR2RGB), adj, eye_y)[y0:y0 + ch, x0:x0 + cw]
     else:
-        # Retusche auf dem ganzen Master (Gesichtserkennung braucht den vollen Kopf), dann zuschneiden
-        cut = apply_retouch(rgba, retouch, face_model)[y0:y0 + ch, x0:x0 + cw]
+        # Master (mit Retusche auf dem ganzen Bild – Gesichtserkennung braucht den vollen Kopf) bzw. freigestellte
+        # KI-Version (ohne zusätzliche Retusche), dann zuschneiden und auf den Hintergrund setzen
+        cut = (swap if swap is not None else apply_retouch(rgba, retouch, face_model))[y0:y0 + ch, x0:x0 + cw]
         if kind == "cutout":
             img = cut
         else:

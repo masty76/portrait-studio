@@ -7,6 +7,16 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 ### Geplant
 - SP-54 Freistellungsmodell wählbar, SP-55 Freigabe je Gruppe, SP-56 Sichtbarkeit ohne Bereich, SP-57 Standard-Avatar.
 
+## [1.4.0] – 2026-12-13
+### Neu
+- **Hintergrund „on the fly“ auch für KI-Versionen**: jede KI-Version wird einmalig lokal freigestellt
+  (`*_cutout.png`, gleiches Modell wie bei der Aufnahme, keine KI-Kosten). Im Galerie-Detail wählt man den Hintergrund
+  einmal – Master, KI-Veredelung und Kleidung wechseln sofort mit; Vorschau und Export folgen. Ein neuer
+  Standard-Hintergrund gilt sofort und macht KI-Versionen nicht mehr „veraltet“. Bestehende KI-Versionen werden nach
+  dem Start im Hintergrund nacheinander freigestellt.
+### Behoben
+- Galerie-Detail: Master, KI und Kleidung werden gleich groß dargestellt (lange Beschriftung verbreiterte eine Spalte).
+
 ## [1.3.1] – 2026-12-13
 ### Geändert
 - Galerie: je KI-Version eine eigene Kachel (✨ KI-Veredelung, 👔 Kleidung) statt nur der Standard-Version; ohne KI
@@ -74,7 +84,8 @@ Erste versionierte Ausgabe (Grundlage für das GitHub-Repository). Enthält alle
 - Betrieb: 8-GB-Grenze mit Speicherwächter in den Tests (SP-49); Spikes iGPU/NPU, leichte Modelle, OFIQ
   (SP-48, SP-50, SP-51).
 
-[Unveröffentlicht]: https://github.com/masty76/portrait-studio/compare/v1.3.1...HEAD
+[Unveröffentlicht]: https://github.com/masty76/portrait-studio/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/masty76/portrait-studio/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/masty76/portrait-studio/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/masty76/portrait-studio/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/masty76/portrait-studio/compare/v1.1.0...v1.2.0
