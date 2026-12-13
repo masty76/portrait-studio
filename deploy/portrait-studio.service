@@ -1,0 +1,15 @@
+# systemd-Dienst für die Web-App (installiert nach /etc/systemd/system/)
+[Unit]
+Description=Portrait-Studio (FastAPI)
+After=network-online.target
+
+[Service]
+User=dev
+WorkingDirectory=/opt/portrait-studio
+ExecStart=/opt/portrait-studio/.venv/bin/uvicorn portrait_studio.api:app --host 0.0.0.0 --port 8000 --workers 1
+Restart=on-failure
+# Modelle/Threads: ONNX nutzt sonst alle Kerne des Hosts
+Environment=OMP_NUM_THREADS=4
+
+[Install]
+WantedBy=multi-user.target

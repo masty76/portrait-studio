@@ -1,0 +1,283 @@
+<!doctype html>
+<!-- SP-30: Aufnahmeseite für Eingeladene (ohne Login). Aufruf: /e#<token>.
+     Das Token steht im Fragment (#): Browser senden es nie an den Server -> nicht in Logs/Referer.
+     Es wird als Header X-Invite-Token an /api/invite/* geschickt.
+     Ablauf in Schritten (2026-11-10):
+       1. Aufnahme  ->  2. Verarbeitung + Prüfung  ->  3. Frage "Bist du mit dem Bild einverstanden?"
+          Ja  -> (ggf. Einwilligung) übernehmen -> Link wird erst JETZT ungültig
+          Nein -> Entwurf wird gelöscht, Kamera öffnet sich, Link bleibt gültig
+       Besteht das Foto die Prüfung nicht, gibt es nur "Neue Aufnahme" (mit Begründung). -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Portrait-Foto</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --fg:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#4ade80;
+    --warn:#fbbf24; --err:#f87171; --yes:#16a34a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width: 520px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.4rem; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 14px 0 6px; }
+  p.hint { color: var(--muted); font-size: .95rem; margin-top: 0; }
+  .card { background: var(--card); border-radius: 14px; padding: 16px; margin: 14px 0; }
+  label.btn, button { display:block; width:100%; text-align:center; padding:15px; border-radius:10px; border:0;
+    font-size:1.05rem; font-weight:600; background:var(--accent); color:#0b1220; cursor:pointer; margin-top:10px; }
+  label.btn.secondary, button.secondary { background:#334155; color:var(--fg); }
+  button.yes { background: var(--yes); color:#fff; }
+  label.link { display:block; text-align:center; color:var(--accent); margin-top:10px; font-size:.92rem; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  input[type=file] { display:none; }
+  input[type=text] { width:100%; padding:10px; border-radius:8px; background:#0b1220; color:var(--fg);
+    border:1px solid #334155; font-size:1rem; margin-top:6px; }
+  ul.tips { padding-left: 18px; color: var(--muted); font-size: .92rem; }
+  #preview { width:100%; border-radius:10px; display:block; }
+  img.howto { width:100%; height:auto; display:block; border-radius:14px; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
+  .consent label { display:block; margin:8px 0; }
+  .tip { display:block; color:var(--muted); font-size:.9rem; margin-top:2px; }
+  #pre button { width:100%; margin-top:8px; }
+  .livecam-stage { position:relative; border-radius:12px; overflow:hidden; background:#000; }
+  .livecam-stage video { width:100%; display:block; }
+  .livecam-stage.mirror video { transform: scaleX(-1); }
+  .livecam-frame { position:absolute; left:30%; right:30%; top:12%; height:52%; border:3px dashed rgba(255,255,255,.7);
+    border-radius:50%; pointer-events:none; }
+  .livecam-frame.good { border-color: #4ade80; border-style: solid; }
+  .livecam-hint { min-height: 2.6em; margin: 8px 0 0; }
+  .spinner { text-align:center; color:var(--muted); padding: 24px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Portrait-Foto</h1>
+  <p id="intro" class="hint">Link wird geprüft …</p>
+
+  <!-- Schritt 1: Aufnahme -->
+  <div id="capture" class="card" hidden>
+    <!-- Erklärfilm (animiertes SVG, Dauerloop); Text darunter für Screenreader/ohne Animation -->
+    <img class="howto" src="/howto.svg" width="640" height="392"
+         alt="Anleitung: 1. Gutes Licht, Gesicht zum Fenster. 2. Ruhiger, einfarbiger Hintergrund. 3. Von einer zweiten Person auf Augenhöhe fotografieren lassen. 4. Kopf, Schultern und Brust ganz im Bild.">
+    <ul class="tips">
+      <li>Gutes Licht: Gesicht zum Fenster, kein Gegenlicht</li>
+      <li>Ruhiger, heller und einfarbiger Hintergrund</li>
+      <li>Von einer zweiten Person fotografieren lassen (kein Selfie), Handy auf Augenhöhe</li>
+      <li>Kopf, Schultern und Brust ganz im Bild, gerade in die Kamera schauen</li>
+    </ul>
+    <div id="styling" hidden><h2>Kleidung &amp; Aussehen</h2><ul class="tips" id="styling-list"></ul></div>
+    <button type="button" id="live" hidden>🎥 Live-Kamera mit Hilfe</button>
+    <label class="btn" for="cam">📷 Foto aufnehmen</label>
+    <label class="btn secondary" for="pick">Aus Galerie wählen</label>
+    <div id="live-box"></div>
+    <!-- SP-45: Verzicht ist eine echte Wahl – dann keine Erinnerungen mehr -->
+    <p class="muted" style="margin-top:18px">Du möchtest kein Foto abgeben?
+      <button type="button" class="small secondary" id="decline">Ich möchte kein Foto</button></p>
+  </div>
+  <!-- capture="environment": Rückkamera – das Foto macht eine zweite Person (bessere Qualität als Frontkamera) -->
+  <input id="cam" type="file" accept="image/*" capture="environment">
+  <input id="pick" type="file" accept="image/*">
+
+  <!-- Schritt 1b (SP-21): Vorprüfung im Browser hat etwas gefunden – vor dem Hochladen fragen -->
+  <div id="pre" class="card" hidden>
+    <h2>Bitte kurz prüfen</h2>
+    <div id="pre-hints"></div>
+    <label class="btn" for="cam">📷 Neu aufnehmen</label>
+    <button type="button" class="secondary" id="pre-go">Trotzdem verwenden</button>
+  </div>
+
+  <!-- Schritt 2: Verarbeitung -->
+  <div id="busy" class="card" hidden><p class="spinner" id="busy-text">⏳ Dein Foto wird bearbeitet … (ca. 5–20 s)</p></div>
+
+  <!-- Schritt 3: Ergebnis + Frage -->
+  <div id="result" class="card" hidden>
+    <img id="preview" alt="Vorschau des Portraits">
+    <div id="checks"></div>
+
+    <form id="review" class="consent" hidden>
+      <h2>Bist du mit diesem Bild einverstanden?</h2>
+      <div id="consent-box">
+        <div id="by-box" hidden>
+          <label><input type="radio" name="by" value="self" checked> Ich willige selbst ein</label>
+          <label><input type="radio" name="by" value="representative"> Ich willige als vertretungsberechtigte Person ein</label>
+          <input type="text" id="rep" placeholder="Name der vertretungsberechtigten Person" hidden>
+        </div>
+        <label><input type="checkbox" id="consent"> <span id="consent-text">Ich bin einverstanden, dass dieses Foto von der Einrichtung als Portrait verwendet wird
+          (z. B. Ausweis, Teamseite, Intranet).</span></label>
+      </div>
+      <button id="yes" type="submit" class="yes" disabled>✅ Ja, ich bin mit dem Bild einverstanden</button>
+      <label class="btn secondary" for="cam" id="no">🔄 Nein, ich möchte eine neue Aufnahme machen</label>
+      <label class="link" for="pick" id="no-pick">… oder ein anderes Foto aus der Galerie wählen</label>
+      <p class="hint" style="margin-top:12px">Erst mit „Ja“ wird das Foto übernommen – danach ist dieser Link nicht mehr gültig.</p>
+    </form>
+
+    <div id="rejected" hidden>
+      <p class="err" id="rejected-text">Das Foto erfüllt die Anforderungen noch nicht. Bitte mach eine neue Aufnahme.</p>
+      <label class="btn" for="cam" id="retry">📷 Neue Aufnahme machen</label>
+      <label class="link" for="pick">… oder ein anderes Foto aus der Galerie wählen</label>
+    </div>
+    <div id="msg"></div>
+  </div>
+</main>
+<script src="/precheck.js?v=2"></script>
+<script src="/livecam.js?v=1"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const token = decodeURIComponent(location.hash.slice(1));
+const H = { 'X-Invite-Token': token };
+let consentRequired = true;
+
+// Text sicher einsetzen (Namen/Meldungen nie als HTML interpretieren)
+function para(cls, text) { const p = document.createElement('p'); p.className = cls; p.textContent = text; return p; }
+
+// Genau ein Schritt ist sichtbar
+function step(name) {
+  for (const id of ['capture', 'pre', 'busy', 'result']) $('#' + id).hidden = id !== name;
+  $('#msg').replaceChildren();
+}
+
+// Endzustand: Link ungültig / abgegeben -> nur noch Meldung
+function finish(cls, text) {
+  for (const id of ['capture', 'pre', 'busy', 'result']) $('#' + id).hidden = true;
+  $('#intro').replaceWith(para(cls, text));
+}
+
+async function api(path, opts = {}) {
+  // cache: 'no-store' umgeht den Browser-Cache ganz – auch alte, dort noch liegende 410-Antworten (Fehler 2026-11-13)
+  const r = await fetch(path, { cache: 'no-store', ...opts, headers: { ...H, ...(opts.headers || {}) } });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 404 || r.status === 410) { finish('err', j.detail || 'Dieser Link ist nicht gültig.'); throw null; }
+  if (!r.ok) throw new Error(j.detail || r.statusText);
+  return j;
+}
+
+async function showPreview() {
+  // Bild per fetch (Header mit Token), dann als Blob anzeigen
+  const r = await fetch('/api/invite/preview', { headers: H, cache: 'no-store' });
+  if (!r.ok) return;
+  const img = $('#preview');
+  if (img.src) URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(await r.blob());
+}
+
+async function init() {
+  if (!token) { finish('err', 'Der Link ist unvollständig – bitte den ganzen Link öffnen.'); return; }
+  try {
+    const j = await api('/api/invite');
+    $('#title').textContent = `Portrait-Foto für ${j.person}`;
+    $('#intro').textContent = 'Mach ein Foto. Danach siehst du das fertige Portrait und entscheidest, ob du es ' +
+      'übernehmen oder eine neue Aufnahme machen möchtest.' +
+      // ADR-014: Transparenz – das Foto wird (ohne Namen) von einem KI-Dienst nachbearbeitet
+      (j.ai ? ' Das Foto wird automatisch von einem KI-Dienst (OpenAI, USA) nachbearbeitet – ohne deinen Namen.' : '');
+    // SP-24: Styling-Hinweise aus den Einstellungen (Text sicher als textContent)
+    const st = j.styling || [];
+    $('#styling-list').replaceChildren(...st.map(t => { const li = document.createElement('li'); li.textContent = t; return li; }));
+    $('#styling').hidden = !st.length;
+    if (j.ai) $('#busy-text').textContent = '⏳ Dein Foto wird bearbeitet … (ca. 20–60 s)';
+    // Q9: bei Bewohnenden ist die Nutzung vertraglich geregelt -> keine Einwilligung abfragen
+    consentRequired = j.consent_required;
+    if (j.consent_text) $('#consent-text').textContent = j.consent_text;  // SP-27: genau dieser Text wird gespeichert
+    $('#consent-box').hidden = !consentRequired;
+    updateYes();
+    step('capture');
+  } catch (e) {
+    if (e) finish('err', e.message);
+  }
+}
+
+// Befund mit Tipp (Text sicher als textContent)
+function finding(cls, icon, w) {
+  const p = para(cls, icon + w.text);
+  if (w.tip) { const t = document.createElement('span'); t.className = 'tip'; t.textContent = ' 💡 ' + w.tip; p.append(t); }
+  return p;
+}
+
+// SP-21: erst grob im Browser prüfen; bei Hinweisen fragen, sonst direkt hochladen
+let pending = null;
+async function check(file) {
+  if (!file) return;
+  $('#cam').value = ''; $('#pick').value = '';
+  let r = { hints: [] };
+  try { if (window.precheck) r = await window.precheck(file); } catch (e) { /* Vorprüfung ist optional */ }
+  if (!r.hints.length) return upload(file);
+  pending = file;
+  $('#pre-hints').replaceChildren(...r.hints.map(h => finding('warn', '⚠️ ', h)));
+  step('pre');
+}
+$('#pre-go').addEventListener('click', () => { const f = pending; pending = null; upload(f); });
+
+async function upload(file) {
+  if (!file) return;
+  step('busy');
+  const fd = new FormData(); fd.append('file', file);
+  try {
+    const j = await api('/api/invite/photo', { method: 'POST', body: fd });
+    await showPreview();
+    const blocking = new Set(j.blocking.map(w => w.code));
+    $('#checks').replaceChildren(...j.warnings.map(w =>
+      finding(blocking.has(w.code) ? 'err' : 'warn', blocking.has(w.code) ? '❌ ' : '⚠️ ', w)));
+    $('#review').hidden = !j.ok;
+    $('#rejected').hidden = j.ok;
+    step('result');
+    updateYes();
+    $('#preview').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) {
+    if (e) { step('capture'); $('#capture').append(para('err', 'Fehler: ' + e.message)); }
+  } finally {
+    $('#cam').value = ''; $('#pick').value = '';
+  }
+}
+
+function updateYes() {
+  if (!consentRequired) { $('#yes').disabled = false; return; }
+  const rep = document.querySelector('input[name=by]:checked').value === 'representative';
+  $('#rep').hidden = !rep;
+  $('#yes').disabled = !$('#consent').checked || (rep && !$('#rep').value.trim());
+}
+
+// "Nein": Entwurf verwerfen, zurück zur Aufnahme. Das <label for="cam"> öffnet die Kamera direkt (Nutzer-Geste).
+function discard() {
+  api('/api/invite/photo', { method: 'DELETE' }).catch(() => {});
+  step('capture');
+}
+$('#no').addEventListener('click', discard);
+$('#no-pick').addEventListener('click', discard);
+
+// SP-09: Live-Kamera nur mit HTTPS + Kamera-API; sonst bleibt die normale Aufnahme
+if (window.livecam && livecam.supported()) {
+  $('#live').hidden = false;
+  $('#live').addEventListener('click', () => { $('#live').hidden = true; livecam.start($('#live-box'), (f) => { $('#live').hidden = false; check(f); }, () => { $('#live').hidden = false; }); });
+}
+$('#cam').addEventListener('change', (e) => check(e.target.files[0]));
+$('#pick').addEventListener('change', (e) => check(e.target.files[0]));
+$('#review').addEventListener('input', updateYes);
+$('#review').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#yes').disabled = true;
+  $('#yes').textContent = '⏳ Wird übernommen …';
+  const by = document.querySelector('input[name=by]:checked').value;
+  try {
+    const r = await api('/api/invite/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ consent: consentRequired ? $('#consent').checked : false, consent_by: by, representative: $('#rep').value }) });
+    // SP-38: bei Freigabe-Pflicht kurz erklären, was jetzt passiert
+    finish('ok', r.pending
+      ? '✅ Danke! Dein Foto wurde übermittelt und wird kurz geprüft. Falls ein neues Foto nötig ist, bekommst du einen neuen Link. Dieser Link ist jetzt nicht mehr gültig.'
+      : '✅ Danke! Dein Foto wurde übernommen. Dieser Link ist jetzt nicht mehr gültig.');
+  } catch (err) {
+    $('#yes').textContent = '✅ Ja, ich bin mit dem Bild einverstanden';
+    if (err) { $('#msg').replaceChildren(para('err', 'Fehler: ' + err.message)); updateYes(); }
+  }
+});
+$('#decline').addEventListener('click', async () => {
+  if (!confirm('Kein Foto abgeben?\nDer Link wird ungültig und du bekommst keine Erinnerungen mehr. ' +
+               'Wenn du es dir anders überlegst, melde dich bei der Verwaltung.')) return;
+  try {
+    await api('/api/invite/decline', { method: 'POST' });
+    finish('ok', 'In Ordnung – es wird kein Foto von dir verwendet und du bekommst keine Erinnerungen mehr. Dieser Link ist jetzt nicht mehr gültig.');
+  } catch (err) { if (err) $('#msg').replaceChildren(para('err', 'Fehler: ' + err.message)); }
+});
+init();
+</script>
+</body>
+</html>

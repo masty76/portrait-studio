@@ -1,0 +1,102 @@
+<!doctype html>
+<!-- SP-39: Übersicht – Abdeckung je Gruppe und Bereich (aktive Personen mit freigegebenem Portrait), offene Arbeit
+     (zu prüfen, offene Links, Erinnerung fällig, veraltet, ohne Portrait, noch nicht exportiert), anstehende
+     Löschungen nach Austritt, KI-Verbrauch (Admin). Kacheln/Zeilen führen in die gefilterten Listen. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Übersicht – Portrait-Studio</title>
+<link rel="stylesheet" href="/app.css?v=50">
+<style>
+  .tiles { display:grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+  a.tile { display:block; padding: 16px 18px; text-decoration:none; color: var(--fg); }
+  a.tile:hover { border-color: var(--accent); }
+  .tile .n { font-size: 2rem; font-weight: 700; line-height: 1.1; }
+  .tile .l { color: var(--muted); font-size: .9rem; }
+  .tile.warn .n { color: var(--warn); } .tile.ok .n { color: var(--ok); }
+  .bar { height: 8px; background: var(--sunken); border-radius: 6px; overflow: hidden; margin-top: 8px; }
+  .bar > span { display:block; height: 100%; background: var(--ok); }
+  td .bar { margin-top: 4px; min-width: 90px; }
+  td a { color: var(--fg); }
+  .cov { font-weight: 700; }
+</style>
+</head>
+<body>
+<main class="wide">
+  <div class="page-head"><div><h1>Übersicht</h1>
+    <p class="hint">Stand der Portraits über alle Personen im Verzeichnis.</p></div></div>
+  <div class="tiles" id="cov"></div>
+  <h2 style="margin-top:18px">Zu erledigen</h2>
+  <div class="tiles" id="todo"></div>
+
+  <div class="card">
+    <div class="row" style="align-items:center"><h2 style="margin:0;flex:3 1 200px">Nach Abteilung / Wohnbereich</h2>
+      <button type="button" id="csv" class="secondary" style="width:auto;margin:0;padding:8px 14px;flex:0 0 auto">⬇ CSV</button></div>
+    <div class="scroll"><table>
+      <thead><tr><th>Gruppe</th><th>Bereich</th><th>Personen</th><th>mit Foto</th><th>Abdeckung</th><th>Link offen</th><th>Erinnerung fällig</th><th>veraltet</th></tr></thead>
+      <tbody id="units"></tbody></table></div>
+  </div>
+
+  <div class="card" id="exit-card" hidden>
+    <h2>Austritte – anstehende Löschungen</h2>
+    <ul class="tips" id="exits"></ul>
+  </div>
+  <p class="muted" id="ai"></p>
+</main>
+<script src="/app.js?v=51"></script>
+<script>
+nav('dashboard.html');
+const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
+const bar = (p) => el('div', { className: 'bar' }, el('span', { style: `width:${p}%` }));
+const tile = (n, label, href, cls = '') => el('a', { className: 'tile ' + cls, href }, el('div', { className: 'n', textContent: n }), el('div', { className: 'l', textContent: label }));
+const personsUrl = (o) => '/persons.html?' + new URLSearchParams(o);
+let units = [];
+
+api('/api/stats').then(s => {
+  $('#cov').replaceChildren(...Object.entries(s.groups).map(([g, x]) => {
+    const p = pct(x.with_photo, x.total);
+    return el('a', { className: 'tile', href: personsUrl({ group: g }) },
+      el('div', { className: 'n', textContent: `${p} %` }),
+      el('div', { className: 'l', textContent: `${GROUP[g]}: ${x.with_photo} von ${x.total} mit Foto` }), bar(p));
+  }));
+  const sum = (k) => Object.values(s.groups).reduce((a, x) => a + x[k], 0);
+  // SP-45: wer bewusst verzichtet, ist keine offene Arbeit -> eigene Kachel
+  const without = Object.values(s.groups).reduce((a, x) => a + x.total - x.with_photo - (x.declined || 0), 0);
+  $('#todo').replaceChildren(
+    tile(s.pending, 'zu prüfen (Freigabe)', '/gallery.html?status=pending', s.pending ? 'warn' : 'ok'),
+    tile(without, 'ohne freigegebenes Portrait', personsUrl({ state: 'none' }), without ? 'warn' : 'ok'),
+    tile(sum('open_invites'), 'Links offen', personsUrl({ state: 'open' })),
+    tile(sum('reminder_due'), 'Erinnerung fällig (WhatsApp)', personsUrl({ state: 'due' }), sum('reminder_due') ? 'warn' : ''),
+    tile(sum('stale'), 'Foto veraltet', personsUrl({ state: 'stale' }), sum('stale') ? 'warn' : ''),
+    tile(sum('declined'), 'verzichten auf Foto', personsUrl({ state: 'declined' })),
+    tile(s.new_unexported, 'neu, noch nicht exportiert', '/gallery.html?new=1'),
+    tile(s.exited, 'ausgetreten (Nachfrist)', personsUrl({ state: 'exited' })),
+    tile(s.no_number || 0, 'Nummer fehlt (nachtragen)', personsUrl({ state: 'nonr' }), s.no_number ? 'warn' : ''));
+  units = s.by_unit;
+  $('#units').replaceChildren(...units.map(u => {
+    const p = pct(u.with_photo, u.total);
+    return el('tr', {}, el('td', { textContent: GROUP[u.group] }),
+      el('td', {}, el('a', { href: personsUrl({ group: u.group, unit: u.unit }), textContent: u.unit || '(ohne Bereich)' })),
+      el('td', { textContent: u.total }), el('td', { textContent: u.with_photo }),
+      el('td', {}, el('span', { className: 'cov', textContent: `${p} %` }), bar(p)),
+      el('td', { textContent: u.open_invites || '' }), el('td', { textContent: u.reminder_due || '' }), el('td', { textContent: u.stale || '' }));
+  }));
+  if (!units.length) $('#units').append(el('tr', {}, el('td', { colSpan: 8, className: 'muted', textContent: 'Noch keine Personen im Verzeichnis.' })));
+  $('#exit-card').hidden = !s.exits.length;
+  $('#exits').replaceChildren(...s.exits.map(x => el('li', { textContent: `${x.name} (${GROUP[x.group]}) – Löschung am ${fmtDate(x.delete_after, false)}` })));
+  if (s.ai_month) $('#ai').textContent = `KI-Veredelung diesen Monat: ${s.ai_month.calls} Aufrufe, ${s.ai_month.total_tokens.toLocaleString('de-CH')} Tokens.`;
+});
+
+// CSV der Bereichstabelle (Semikolon, UTF-8 mit BOM -> öffnet korrekt in Excel)
+$('#csv').onclick = () => {
+  const head = ['Gruppe', 'Bereich', 'Personen', 'mit Foto', 'Abdeckung %', 'Link offen', 'Erinnerung fällig', 'veraltet'];
+  const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
+  const lines = [head, ...units.map(u => [GROUP[u.group], u.unit, u.total, u.with_photo, pct(u.with_photo, u.total), u.open_invites, u.reminder_due, u.stale])]
+    .map(r => r.map(q).join(';'));
+  const a = el('a', { href: URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' })), download: 'portrait-abdeckung.csv' });
+  document.body.append(a); a.click(); a.remove();
+};
+</script>
+</body>
+</html>

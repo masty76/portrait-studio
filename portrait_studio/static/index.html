@@ -1,0 +1,224 @@
+<!doctype html>
+<!-- SP-06/SP-23: Aufnehmen im Studio (angemeldet). Kamera über <input capture> – geht auch ohne HTTPS.
+     SP-62 (Verzeichnis im Lead): Person aus dem Verzeichnis wählen (Suche nach Name/Nummer, ?person=<id> wählt vor)
+     ODER als Ausnahme neu mit Vor-/Nachname erfassen -> wird im Verzeichnis angelegt, Nummer folgt später. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aufnehmen – Portrait-Studio</title>
+<link rel="stylesheet" href="/app.css?v=50">
+<style>
+  ul.tips { padding-left: 18px; color: var(--muted); font-size: .9rem; }
+  .pick { position: relative; }
+  .pick ul { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; margin: 4px 0 0; padding: 4px; list-style: none;
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); max-height: 300px; overflow: auto; }
+  .pick li { padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .pick li:hover, .pick li.on { background: var(--hover); }
+  .pick li small { color: var(--muted); display: block; }
+  .chosen { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line);
+    border-radius: 10px; background: var(--input); }
+  .chosen b { display: block; } .chosen .sp { flex: 1; }
+  .chosen button { width: auto; margin: 0; }
+  #result img { width:100%; border-radius:10px; display:block; }
+  .links a { margin-right: 12px; }
+  details.howto-box summary { cursor: pointer; color: var(--accent); font-weight: 600; margin: 4px 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="page-head"><div>
+    <h1>Aufnehmen</h1>
+    <p class="hint">Person wählen, dann Foto machen oder hochladen – daraus wird ein einheitliches Portrait.
+      Selbst fotografieren lassen: im <a href="/persons.html">Verzeichnis</a> einen Link senden.</p>
+  </div></div>
+
+  <div class="card">
+    <h2><span class="step">1</span> Person</h2>
+    <div id="p-search-box" class="pick">
+      <input type="search" id="p-search" placeholder="Name oder Nummer suchen …" autocomplete="off" aria-label="Person suchen">
+      <ul id="p-hits" hidden></ul>
+      <p class="muted" style="margin:8px 0 0">Noch nicht im Verzeichnis? <a href="#" id="p-new-link">Neu erfassen</a></p>
+    </div>
+    <div id="p-chosen" class="chosen" hidden></div>
+    <div id="p-new" hidden>
+      <div class="row">
+        <div><label for="n-first">Vorname</label><input type="text" id="n-first" maxlength="60" autocomplete="off"></div>
+        <div><label for="n-last">Nachname *</label><input type="text" id="n-last" maxlength="60" autocomplete="off"></div>
+        <div><label for="group">Gruppe</label>
+          <select id="group"><option value="mitarbeitende">Mitarbeitende</option><option value="bewohnende">Bewohnende</option></select></div>
+      </div>
+      <p class="muted">Die Person wird nach der Aufnahme im Verzeichnis angelegt; die Nummer wird dort nachgetragen
+        (oder beim nächsten Import verknüpft). <a href="#" id="p-back">Doch aus dem Verzeichnis wählen</a></p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span class="step">2</span> Foto</h2>
+    <p class="muted" id="bg-note"></p>
+    <!-- Nur sichtbar, wenn die KI-Veredelung eingeschaltet ist. ADR-014 (2026-11-11): standardmäßig AN,
+         im Studio bewusst abwählbar. Q9: auch für Bewohnende erlaubt; Prompt je Gruppe in den Einstellungen. -->
+    <p id="enh-box" hidden>
+      <label class="inline"><input type="checkbox" id="enh" checked> ✨ KI-Veredelung (OpenAI)</label><br>
+      <label class="inline"><input type="checkbox" id="clothing"> 👔 zusätzlich Kleidung vereinheitlichen (KI verändert die Kleidung – nur mit Zustimmung der Person)</label><br>
+      <small class="muted">Das Foto wird dafür ohne Namen an OpenAI (USA) gesendet. Das Ergebnis wird als „KI-bearbeitet“ gekennzeichnet. Zum Ausschalten den Haken entfernen.</small>
+    </p>
+    <details class="howto-box">
+      <summary>Anleitung (kurzer Film)</summary>
+      <img src="/howto.svg" width="640" height="392" style="width:100%;height:auto;display:block;border-radius:12px;margin-top:8px"
+           alt="Anleitung: gutes Licht, ruhiger Hintergrund, von einer zweiten Person auf Augenhöhe fotografieren, Kopf bis Brust im Bild.">
+    </details>
+    <ul class="tips">
+      <li>Gutes Licht (Gesicht zum Fenster), ruhiger einfarbiger Hintergrund</li>
+      <li>Handy auf Augenhöhe, ca. 1–2 m Abstand, gerade in die Kamera schauen</li>
+      <li>Kopf, Schultern und Brust ganz im Bild</li>
+    </ul>
+    <label class="btn" for="cam">📷 Foto aufnehmen</label>
+    <!-- Rückkamera: im Studio fotografiert eine zweite Person (bessere Qualität als die Frontkamera) -->
+    <input id="cam" type="file" accept="image/*" capture="environment">
+    <label class="btn secondary" for="pick">Aus Galerie/Datei wählen</label>
+    <input id="pick" type="file" accept="image/*">
+  </div>
+
+  <div id="result" class="card" hidden></div>
+</main>
+<script src="/app.js?v=51"></script>
+<script src="/precheck.js?v=2"></script>
+<script src="/livecam.js?v=1"></script>
+<script>
+nav('index.html').then(me => { if (me.role === 'viewer') location.href = '/dashboard.html'; });  // SP-42
+let enhanceAvailable = false;
+
+api('/api/presets').then(({ default: def, presets, enhance_available }) => {
+  enhanceAvailable = enhance_available;
+  $('#bg-note').textContent = `Vorschau mit Standard-Hintergrund: ${presets[def] || def}`;
+  updateEnh();
+});
+function updateEnh() {
+  const show = enhanceAvailable;
+  $('#enh-box').hidden = !show;
+  if (!show) $('#enh').checked = false;
+}
+$('#group').addEventListener('change', updateEnh);
+
+// SP-62: Person aus dem Verzeichnis wählen (Normalfall) oder als Ausnahme neu erfassen
+let people = [], chosen = null, newMode = false, hitIdx = -1;
+const label = p => [p.last_name, p.first_name].filter(Boolean).join(', ') || p.name;
+api('/api/persons').then(({ persons }) => {
+  people = persons.filter(p => !p.exit_date);
+  const pre = +new URLSearchParams(location.search).get('person');
+  if (pre) { const p = people.find(x => x.id === pre); if (p) choose(p); }
+});
+function norm(s) { return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); }
+function searchHits() {
+  const q = norm($('#p-search').value);
+  if (!q) return [];
+  const words = q.split(' ');
+  return people.filter(p => { const hay = norm([p.first_name, p.last_name, p.external_id, p.unit].join(' ')); return words.every(w => hay.includes(w)); }).slice(0, 12);
+}
+function showHits() {
+  const hits = searchHits();
+  hitIdx = hits.length ? 0 : -1;
+  $('#p-hits').hidden = !$('#p-search').value.trim();
+  $('#p-hits').replaceChildren(...(hits.length ? hits.map((p, i) => el('li', { className: i === hitIdx ? 'on' : '', onmousedown: (e) => { e.preventDefault(); choose(p); } },
+    el('span', { textContent: label(p) }),
+    el('small', { textContent: [p.external_id ? 'Nr. ' + p.external_id : 'Nummer fehlt', GROUP[p.group], p.unit].filter(Boolean).join(' · ') })))
+    : [el('li', { className: 'muted', onmousedown: (e) => { e.preventDefault(); startNew(); } }, 'Keine Person gefunden – ', el('a', { href: '#', textContent: 'neu erfassen' }))]));
+  $('#p-hits')._hits = hits;
+}
+$('#p-search').addEventListener('input', showHits);
+$('#p-search').addEventListener('blur', () => setTimeout(() => { $('#p-hits').hidden = true; }, 150));
+$('#p-search').addEventListener('keydown', (e) => {
+  const hits = $('#p-hits')._hits || [];
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); if (!hits.length) return;
+    hitIdx = (hitIdx + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length;
+    [...$('#p-hits').children].forEach((li, i) => li.classList.toggle('on', i === hitIdx));
+  } else if (e.key === 'Enter' && hitIdx >= 0 && hits[hitIdx]) { e.preventDefault(); choose(hits[hitIdx]); }
+});
+function choose(p) {
+  chosen = p; newMode = false;
+  $('#group').value = p.group; updateEnh();
+  $('#p-search-box').hidden = true; $('#p-new').hidden = true; $('#p-chosen').hidden = false;
+  $('#p-chosen').replaceChildren(
+    p.thumb ? el('img', { src: p.thumb, alt: '', style: 'width:40px;height:50px;object-fit:cover;border-radius:6px' }) : el('span', { className: 'avatar', textContent: (p.first_name || p.name || '?')[0] }),
+    el('div', { className: 'sp' }, el('b', { textContent: p.name }),
+      el('span', { className: 'muted', textContent: [p.external_id ? 'Nr. ' + p.external_id : 'Nummer fehlt', GROUP[p.group], p.unit].filter(Boolean).join(' · ') })),
+    el('button', { type: 'button', className: 'small secondary', textContent: 'ändern', onclick: reset }));
+}
+function startNew(e) {
+  e?.preventDefault(); chosen = null; newMode = true;
+  const words = $('#p-search').value.trim().split(/\s+/).filter(Boolean);
+  if (words.length && !/\d/.test(words.join(''))) { $('#n-last').value = words.pop(); $('#n-first').value = words.join(' '); }
+  $('#p-search-box').hidden = true; $('#p-chosen').hidden = true; $('#p-new').hidden = false; $('#n-first').focus();
+}
+function reset(e) {
+  e?.preventDefault(); chosen = null; newMode = false;
+  $('#p-search-box').hidden = false; $('#p-chosen').hidden = true; $('#p-new').hidden = true;
+  $('#p-search').value = ''; $('#p-hits').hidden = true; $('#p-search').focus();
+}
+$('#p-new-link').onclick = startNew;
+$('#p-back').onclick = reset;
+
+function personMissing() {
+  if (chosen) return '';
+  if (newMode && $('#n-last').value.trim()) return '';
+  return newMode ? 'Bitte mindestens den Nachnamen eingeben.' : 'Bitte zuerst die Person wählen (oder neu erfassen).';
+}
+async function upload(file) {
+  if (!file) return;
+  const box = $('#result');
+  box.hidden = false;
+  say(box, 'muted', '⏳ Wird verarbeitet … (ca. 5–20 s, mit KI bis 40 s)');
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('enhance', $('#enh').checked ? 'true' : 'false');
+  fd.append('clothing', $('#enh').checked && $('#clothing').checked ? 'true' : 'false');
+  fd.append('group', $('#group').value);
+  if (chosen) fd.append('person_id', chosen.id);
+  else { fd.append('first_name', $('#n-first').value.trim()); fd.append('last_name', $('#n-last').value.trim()); }
+  try {
+    const j = await api('/api/process', { method: 'POST', body: fd });
+    if (!chosen && j.person_id) {  // neu angelegt -> für weitere Aufnahmen dieser Person gewählt lassen
+      const { persons } = await api('/api/persons'); people = persons.filter(p => !p.exit_date);
+      const p = people.find(x => x.id === j.person_id); if (p) choose(p);
+    }
+    box.replaceChildren(
+      el('img', { src: j.urls.preview, alt: 'Portrait' }),
+      j.ai_enhanced ? el('p', { className: 'warn', textContent: '✨ KI-bearbeitet (OpenAI)' + ((j.ai_options || []).includes('clothing') ? ' – Kleidung verändert' : '') }) : null,
+      ...(j.warnings || []).map(w => el('p', { className: 'warn', textContent: '⚠️ ' + w.text + (w.tip ? '  💡 ' + w.tip : '') })),
+      el('p', { className: 'links' },
+        el('a', { href: '/gallery.html', textContent: '→ in der Galerie ansehen / exportieren' })));
+  } catch (e) {
+    say(box, 'err', 'Fehler: ' + e.message);
+  } finally {
+    $('#cam').value = ''; $('#pick').value = '';
+  }
+}
+// SP-21: grobe Vorprüfung im Browser – bei Hinweisen erst fragen (spart ~6 s Serverzeit pro Fehlversuch)
+async function check(file) {
+  if (!file) return;
+  $('#cam').value = ''; $('#pick').value = '';
+  const miss = personMissing();
+  if (miss) { const box = $('#result'); box.hidden = false; say(box, 'err', miss); box.scrollIntoView({ behavior: 'smooth' }); return; }
+  let r = { hints: [] };
+  try { if (window.precheck) r = await window.precheck(file); } catch (e) { /* optional */ }
+  if (!r.hints.length) return upload(file);
+  const box = $('#result');
+  box.hidden = false;
+  box.replaceChildren(el('h2', { textContent: 'Bitte kurz prüfen' }),
+    ...r.hints.map(h => el('p', { className: 'warn', textContent: '⚠️ ' + h.text + '  💡 ' + h.tip })),
+    el('button', { type: 'button', className: 'secondary', textContent: 'Trotzdem verarbeiten', onclick: () => upload(file) }));
+}
+// SP-09: Live-Kamera mit Führung (nur HTTPS) – Knopf vor den Aufnahme-Knöpfen einfügen
+if (window.livecam && livecam.supported()) {
+  const box = el('div', {});
+  const btn = el('button', { type: 'button', className: 'secondary', textContent: '🎥 Live-Kamera mit Hilfe' });
+  btn.onclick = () => { btn.hidden = true; livecam.start(box, (f) => { btn.hidden = false; check(f); }, () => { btn.hidden = false; }); };
+  document.querySelector('label[for="cam"]').before(btn, box);
+}
+$('#cam').addEventListener('change', (e) => check(e.target.files[0]));
+$('#pick').addEventListener('change', (e) => check(e.target.files[0]));
+</script>
+</body>
+</html>

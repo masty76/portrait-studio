@@ -1,0 +1,12 @@
+# Werkzeug-Konfiguration (keine Paketierung nötig; App läuft aus dem Repo)
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 130
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E702", "B008"]  # E702: kompakte Tests; B008: FastAPI-Idiom File()/Form() als Default

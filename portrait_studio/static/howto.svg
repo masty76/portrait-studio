@@ -1,0 +1,246 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 392" width="640" height="392" role="img" aria-labelledby="t d">
+<!-- Erklärfilm "So gelingt das Portrait" (2026-11-10). Reines SVG + CSS-Animation, 16 s Dauerloop,
+     4 Szenen à 4 s: 1 gutes Licht, 2 neutraler Hintergrund, 3 von anderer Person fotografieren lassen,
+     4 Bildausschnitt Kopf bis Brust. Symbolpersonen bewusst ohne Hautfarbe (neutral).
+     Zeitsteuerung: jede Szene .scN blendet in ihrem 25-%-Fenster ein; Effekte (.pop, .zoom …) nutzen
+     Keyframes in Prozent der Gesamtdauer. prefers-reduced-motion: nur Überblendung, keine Bewegung. -->
+  <title id="t">So gelingt dein Portrait-Foto</title>
+  <desc id="d">1. Gutes Licht: Gesicht zum Fenster. 2. Ruhiger, einfarbiger Hintergrund. 3. Foto von einer anderen
+    Person auf Augenhöhe machen lassen, kein Selfie. 4. Kopf, Schultern und Brustbereich ganz im Bild.</desc>
+  <defs>
+    <linearGradient id="bgPanel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#15233d"/><stop offset="1" stop-color="#0d182c"/>
+    </linearGradient>
+    <linearGradient id="stage" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4f7fb"/><stop offset="1" stop-color="#e3e9f1"/>
+    </linearGradient>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbfcfe"/><stop offset="1" stop-color="#dde4ed"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bfe6fb"/><stop offset="1" stop-color="#ecf8ff"/>
+    </linearGradient>
+    <linearGradient id="ray" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fde68a" stop-opacity=".9"/><stop offset="1" stop-color="#fde68a" stop-opacity="0"/>
+    </linearGradient>
+    <!-- Kopf von links (Fenster) beleuchtet -->
+    <linearGradient id="litHead" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#94a3b8"/><stop offset=".55" stop-color="#64748b"/><stop offset="1" stop-color="#334155"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#fff7d6" stop-opacity=".95"/><stop offset="1" stop-color="#fff7d6" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" flood-opacity=".18"/>
+    </filter>
+    <clipPath id="clipStage"><rect x="20" y="16" width="600" height="250" rx="16"/></clipPath>
+    <clipPath id="clipL"><rect x="48" y="36" width="250" height="210" rx="12"/></clipPath>
+    <clipPath id="clipR"><rect x="342" y="36" width="250" height="210" rx="12"/></clipPath>
+    <clipPath id="clipScreen"><rect x="262" y="42" width="116" height="198" rx="8"/></clipPath>
+
+    <!-- Symbolperson als Büste; Ursprung = Halsansatz. Füllfarbe kommt vom <use>. -->
+    <g id="bust">
+      <circle cx="0" cy="-38" r="24"/>
+      <rect x="-9" y="-18" width="18" height="16" rx="5"/>
+      <path d="M-58 50 C-58 14 -40 -2 -14 -5 L14 -5 C40 -2 58 14 58 50 Z"/>
+    </g>
+    <!-- Stehende Person ohne Arme; Ursprung = zwischen den Füßen -->
+    <g id="standing">
+      <circle cx="0" cy="-150" r="17"/>
+      <path d="M-25 -60 L-25 -108 C-25 -123 -13 -129 0 -129 C13 -129 25 -123 25 -108 L25 -60 Z"/>
+      <rect x="-21" y="-64" width="17" height="64" rx="7"/>
+      <rect x="4" y="-64" width="17" height="64" rx="7"/>
+    </g>
+    <g id="check">
+      <circle r="17" fill="#16a34a"/>
+      <path d="M-7.5 0.5 L-2.5 5.5 L8 -5.5" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="cross">
+      <circle r="17" fill="#dc2626"/>
+      <path d="M-6 -6 L6 6 M6 -6 L-6 6" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/>
+    </g>
+  </defs>
+
+  <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    .title { font-size: 30px; font-weight: 700; fill: #f8fafc; }
+    .sub { font-size: 20px; fill: #cbd5e1; }
+    .lbl { font-size: 15px; font-weight: 600; fill: #475569; }
+    .num { font-size: 14px; font-weight: 700; fill: #38bdf8; letter-spacing: .08em; }
+
+    /* Szenen: je 25 % von 16 s */
+    .sc { opacity: 0; animation: 16s linear infinite both; }
+    .sc1 { animation-name: sc1; } .sc2 { animation-name: sc2; } .sc3 { animation-name: sc3; } .sc4 { animation-name: sc4; }
+    @keyframes sc1 { 0% { opacity: 0 } 2%, 23% { opacity: 1 } 25%, 100% { opacity: 0 } }
+    @keyframes sc2 { 0%, 25% { opacity: 0 } 27%, 48% { opacity: 1 } 50%, 100% { opacity: 0 } }
+    @keyframes sc3 { 0%, 50% { opacity: 0 } 52%, 73% { opacity: 1 } 75%, 100% { opacity: 0 } }
+    @keyframes sc4 { 0%, 75% { opacity: 0 } 77%, 98% { opacity: 1 } 100% { opacity: 0 } }
+
+    /* Schritt-Punkte */
+    .dot { fill: #334155; animation: 16s linear infinite both; }
+    .dt1 { animation-name: dt1; } .dt2 { animation-name: dt2; } .dt3 { animation-name: dt3; } .dt4 { animation-name: dt4; }
+    @keyframes dt1 { 0%, 24.9% { fill: #38bdf8 } 25%, 100% { fill: #334155 } }
+    @keyframes dt2 { 0%, 24.9% { fill: #334155 } 25%, 49.9% { fill: #38bdf8 } 50%, 100% { fill: #334155 } }
+    @keyframes dt3 { 0%, 49.9% { fill: #334155 } 50%, 74.9% { fill: #38bdf8 } 75%, 100% { fill: #334155 } }
+    @keyframes dt4 { 0%, 74.9% { fill: #334155 } 75%, 100% { fill: #38bdf8 } }
+
+    /* Effekte */
+    .pop { transform-box: fill-box; transform-origin: center; animation: 16s ease-out infinite both; }
+    .p1 { animation-name: p1; } .p2a { animation-name: p2a; } .p2b { animation-name: p2b; }
+    .p3 { animation-name: p3; } .p4 { animation-name: p4; }
+    @keyframes p1  { 0%, 9%  { transform: scale(0) } 11% { transform: scale(1.18) } 12.5%, 100% { transform: scale(1) } }
+    @keyframes p2a { 0%, 31% { transform: scale(0) } 33% { transform: scale(1.18) } 34.5%, 100% { transform: scale(1) } }
+    @keyframes p2b { 0%, 38% { transform: scale(0) } 40% { transform: scale(1.18) } 41.5%, 100% { transform: scale(1) } }
+    @keyframes p3  { 0%, 63% { transform: scale(0) } 65% { transform: scale(1.18) } 66.5%, 100% { transform: scale(1) } }
+    @keyframes p4  { 0%, 90% { transform: scale(0) } 92% { transform: scale(1.18) } 93.5%, 100% { transform: scale(1) } }
+
+    .rays { animation: rays 2.4s ease-in-out infinite; }
+    @keyframes rays { 0%, 100% { opacity: .45 } 50% { opacity: .95 } }
+
+    .flash { opacity: 0; transform-box: fill-box; transform-origin: center; animation: flash 16s linear infinite both; }
+    @keyframes flash { 0%, 57% { opacity: 0; transform: scale(.4) } 58% { opacity: 1; transform: scale(1.3) }
+                       60%, 100% { opacity: 0; transform: scale(1.6) } }
+
+    .slideR { animation: slideR 16s ease-out infinite both; }
+    @keyframes slideR { 0%, 35% { transform: translateX(24px); opacity: 0 } 38%, 100% { transform: none; opacity: 1 } }
+
+    /* Szene 4: von "zu nah" auf den richtigen Ausschnitt zoomen */
+    .zoom { transform-box: view-box; transform-origin: 320px 120px; animation: zoom 16s ease-in-out infinite both; }
+    @keyframes zoom { 0%, 78% { transform: scale(1.75) } 86%, 100% { transform: scale(1) } }
+    .guides { animation: guides 16s linear infinite both; }
+    @keyframes guides { 0%, 86% { opacity: 0 } 88%, 100% { opacity: 1 } }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pop, .rays, .slideR, .zoom, .guides { animation: none; transform: none; opacity: 1; }
+      .flash { animation: none; opacity: 0; }
+    }
+  </style>
+
+  <!-- Rahmen + Bühne -->
+  <rect width="640" height="392" rx="20" fill="url(#bgPanel)"/>
+  <rect x="20" y="16" width="600" height="250" rx="16" fill="url(#stage)"/>
+
+  <!-- ===== Szene 1: Gutes Licht ===== -->
+  <g class="sc sc1">
+    <g clip-path="url(#clipStage)">
+      <circle cx="120" cy="125" r="120" fill="url(#glow)"/>
+      <!-- Lichtstrahlen vom Fenster zum Gesicht -->
+      <g class="rays">
+        <polygon points="178,62 178,196 414,200 414,140" fill="url(#ray)"/>
+      </g>
+      <!-- Fenster -->
+      <g filter="url(#shadow)">
+        <rect x="66" y="52" width="112" height="152" rx="6" fill="url(#sky)" stroke="#94a3b8" stroke-width="7"/>
+        <path d="M122 52 V204 M66 128 H178" stroke="#94a3b8" stroke-width="5"/>
+        <rect x="58" y="204" width="128" height="9" rx="3" fill="#94a3b8"/>
+      </g>
+      <!-- Person, von links beleuchtet -->
+      <g transform="translate(440 222) scale(1.35)">
+        <use href="#bust" fill="#334155"/>
+        <circle cx="0" cy="-38" r="24" fill="url(#litHead)"/>
+      </g>
+    </g>
+    <use href="#check" class="pop p1" transform="translate(528 78)"/>
+    <text class="num" x="320" y="294" text-anchor="middle">1 / 4</text>
+    <text class="title" x="320" y="330" text-anchor="middle">Gutes Licht</text>
+    <text class="sub" x="320" y="364" text-anchor="middle">Gesicht zum Fenster – kein Gegenlicht</text>
+  </g>
+
+  <!-- ===== Szene 2: Neutraler Hintergrund ===== -->
+  <g class="sc sc2">
+    <!-- links: unruhig -->
+    <g clip-path="url(#clipL)">
+      <rect x="48" y="36" width="250" height="210" fill="#efe2cf"/>
+      <rect x="62" y="70" width="70" height="6" rx="2" fill="#b08968"/>
+      <rect x="66" y="48" width="9" height="22" fill="#e76f51"/><rect x="77" y="52" width="8" height="18" fill="#2a9d8f"/>
+      <rect x="87" y="46" width="10" height="24" fill="#264653"/><rect x="99" y="54" width="8" height="16" fill="#e9c46a"/>
+      <rect x="62" y="122" width="70" height="6" rx="2" fill="#b08968"/>
+      <circle cx="80" cy="110" r="10" fill="#f4a261"/><rect x="96" y="100" width="22" height="22" rx="3" fill="#8ab17d"/>
+      <rect x="226" y="54" width="54" height="42" rx="3" fill="#fff" stroke="#6d597a" stroke-width="5"/>
+      <path d="M232 90 L246 72 L256 84 L264 76 L276 90 Z" fill="#9ec5e8"/>
+      <rect x="250" y="180" width="24" height="30" rx="4" fill="#b5651d"/>
+      <circle cx="252" cy="168" r="14" fill="#52b788"/><circle cx="270" cy="160" r="13" fill="#40916c"/><circle cx="262" cy="176" r="12" fill="#74c69d"/>
+      <use href="#bust" fill="#334155" transform="translate(172 214) scale(1.15)"/>
+    </g>
+    <rect x="48" y="36" width="250" height="210" rx="12" fill="none" stroke="#cbd5e1" stroke-width="2"/>
+    <use href="#cross" class="pop p2a" transform="translate(284 52)"/>
+    <!-- rechts: ruhig -->
+    <g class="slideR">
+      <g clip-path="url(#clipR)">
+        <rect x="342" y="36" width="250" height="210" fill="url(#wall)"/>
+        <use href="#bust" fill="#334155" transform="translate(467 214) scale(1.15)"/>
+      </g>
+      <rect x="342" y="36" width="250" height="210" rx="12" fill="none" stroke="#cbd5e1" stroke-width="2"/>
+    </g>
+    <use href="#check" class="pop p2b" transform="translate(578 52)"/>
+    <text class="num" x="320" y="294" text-anchor="middle">2 / 4</text>
+    <text class="title" x="320" y="330" text-anchor="middle">Ruhiger Hintergrund</text>
+    <text class="sub" x="320" y="364" text-anchor="middle">Helle, einfarbige Wand – nichts dahinter</text>
+  </g>
+
+  <!-- ===== Szene 3: Von einer anderen Person fotografieren lassen ===== -->
+  <g class="sc sc3">
+    <g clip-path="url(#clipStage)">
+      <rect x="20" y="16" width="600" height="250" fill="url(#wall)"/>
+      <rect x="20" y="232" width="600" height="34" fill="#d5dde8"/>
+      <!-- fotografierende Person (links), Handy auf Augenhöhe -->
+      <g transform="translate(180 236)">
+        <use href="#standing" fill="#64748b"/>
+        <path d="M14 -116 L44 -98 L66 -140" fill="none" stroke="#64748b" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="58" y="-160" width="16" height="30" rx="3" fill="#0f172a"/>
+        <circle cx="72" cy="-152" r="14" fill="#fff7c2" class="flash"/>
+      </g>
+      <!-- fotografierte Person (rechts) -->
+      <g transform="translate(468 236)">
+        <use href="#standing" fill="#0369a1"/>
+        <path d="M-22 -112 L-30 -70 M22 -112 L30 -70" stroke="#0369a1" stroke-width="11" stroke-linecap="round"/>
+      </g>
+      <!-- Augenhöhe -->
+      <path d="M262 84 H442" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="7 6"/>
+      <path d="M436 78 L446 84 L436 90" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <text class="lbl" x="352" y="72" text-anchor="middle">Augenhöhe</text>
+      <!-- Abstand -->
+      <path d="M210 250 H440 M210 244 V256 M440 244 V256" stroke="#64748b" stroke-width="2"/>
+      <rect x="288" y="239" width="74" height="22" rx="11" fill="#f4f7fb"/>
+      <text class="lbl" x="325" y="255" text-anchor="middle">1–2 m</text>
+    </g>
+    <use href="#check" class="pop p3" transform="translate(560 64)"/>
+    <text class="num" x="320" y="294" text-anchor="middle">3 / 4</text>
+    <text class="title" x="320" y="330" text-anchor="middle">Fotografieren lassen</text>
+    <text class="sub" x="320" y="364" text-anchor="middle">Zweite Person, Handy auf Augenhöhe</text>
+  </g>
+
+  <!-- ===== Szene 4: Bildausschnitt Kopf bis Brust ===== -->
+  <g class="sc sc4">
+    <!-- Handy -->
+    <rect x="250" y="26" width="140" height="232" rx="22" fill="#0f172a" filter="url(#shadow)"/>
+    <rect x="300" y="32" width="40" height="5" rx="2.5" fill="#1e293b"/>
+    <g clip-path="url(#clipScreen)">
+      <rect x="262" y="42" width="116" height="198" fill="url(#wall)"/>
+      <g class="zoom">
+        <use href="#bust" fill="#334155" transform="translate(320 168) scale(1.55)"/>
+      </g>
+    </g>
+    <!-- Hilfslinien: oben etwas Luft über dem Kopf, unten Brust -->
+    <g class="guides">
+      <path d="M268 62 H372 M268 226 H372" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 5"/>
+      <path d="M270 52 V44 H278 M362 44 H370 V52 M270 230 V238 H278 M362 238 H370 V230" fill="none" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+      <path d="M236 62 H258 M236 226 H258" stroke="#94a3b8" stroke-width="1.5"/>
+      <text class="lbl" x="230" y="67" text-anchor="end">Kopf</text>
+      <text class="lbl" x="230" y="231" text-anchor="end">Brust</text>
+      <path d="M382 140 H404" stroke="#94a3b8" stroke-width="1.5"/>
+      <text class="lbl" x="410" y="134">Schultern</text>
+      <text class="lbl" x="410" y="153">ganz im Bild</text>
+    </g>
+    <use href="#check" class="pop p4" transform="translate(396 34)"/>
+    <text class="num" x="320" y="294" text-anchor="middle">4 / 4</text>
+    <text class="title" x="320" y="330" text-anchor="middle">Kopf bis Brust</text>
+    <text class="sub" x="320" y="364" text-anchor="middle">Kopf, Schultern und Brust ganz im Bild</text>
+  </g>
+
+  <!-- Schritt-Punkte (oben rechts auf der Bühne) -->
+  <g transform="translate(552 250)">
+    <circle class="dot dt1" cx="0" cy="0" r="5"/><circle class="dot dt2" cx="15" cy="0" r="5"/>
+    <circle class="dot dt3" cx="30" cy="0" r="5"/><circle class="dot dt4" cx="45" cy="0" r="5"/>
+  </g>
+</svg>

@@ -1,0 +1,607 @@
+<!doctype html>
+<!-- SP-64: Tabelle mit sortierbaren Spalten und Filterzeile (Nummer, Nachname, Vorname, Gruppe, Abteilung als
+     Mehrfachauswahl, Kontakt, Status); Aktionen je Zeile: aktuelle Aufnahme löschen, neuen Link mit einem Klick senden.
+     Filtern/Sortieren im Browser über die vollständige (sichtbare) Liste.
+     SP-32: Personenverzeichnis (Mitarbeitende + Bewohnende). Alle Angemeldeten: suchen, auswählen, Einladungslinks
+     per E-Mail / WhatsApp / als Link verschicken. Admins zusätzlich: anlegen, bearbeiten, Austritt, Import CSV/Excel
+     mit Spaltenzuordnung und Probelauf. Pro Versand entsteht je Person ein neuer Link; ältere werden ungültig. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verzeichnis – Portrait-Studio</title>
+<link rel="stylesheet" href="/app.css?v=50">
+<style>
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .bar > input, .bar > select { flex: 1 1 150px; width:auto; }
+  .bar button { width:auto; margin:0; padding:10px 14px; }
+  td img { width:44px; height:55px; object-fit:cover; border-radius:6px; display:block; background:var(--sunken); }
+  td .ph { width:44px; height:55px; border-radius:6px; background:var(--sunken); display:flex; align-items:center;
+    justify-content:center; color:var(--muted); font-size:1.2rem; }
+  thead tr.filters th { background: var(--card); padding: 6px 4px; text-transform: none; letter-spacing: 0; }
+  thead tr.filters input, thead tr.filters select { padding: 6px 8px; font-size: .85rem; min-width: 70px; }
+  th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+  th.sortable:hover { color: var(--fg); }
+  th.sortable .arr { opacity: .35; margin-left: 4px; }
+  th.sorted .arr { opacity: 1; color: var(--accent); }
+  details.multi { position: relative; }
+  details.multi summary { list-style: none; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 8px; font-size: .85rem;
+    background: var(--input); white-space: nowrap; font-weight: 400; color: var(--fg); }
+  details.multi summary::-webkit-details-marker { display: none; }
+  details.multi .panel { position: absolute; z-index: 6; top: calc(100% + 4px); left: 0; min-width: 220px; max-height: 320px;
+    overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 8px; }
+  details.multi .panel label { margin: 2px 0; font-weight: 400; display: flex; }
+  .selbar { display:flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; margin-bottom: 12px;
+    background: var(--accent-soft); border-radius: 10px; }
+  .selbar button, .selbar select { width: auto; margin: 0; padding: 7px 12px; font-size: .88rem; }
+  .selbar .sp { flex: 1; }
+  td.act { white-space: nowrap; }
+  td.act button, td.act a.btn { margin: 2px 2px; }
+  .rowmsg { font-size: .8rem; display: block; max-width: 220px; white-space: normal; }
+  #send-res li { margin: 6px 0; }
+  #send-res button, #send-res a.btn { display:inline-block; width:auto; padding:6px 10px; margin:0 0 0 8px; font-size:.85rem; }
+  #send-res a.btn { background: #16a34a; color:#fff; }
+  #map { display:grid; grid-template-columns: repeat(auto-fill, minmax(170px,1fr)); gap: 8px; }
+  #map label { margin-top: 4px; }
+  .preview td { font-size:.85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main class="wide">
+  <div class="page-head">
+    <div><h1>Verzeichnis</h1>
+      <p class="hint">Ausgangspunkt für alles: Personen werden hier mit Vorname, Nachname und Nummer erfasst
+        (Nummer = Schlüssel). Danach aufnehmen oder den Aufnahme-Link per E-Mail/WhatsApp senden.</p></div>
+    <button id="add" type="button" hidden>＋ Person erfassen</button>
+  </div>
+
+  <!-- SP-28: Self-Service-Anfragen (/neu) -->
+  <div class="card" id="req-card" hidden>
+    <h2>Anfragen über „Neues Foto anfordern“</h2>
+    <p class="muted">Diese Personen haben selbst einen Aufnahme-Link angefordert. Auswählen und wie gewohnt senden –
+      damit ist die Anfrage erledigt.</p>
+    <div id="req-list"></div>
+  </div>
+
+  <div class="card">
+    <!-- Auswahl-Aktionen erscheinen erst, wenn Personen ausgewählt sind -->
+    <div class="selbar" id="selbar" hidden>
+      <b id="sel-count"></b>
+      <button id="s-mail" class="edit-only" type="button">✉ Link per E-Mail</button>
+      <button id="s-wa" class="edit-only" type="button" style="background:#16a34a;color:#fff">💬 per WhatsApp</button>
+      <button id="s-link" type="button" class="edit-only secondary">🔗 Links anzeigen</button>
+      <select id="pr-layout" title="Drucklayout"></select>
+      <label class="inline" style="margin:0"><input type="checkbox" id="pr-missing"> auch ohne Foto</label>
+      <button id="s-print" type="button" class="secondary">🖨 Druckbogen</button>
+      <span class="sp"></span>
+      <button id="s-clear" type="button" class="secondary">Auswahl aufheben</button>
+    </div>
+    <div id="send-res"></div>
+    <div class="scroll"><table id="ptable">
+      <thead>
+        <tr>
+          <th><input type="checkbox" id="all" title="alle angezeigten auswählen" aria-label="alle angezeigten auswählen"></th>
+          <th></th>
+          <th class="sortable" data-k="external_id">Nummer<span class="arr">↕</span></th>
+          <th class="sortable" data-k="last_name">Nachname<span class="arr">↕</span></th>
+          <th class="sortable" data-k="first_name">Vorname<span class="arr">↕</span></th>
+          <th class="sortable" data-k="group">Gruppe<span class="arr">↕</span></th>
+          <th class="sortable" data-k="unit">Abteilung / Bereich<span class="arr">↕</span></th>
+          <th class="sortable" data-k="contact">Kontakt<span class="arr">↕</span></th>
+          <th class="sortable" data-k="status">Status<span class="arr">↕</span></th>
+          <th class="edit-only">Aufnahme / Link</th>
+          <th></th>
+        </tr>
+        <tr class="filters">
+          <th></th><th></th>
+          <th><input type="search" id="f-nr" placeholder="suchen" aria-label="Nummer filtern"></th>
+          <th><input type="search" id="f-last" placeholder="suchen" aria-label="Nachname filtern"></th>
+          <th><input type="search" id="f-first" placeholder="suchen" aria-label="Vorname filtern"></th>
+          <th><select id="f-group" aria-label="Gruppe filtern"><option value="">alle</option><option value="mitarbeitende">Mitarbeitende</option><option value="bewohnende">Bewohnende</option></select></th>
+          <th><details class="multi" id="f-unit"><summary id="f-unit-sum">alle</summary><div class="panel" id="f-unit-panel"></div></details></th>
+          <th><input type="search" id="f-contact" placeholder="suchen" aria-label="Kontakt filtern"></th>
+          <th><select id="f-state" aria-label="Status filtern"><option value="">alle</option><option value="none">ohne freigegebenes Portrait</option><option value="has">mit freigegebenem Portrait</option><option value="open">Link offen</option><option value="due">Erinnerung fällig</option><option value="stale">Foto veraltet</option><option value="active">nur aktive</option><option value="exited">ausgetreten</option><option value="declined">verzichtet auf Foto</option><option value="nonr">Nummer fehlt</option></select></th>
+          <th class="edit-only"></th>
+          <th><button type="button" class="small secondary" id="f-reset" title="alle Filter zurücksetzen">✕</button></th>
+        </tr>
+      </thead>
+      <tbody id="list"></tbody>
+    </table></div>
+    <p id="count" class="muted"></p>
+  </div>
+
+  <div class="card" id="imp" hidden>
+    <h2>Import (CSV oder Excel)</h2>
+    <p class="hint">Erste Zeile = Spaltenüberschriften. Erkannt werden u. a. Vorname / Nachname (oder Name), Nummer
+      (Pflicht), Abteilung / Wohnbereich, E-Mail, Mobil / Natel / Telefon, Gruppe. Bestehende Personen werden über die
+      Nummer erkannt und aktualisiert (leere Zellen überschreiben nichts). Bei der Aufnahme ohne Nummer angelegte
+      Personen erhalten ihre Nummer hier über Vor-/Nachname + Gruppe.</p>
+    <label class="btn secondary" for="imp-file" id="imp-label">Datei wählen …</label>
+    <input type="file" id="imp-file" accept=".csv,.txt,.xlsx,.xlsm">
+    <div id="imp-step2" hidden>
+      <label for="imp-group">Gruppe (wenn die Datei keine Gruppen-Spalte hat)</label>
+      <select id="imp-group"><option value="mitarbeitende">Mitarbeitende</option><option value="bewohnende">Bewohnende</option></select>
+      <label class="inline"><input type="checkbox" id="imp-sync"> Datei ist die <b>vollständige</b> Liste – fehlende Personen als Austritt vorschlagen</label>
+      <h2 style="margin-top:14px">Spalten zuordnen</h2>
+      <div id="map"></div>
+      <div class="scroll"><table class="preview"><thead id="pv-head"></thead><tbody id="pv-body"></tbody></table></div>
+      <div class="row">
+        <button type="button" id="imp-dry" class="secondary">Probelauf</button>
+        <button type="button" id="imp-go">Importieren</button>
+      </div>
+    </div>
+    <div id="imp-msg"></div>
+  </div>
+
+  <!-- SP-47: Bestandsfotos aus ZIP -->
+  <div class="card" id="pimp" hidden>
+    <h2>Bestandsfotos importieren (ZIP)</h2>
+    <p class="hint">Vorhandene Fotos als ZIP hochladen. Zuordnung über den Dateinamen: Personalnummer
+      (<code>4711.jpg</code>, <code>4711_Muster.jpg</code>) oder Name (<code>Erika Muster.jpg</code>). Jedes Foto
+      durchläuft dieselbe Verarbeitung wie eine Aufnahme (ohne KI). Höchstens 300 Fotos pro ZIP.</p>
+    <label class="btn secondary" for="pimp-file">ZIP wählen …</label>
+    <input type="file" id="pimp-file" accept=".zip,application/zip">
+    <label class="inline"><input type="checkbox" id="pimp-replace"> auch Personen, die schon ein Portrait haben (neues Foto kommt dazu)</label>
+    <div id="pimp-prev"></div>
+    <button type="button" id="pimp-go" hidden>Importieren</button>
+    <div id="pimp-msg"></div>
+  </div>
+</main>
+
+<dialog id="dlg">
+  <form id="pform" method="dialog">
+    <h2 id="p-title">Person</h2>
+    <div class="row">
+      <div><label for="p-first">Vorname</label><input type="text" id="p-first" maxlength="60" autocomplete="off"></div>
+      <div><label for="p-last">Nachname *</label><input type="text" id="p-last" required maxlength="60" autocomplete="off"></div>
+    </div>
+    <div class="row">
+      <div><label for="p-ext">Nummer * <small>(Personal-/Bewohnernr., Schlüssel)</small></label><input type="text" id="p-ext" required maxlength="40" autocomplete="off"></div>
+      <div><label for="p-group">Gruppe</label><select id="p-group"><option value="mitarbeitende">Mitarbeitende</option><option value="bewohnende">Bewohnende</option></select></div>
+    </div>
+    <label for="p-unit">Abteilung / Wohnbereich</label><input type="text" id="p-unit" maxlength="100">
+    <label for="p-email">E-Mail</label><input type="email" id="p-email">
+    <label for="p-phone">Mobilnummer (für WhatsApp)</label><input type="text" id="p-phone" placeholder="079 123 45 67">
+    <div id="p-msg"></div>
+    <div class="row">
+      <button type="submit" id="p-save">Speichern</button>
+      <button type="button" class="secondary" id="p-cancel">Abbrechen</button>
+    </div>
+    <div id="p-pub-box">
+      <h2 style="margin-top:16px">Öffentliche Bild-URL</h2>
+      <p class="muted">Feste Adresse des aktuellen Portraits (z. B. Intranet-Profil) – ohne Anmeldung abrufbar, jederzeit widerrufbar.</p>
+      <div id="p-pub-list"></div>
+      <div class="row" style="align-items:end">
+        <div><label for="p-pub-preset">Ausgabeprofil</label><select id="p-pub-preset"></select></div>
+        <div><button type="button" class="secondary" id="p-pub-add" style="margin:0">＋ URL erstellen</button></div>
+      </div>
+    </div>
+    <div id="p-dsar-box">
+      <h2 style="margin-top:16px">Datenauskunft</h2>
+      <p class="muted">Alle gespeicherten Daten dieser Person als ZIP (Stammdaten, Portraits, Einwilligungen, Einladungen) –
+        z. B. für eine Auskunftsanfrage nach DSGVO Art. 15. Wird im Protokoll vermerkt.</p>
+      <button type="button" class="secondary" id="p-dsar">⬇ Datenauskunft herunterladen</button>
+    </div>
+    <div id="p-exit-box">
+      <h2 style="margin-top:16px">Austritt</h2>
+      <p class="muted" id="p-exit-info"></p>
+      <div class="row" style="align-items:end">
+        <div><label for="p-exit-date">Austrittsdatum</label><input type="text" id="p-exit-date" placeholder="JJJJ-MM-TT"></div>
+        <div><button type="button" class="secondary" id="p-exit" style="margin:0">🚪 Austritt vermerken</button></div>
+      </div>
+      <button type="button" class="secondary" id="p-undo" hidden>↩ Austritt rückgängig</button>
+      <button type="button" class="danger" id="p-delete">🗑 Sofort endgültig löschen (Person + alle Bilder)</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/app.js?v=51"></script>
+<script>
+const FIELD_LABEL = { name: 'Name (ganz)', first_name: 'Vorname', last_name: 'Nachname', group: 'Gruppe',
+  external_id: 'Nummer (Pflicht)', unit: 'Abteilung / Bereich', email: 'E-Mail', phone: 'Mobil / WhatsApp' };
+const CH = { mail: 'E-Mail', whatsapp: 'WhatsApp', link: 'Link' };
+let all = [], items = [], selected = new Set(), unitSel = new Set(), sortKey = 'last_name', sortDir = 1, isAdmin = false, canEdit = false, editing = null, impFile = null, impPrev = null;
+
+nav('persons.html').then(me => {
+  isAdmin = me.role === 'admin'; canEdit = me.role !== 'viewer';
+  $('#add').hidden = $('#imp').hidden = $('#pimp').hidden = !isAdmin;
+  // SP-39: Filter aus der Übersicht übernehmen (?state=…&group=…&unit=…; q = Altform für den Bereich)
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('state')) $('#f-state').value = qs.get('state');
+  if (qs.get('group')) $('#f-group').value = qs.get('group');
+  const u = qs.get('unit') ?? qs.get('q');
+  if (u !== null) unitSel = new Set([u]);
+  if (isAdmin) api('/api/admin/settings').then(j => { exitGrace = +j.exit_grace_days || 30; }).catch(() => {});
+  load();
+});
+
+async function loadRequests() {
+  try {
+    const { requests } = await api('/api/requests');
+    $('#req-card').hidden = !requests.length;
+    $('#req-list').replaceChildren(...requests.map(r => el('p', {},
+      el('b', { textContent: r.name }), ` · ${r.unit || '–'} · angefragt ${new Date(r.created * 1000).toLocaleString('de-CH')} `,
+      el('button', { type: 'button', className: 'small secondary', textContent: 'auswählen', onclick: () => { selected.add(r.person_id); load(); } }),
+      el('button', { type: 'button', className: 'small secondary', textContent: 'verwerfen', onclick: async () => {
+        await api(`/api/requests/${r.id}/dismiss`, { method: 'POST' }).catch(() => {}); loadRequests(); } }))));
+  } catch (e) { $('#req-card').hidden = true; }  // Betrachter:innen (viewer) haben keinen Zugriff
+}
+
+async function load() {
+  loadRequests();
+  ({ persons: all } = await api('/api/persons'));
+  buildUnitFilter();
+  apply();
+}
+
+// --- SP-64: Spalten filtern + sortieren (im Browser) ---
+const fold = v => (v ?? '').toString().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const STATUS_ORDER = p => p.exit_date ? 5 : p.declined ? 4 : p.latest_approved ? (p.stale ? 2 : 3) : p.open_invites ? 1 : 0;
+const SORT = { external_id: p => p.external_id || '', last_name: p => p.last_name || p.name, first_name: p => p.first_name,
+  group: p => GROUP[p.group] || p.group, unit: p => p.unit, contact: p => p.email || p.phone, status: STATUS_ORDER };
+function buildUnitFilter() {
+  const units = [...new Set(all.map(p => p.unit || ''))].sort((a, b) => a.localeCompare(b, 'de'));
+  unitSel = new Set([...unitSel].filter(u => units.includes(u)));
+  $('#f-unit-panel').replaceChildren(
+    el('div', { className: 'row', style: 'gap:6px;margin-bottom:6px' },
+      el('button', { type: 'button', className: 'small secondary', textContent: 'alle', onclick: () => { unitSel.clear(); buildUnitFilter(); apply(); } })),
+    ...units.map(u => el('label', { className: 'inline' },
+      el('input', { type: 'checkbox', checked: unitSel.has(u), onchange: (e) => { e.target.checked ? unitSel.add(u) : unitSel.delete(u); apply(); } }),
+      u || '(ohne Bereich)')));
+  updateUnitSummary();
+}
+function updateUnitSummary() {
+  $('#f-unit-sum').textContent = !unitSel.size ? 'alle ▾' : unitSel.size === 1 ? `${[...unitSel][0] || '(ohne)'} ▾` : `${unitSel.size} gewählt ▾`;
+}
+function stateOk(i, st) {
+  return !st || ({ none: !i.latest_approved && !i.exit_date && !i.declined,  // wie Übersicht: kein FREIGEGEBENES Portrait
+    has: !!i.latest_approved, open: !!i.open_invites, due: !!i.reminder_due, stale: !!i.stale, active: !i.exit_date,
+    exited: !!i.exit_date, declined: !!i.declined, nonr: !i.external_id })[st];
+}
+function apply() {
+  const f = { nr: fold($('#f-nr').value), last: fold($('#f-last').value), first: fold($('#f-first').value),
+    contact: fold($('#f-contact').value), group: $('#f-group').value, st: $('#f-state').value };
+  items = all.filter(i => (!f.nr || fold(i.external_id).includes(f.nr)) && (!f.last || fold(i.last_name || i.name).includes(f.last))
+    && (!f.first || fold(i.first_name).includes(f.first)) && (!f.contact || fold(i.email + ' ' + i.phone).includes(f.contact))
+    && (!f.group || i.group === f.group) && (!unitSel.size || unitSel.has(i.unit || '')) && stateOk(i, f.st));
+  const key = SORT[sortKey];
+  const coll = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
+  items.sort((a, b) => { const x = key(a), y = key(b);
+    const c = typeof x === 'number' ? x - y : coll.compare(x || '', y || '');
+    return (c || coll.compare(a.name, b.name)) * sortDir; });
+  document.querySelectorAll('th.sortable').forEach(th => {
+    const on = th.dataset.k === sortKey;
+    th.classList.toggle('sorted', on); th.querySelector('.arr').textContent = on ? (sortDir > 0 ? '▲' : '▼') : '↕';
+    th.setAttribute('aria-sort', on ? (sortDir > 0 ? 'ascending' : 'descending') : 'none');
+  });
+  updateUnitSummary();
+  render();
+}
+document.querySelectorAll('th.sortable').forEach(th => th.addEventListener('click', () => {
+  sortDir = sortKey === th.dataset.k ? -sortDir : 1; sortKey = th.dataset.k; apply();
+}));
+let ft;
+for (const id of ['#f-nr', '#f-last', '#f-first', '#f-contact']) $(id).addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(apply, 150); });
+for (const id of ['#f-group', '#f-state']) $(id).addEventListener('change', apply);
+$('#f-reset').onclick = () => {
+  for (const id of ['#f-nr', '#f-last', '#f-first', '#f-contact', '#f-group', '#f-state']) $(id).value = '';
+  unitSel.clear(); buildUnitFilter(); apply();
+};
+document.addEventListener('click', (e) => { if (!$('#f-unit').contains(e.target)) $('#f-unit').open = false; });
+
+function render() {
+  $('#list').replaceChildren(...items.map(p => {
+    const cb = el('input', { type: 'checkbox', checked: selected.has(p.id), ariaLabel: 'auswählen',
+      onchange: () => { cb.checked ? selected.add(p.id) : selected.delete(p.id); tr.classList.toggle('sel', cb.checked); updateBar(); } });
+    const status = [];
+    status.push(p.portraits ? el('span', { className: 'badge admin', textContent: `${p.portraits} Portrait${p.portraits > 1 ? 's' : ''}` })
+                            : el('span', { className: 'badge off', textContent: 'kein Portrait' }));
+    if (p.open_invites) status.push(' ', el('span', { className: 'badge', textContent: 'Link offen' }));
+    if (p.exit_date) status.push(el('div', {}, el('span', { className: 'badge off',
+      textContent: `ausgetreten ${fmtDate(p.exit_date, false)} · Löschung ${fmtDate(p.delete_after, false)}` })));
+    if (p.stale) status.push(' ', el('span', { className: 'badge pend', textContent: 'Foto veraltet',
+      title: 'neuestes freigegebenes Foto vom ' + fmtDate(p.latest_approved, false) }));
+    if (p.declined) status.push(el('div', {}, el('span', { className: 'badge off', textContent: 'verzichtet auf Foto',
+      title: 'seit ' + fmtDate(p.declined, false) + ' – keine Erinnerungen' }), ' ',
+      canEdit ? el('button', { type: 'button', className: 'small secondary', textContent: 'aufheben', onclick: () => setDeclined(p, false) }) : null));
+    else if (canEdit && !p.exit_date && !p.latest_approved) status.push(' ', el('button', { type: 'button', className: 'small secondary',
+      textContent: 'kein Foto', title: 'Person verzichtet auf ein Foto (keine Erinnerungen, offene Links werden ungültig)',
+      onclick: () => setDeclined(p, true) }));
+    if (p.reminder_due) status.push(' ', el('span', { className: 'badge pend', textContent: 'Erinnerung fällig', title: 'keine E-Mail – bitte per WhatsApp nachfassen' }));
+    if (p.last_invited) status.push(el('div', { className: 'muted', textContent: `eingeladen ${fmtDate(p.last_invited, false)} (${CH[p.last_invite_channel] || ''})` }));
+    // SP-64: Aktionen je Zeile – aktuelle Aufnahme löschen, neuen Link mit einem Klick senden, aufnehmen
+    const msg = el('span', { className: 'rowmsg' });
+    const act = el('td', { className: 'act edit-only' });
+    if (canEdit && !p.exit_date) {
+      act.append(el('a', { className: 'btn small secondary', href: '/?person=' + p.id, title: 'jetzt im Studio aufnehmen', textContent: '📷' }));
+      const via = p.email ? '✉' : p.phone ? '💬' : '🔗';
+      act.append(el('button', { type: 'button', className: 'small', textContent: `${via} Link senden`,
+        title: p.email ? 'neuen Aufnahme-Link per E-Mail senden' : p.phone ? 'neuen Aufnahme-Link per WhatsApp senden' : 'neuen Aufnahme-Link erzeugen und kopieren',
+        onclick: (e) => sendOne(p, e.target, msg) }));
+      if (p.latest_portrait) act.append(el('button', { type: 'button', className: 'small danger', textContent: '🗑 Aufnahme',
+        title: 'aktuelle Aufnahme löschen', onclick: () => deleteLatest(p) }));
+    }
+    act.append(msg);
+    const tr = el('tr', { className: selected.has(p.id) ? 'sel' : '' },
+      el('td', {}, cb),
+      el('td', {}, p.thumb ? el('a', { href: '/gallery.html' }, el('img', { src: p.thumb, alt: '', loading: 'lazy' })) : el('div', { className: 'ph', textContent: '👤' })),
+      el('td', { className: 'mono' }, p.external_id ? document.createTextNode(p.external_id)
+        : el('span', { className: 'badge pend', textContent: 'fehlt', title: 'bei der Aufnahme angelegt – Nummer nachtragen oder per Import verknüpfen' })),
+      el('td', {}, el('b', { textContent: p.last_name || p.name })),
+      el('td', { textContent: p.first_name || '' }),
+      el('td', { textContent: GROUP[p.group] || p.group }),
+      el('td', { textContent: p.unit || '' }),
+      el('td', {}, p.email ? el('div', { textContent: p.email }) : null, p.phone ? el('div', { className: 'muted', textContent: p.phone }) : null),
+      el('td', {}, ...status),
+      act,
+      el('td', {}, isAdmin ? el('button', { type: 'button', className: 'small secondary', textContent: 'bearbeiten', onclick: () => edit(p) }) : null));
+    return tr;
+  }));
+  $('#count').textContent = all.length ? `${items.length} von ${all.length} Person(en)` : 'Noch keine Personen.' + (isAdmin ? ' Oben „＋ Person erfassen“ oder unten importieren.' : '');
+  updateBar();
+}
+
+// SP-64: neuer Link mit einem Klick – E-Mail, sonst WhatsApp, sonst Link kopieren. Ältere offene Links werden ungültig.
+async function sendOne(p, btn, msg) {
+  let channel = p.email ? 'mail' : p.phone ? 'whatsapp' : 'link';
+  // WhatsApp-Fenster sofort (noch im Klick) öffnen – nach await würde es der Popup-Blocker stoppen
+  const win = channel === 'whatsapp' ? window.open('', '_blank') : null;
+  btn.disabled = true; msg.className = 'rowmsg muted'; msg.textContent = '⏳';
+  try {
+    let r;
+    try { r = await api('/api/persons/invite', { method: 'POST', json: { ids: [p.id], channel } }); }
+    catch (e) {  // E-Mail nicht eingerichtet -> auf WhatsApp/Link ausweichen
+      if (channel !== 'mail' || !/E-Mail ist nicht eingerichtet/.test(e.message)) throw e;
+      channel = 'link'; r = await api('/api/persons/invite', { method: 'POST', json: { ids: [p.id], channel } });
+    }
+    const x = r.results[0];
+    if (x.status === 'error') throw new Error(x.error);
+    if (channel === 'mail') { msg.className = 'rowmsg ok'; msg.textContent = '✔ Mail gesendet'; }
+    else if (channel === 'whatsapp') { win.location = x.whatsapp_url; msg.className = 'rowmsg ok'; msg.textContent = '✔ WhatsApp geöffnet'; }
+    else { await copyText(x.link); msg.className = 'rowmsg ok'; msg.textContent = '✔ Link kopiert'; }
+    setTimeout(load, 1500);
+  } catch (e) { win?.close(); msg.className = 'rowmsg err'; msg.textContent = e.message; }
+  finally { btn.disabled = false; }
+}
+async function deleteLatest(p) {
+  if (!confirm(`Aktuelle Aufnahme von ${p.name} löschen?\nDas kann nicht rückgängig gemacht werden.`)) return;
+  try { await api(`/api/portraits/${p.latest_portrait}`, { method: 'DELETE' }); load(); refreshPending(); }
+  catch (e) { alert(e.message); }
+}
+
+// SP-45: Verzicht vermerken/aufheben
+async function setDeclined(p, on) {
+  if (on && !confirm(`${p.name} verzichtet auf ein Foto?\nKeine Erinnerungen mehr, offene Links werden ungültig.`)) return;
+  try { await api(`/api/persons/${p.id}/declined`, { method: 'POST', json: { declined: on } }); load(); }
+  catch (e) { alert(e.message); }
+}
+
+function updateBar() {
+  const sel = items.filter(i => selected.has(i.id));
+  const selAll = all.filter(i => selected.has(i.id));
+  $('#selbar').hidden = !selAll.length;
+  $('#sel-count').textContent = `${selAll.length} ausgewählt (${selAll.filter(i => i.email).length} mit E-Mail, ${selAll.filter(i => i.phone).length} mit Mobilnummer)`;
+  $('#all').checked = items.length > 0 && sel.length === items.length;
+}
+$('#all').onchange = () => { for (const i of items) $('#all').checked ? selected.add(i.id) : selected.delete(i.id); render(); };
+$('#s-clear').onclick = () => { selected.clear(); render(); };
+
+// --- Versand ---
+async function send(channel) {
+  const ids = [...selected];
+  const word = { mail: 'per E-Mail senden', whatsapp: 'für WhatsApp vorbereiten', link: 'erzeugen' }[channel];
+  if (!confirm(`Neue Aufnahme-Links für ${ids.length} Person(en) ${word}?\nBisherige offene Links dieser Personen werden ungültig.`)) return;
+  say($('#send-res'), 'muted', '⏳ Links werden erstellt …');
+  try {
+    const r = await api('/api/persons/invite', { method: 'POST', json: { ids, channel } });
+    const lis = r.results.map(x => {
+      const li = el('li', {}, el('b', { textContent: x.name || '#' + x.id }), ' ');
+      if (x.status === 'error') li.append(el('span', { className: 'err', textContent: '✖ ' + x.error }));
+      else if (channel === 'mail') li.append(el('span', { className: 'ok', textContent: '✔ Mail gesendet' }));
+      else if (channel === 'whatsapp') li.append(el('a', { className: 'btn', href: x.whatsapp_url, target: '_blank', rel: 'noopener', textContent: '💬 WhatsApp öffnen',
+        onclick: (e) => { e.target.textContent = '✔ geöffnet'; } }));
+      else { const b = el('button', { type: 'button', className: 'secondary', textContent: '📋 kopieren', onclick: () => copyText(x.link, b) });
+             li.append(el('span', { className: 'secret', textContent: x.link }), b); }
+      return li;
+    });
+    const head = channel === 'whatsapp' ? 'Für jede Person „WhatsApp öffnen“ antippen und dort senden:' :
+                 `${r.ok} erfolgreich, ${r.errors} Fehler.`;
+    $('#send-res').replaceChildren(el('p', { className: r.errors ? 'warn' : 'ok', textContent: head }), el('ul', { className: 'tips' }, ...lis));
+    load();
+  } catch (e) { say($('#send-res'), 'err', e.message); }
+}
+// SP-36: Druckbogen (neuestes Portrait je Person)
+api('/api/print-layouts').then(({ layouts }) => {
+  $('#pr-layout').replaceChildren(...layouts.map(l => new Option(l.name, l.id)));
+});
+$('#s-print').onclick = async () => {
+  say($('#send-res'), 'muted', '⏳ PDF wird erstellt …');
+  try {
+    const r = await authFetch('/api/print', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ layout_id: +$('#pr-layout').value, person_ids: [...selected], include_missing: $('#pr-missing').checked }) });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || r.statusText); }
+    const url = URL.createObjectURL(await r.blob());
+    // Als Download speichern (window.open nach await würde vom Popup-Blocker gestoppt)
+    const name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'druckbogen.pdf';
+    const a = el('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    const skipped = +(r.headers.get('x-skipped') || 0);
+    say($('#send-res'), skipped ? 'warn' : 'ok', `✔ ${r.headers.get('x-printed-count')} im PDF` + (skipped ? `, ${skipped} ohne Foto übersprungen.` : '.'));
+  } catch (e) { say($('#send-res'), 'err', e.message); }
+};
+$('#s-mail').onclick = () => send('mail');
+$('#s-wa').onclick = () => send('whatsapp');
+$('#s-link').onclick = () => send('link');
+
+// --- Bearbeiten / Anlegen / Austritt (Admin) ---
+function edit(p) {
+  editing = p;
+  $('#p-title').textContent = p ? 'Person bearbeiten' : 'Neue Person';
+  $('#p-first').value = p?.first_name || ''; $('#p-last').value = p?.last_name || ''; $('#p-group').value = p?.group || 'mitarbeitende';
+  $('#p-ext').value = p?.external_id || ''; $('#p-unit').value = p?.unit || '';
+  $('#p-email').value = p?.email || ''; $('#p-phone').value = p?.phone || '';
+  $('#p-exit-box').hidden = !p; $('#p-pub-box').hidden = !p; $('#p-dsar-box').hidden = !p; $('#p-msg').replaceChildren();
+  if (p) loadPub(p.id);
+  if (p) {
+    $('#p-exit-date').value = new Date().toISOString().slice(0, 10);
+    $('#p-undo').hidden = !p.exit_date;
+    $('#p-exit-info').textContent = p.exit_date
+      ? `Ausgetreten am ${fmtDate(p.exit_date, false)} – Person und Portraits werden am ${fmtDate(p.delete_after, false)} gelöscht.`
+      : `Nach dem Austritt bleiben Person und Portraits noch ${exitGrace} Tage (Nachfrist), werden aber nicht mehr eingeladen, exportiert oder gedruckt. Danach automatische Löschung.`;
+  }
+  $('#dlg').showModal();
+}
+$('#add').onclick = () => edit(null);
+$('#p-cancel').onclick = () => $('#dlg').close();
+$('#pform').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = { first_name: $('#p-first').value, last_name: $('#p-last').value, group: $('#p-group').value, external_id: $('#p-ext').value,
+                 unit: $('#p-unit').value, email: $('#p-email').value, phone: $('#p-phone').value };
+  try {
+    await api(editing ? `/api/persons/${editing.id}` : '/api/persons', { method: editing ? 'PATCH' : 'POST', json: body });
+    $('#dlg').close(); load();
+  } catch (err) { say($('#p-msg'), 'err', err.message); }
+});
+// SP-43c: öffentliche Bild-URLs je Person
+async function loadPub(pid) {
+  if (!$('#p-pub-preset').options.length) {
+    const { presets } = await api('/api/output-presets');
+    $('#p-pub-preset').replaceChildren(...presets.map(x => new Option(x.name, x.id)));
+  }
+  const { links } = await api('/api/admin/public-links?person_id=' + pid);
+  $('#p-pub-list').replaceChildren(...links.map(l => {
+    const b = el('button', { type: 'button', className: 'small secondary', textContent: '📋', onclick: () => copyText(l.url, b) });
+    return el('div', { style: 'margin:6px 0' }, el('span', { className: 'muted', textContent: `${l.preset || '?'} · ${l.hits} Abrufe ` }),
+      el('div', { className: 'secret', textContent: l.url }), b,
+      el('button', { type: 'button', className: 'small danger', textContent: 'widerrufen', onclick: async () => {
+        await api(`/api/admin/public-links/${l.id}`, { method: 'DELETE' }); loadPub(pid); } }));
+  }));
+}
+$('#p-pub-add').onclick = async () => {
+  try { await api('/api/admin/public-links', { method: 'POST', json: { person_id: editing.id, preset_id: +$('#p-pub-preset').value } }); loadPub(editing.id); }
+  catch (e) { say($('#p-msg'), 'err', e.message); }
+};
+
+// SP-40: Austritt mit Nachfrist / rückgängig / sofort löschen
+let exitGrace = 30;
+// SP-27: Datenauskunft (ZIP) – Download über einen Link (Session-Cookie), Dateiname vom Server
+$('#p-dsar').onclick = () => { if (editing) location.href = `/api/admin/persons/${editing.id}/export`; };
+$('#p-exit').onclick = async () => {
+  try {
+    const r = await api('/api/persons/exit', { method: 'POST', json: { ids: [editing.id], date: $('#p-exit-date').value.trim() || null } });
+    alert(`Austritt vermerkt. Löschung am ${fmtDate(r.delete_after, false)}.`);
+    $('#dlg').close(); load();
+  } catch (err) { say($('#p-msg'), 'err', err.message); }
+};
+$('#p-undo').onclick = async () => {
+  try { await api(`/api/persons/${editing.id}/exit/undo`, { method: 'POST' }); $('#dlg').close(); load(); }
+  catch (err) { say($('#p-msg'), 'err', err.message); }
+};
+$('#p-delete').onclick = async () => {
+  if (!confirm(`${editing.name} jetzt endgültig löschen?\n\nDie Person, alle ihre Portraits (${editing.portraits}) und offene Links werden sofort gelöscht.`)) return;
+  try {
+    const r = await api(`/api/persons/${editing.id}`, { method: 'DELETE' });
+    alert(`Gelöscht: Person, ${r.deleted_portraits} Portrait(s), ${r.invites_revoked} Link(s) zurückgezogen.`);
+    $('#dlg').close(); load();
+  } catch (err) { say($('#p-msg'), 'err', err.message); }
+};
+
+// --- Import (Admin) ---
+$('#imp-file').addEventListener('change', async () => {
+  impFile = $('#imp-file').files[0];
+  if (!impFile) return;
+  $('#imp-label').textContent = '📎 ' + impFile.name;
+  const fd = new FormData(); fd.append('file', impFile);
+  try {
+    impPrev = await api('/api/persons/import/preview', { method: 'POST', body: fd });
+    $('#map').replaceChildren(...impPrev.fields.map(f => {
+      const s = el('select', { id: 'map-' + f }, new Option('– nicht vorhanden –', ''),
+        ...impPrev.headers.map((h, i) => new Option(h || `Spalte ${i + 1}`, i)));
+      s.value = impPrev.mapping[f] ?? '';
+      return el('div', {}, el('label', { htmlFor: 'map-' + f, textContent: FIELD_LABEL[f] }), s);
+    }));
+    $('#pv-head').replaceChildren(el('tr', {}, ...impPrev.headers.map(h => el('th', { textContent: h }))));
+    $('#pv-body').replaceChildren(...impPrev.rows.map(r => el('tr', {}, ...r.map(c => el('td', { textContent: c })))));
+    $('#imp-step2').hidden = false;
+    say($('#imp-msg'), 'muted', `${impPrev.total} Zeilen gefunden (Vorschau: erste ${impPrev.rows.length}). Zuordnung prüfen, dann Probelauf.`);
+  } catch (e) { say($('#imp-msg'), 'err', e.message); }
+});
+async function runImport(dry) {
+  const mapping = Object.fromEntries(impPrev.fields.map(f => [f, $('#map-' + f).value]));
+  const fd = new FormData();
+  fd.append('file', impFile); fd.append('mapping', JSON.stringify(mapping));
+  fd.append('group', $('#imp-group').value); fd.append('dry_run', dry); fd.append('full_sync', $('#imp-sync').checked);
+  try {
+    const r = await api('/api/persons/import', { method: 'POST', body: fd });
+    const box = [el('p', { className: r.errors.length ? 'warn' : 'ok',
+      textContent: `${dry ? 'Probelauf: würde ' : ''}${r.created} neu, ${r.updated} aktualisiert, ${r.unchanged} unverändert, ${r.errors.length} Fehler` +
+                   (r.linked_portraits ? `, ${r.linked_portraits} vorhandene Portraits zugeordnet` : '') + '.' })];
+    if (r.errors.length) box.push(el('ul', { className: 'tips' }, ...r.errors.slice(0, 50).map(x =>
+      el('li', { textContent: `Zeile ${x.row}${x.name ? ' (' + x.name + ')' : ''}: ${x.error}` }))));
+    // SP-40: HR-Abgleich – nur Vorschlag, Admin bestätigt
+    if (r.missing && r.missing.length) {
+      const cbs = r.missing.map(m => el('input', { type: 'checkbox', checked: true, value: m.id }));
+      const date = el('input', { type: 'text', value: new Date().toISOString().slice(0, 10), style: 'max-width:160px' });
+      box.push(el('p', { className: 'warn', textContent: `${r.missing.length} Person(en) fehlen in der Datei – ausgetreten?` }),
+        el('ul', { className: 'tips' }, ...r.missing.map((m, i) => el('li', {}, el('label', { className: 'inline' }, cbs[i],
+          ` ${m.name}` + (m.external_id ? ` (Nr. ${m.external_id})` : '') + (m.unit ? ` · ${m.unit}` : ''))))),
+        el('label', { textContent: 'Austrittsdatum' }), date,
+        el('button', { type: 'button', className: 'secondary', textContent: '🚪 Austritt für markierte vermerken', onclick: async () => {
+          const ids = cbs.filter(c => c.checked).map(c => +c.value);
+          if (!ids.length || !confirm(`Austritt für ${ids.length} Person(en) vermerken?`)) return;
+          try { const x = await api('/api/persons/exit', { method: 'POST', json: { ids, date: date.value.trim() } });
+                say($('#imp-msg'), 'ok', `✔ Austritt für ${x.done} Person(en) vermerkt, Löschung am ${fmtDate(x.delete_after, false)}.`); load(); }
+          catch (e) { say($('#imp-msg'), 'err', e.message); }
+        } }));
+    } else if (r.missing) box.push(el('p', { className: 'ok', textContent: 'Abgleich: keine fehlenden Personen.' }));
+    $('#imp-msg').replaceChildren(...box);
+    if (!dry) load();
+  } catch (e) { say($('#imp-msg'), 'err', e.message); }
+}
+$('#imp-dry').onclick = () => runImport(true);
+$('#imp-go').onclick = () => { if (confirm('Import jetzt ausführen?')) runImport(false); };
+
+
+// --- SP-47: Bestandsfotos (ZIP) ---
+let pimpFile = null;
+$('#pimp-file').addEventListener('change', async () => {
+  pimpFile = $('#pimp-file').files[0];
+  $('#pimp-go').hidden = true; $('#pimp-msg').replaceChildren();
+  if (!pimpFile) return;
+  say($('#pimp-prev'), 'muted', '⏳ ZIP wird geprüft …');
+  const fd = new FormData(); fd.append('file', pimpFile);
+  try {
+    const r = await api('/api/persons/photos/preview', { method: 'POST', body: fd });
+    const rows = r.entries.map(e => el('tr', {},
+      el('td', { textContent: e.file }),
+      el('td', { textContent: e.person || '–' }),
+      el('td', { className: e.problem ? 'err' : 'muted',
+        textContent: e.problem || (e.rule === 'nummer' ? 'über Nummer' : 'über Name') + (e.has_photo ? ' · hat schon ein Portrait' : '') })));
+    $('#pimp-prev').replaceChildren(el('p', { textContent: `${r.matched} von ${r.entries.length} Fotos zugeordnet.` }),
+      el('div', { className: 'scroll' }, el('table', { className: 'preview' },
+        el('thead', {}, el('tr', {}, el('th', { textContent: 'Datei' }), el('th', { textContent: 'Person' }), el('th', { textContent: 'Zuordnung' }))),
+        el('tbody', {}, ...rows))));
+    $('#pimp-go').hidden = !r.matched;
+  } catch (e) { say($('#pimp-prev'), 'err', e.message); }
+});
+$('#pimp-go').onclick = async () => {
+  if (!pimpFile || !confirm('Zugeordnete Fotos jetzt importieren?')) return;
+  $('#pimp-go').hidden = true;
+  const fd = new FormData(); fd.append('file', pimpFile); fd.append('replace', $('#pimp-replace').checked);
+  try {
+    const r = await api('/api/persons/photos/import', { method: 'POST', body: fd });
+    say($('#pimp-msg'), 'muted', `⏳ 0 / ${r.total} verarbeitet …`);
+    const poll = async () => {
+      const st = await api('/api/persons/photos/import/' + r.job);
+      if (st.running) { say($('#pimp-msg'), 'muted', `⏳ ${st.done} / ${st.total} verarbeitet …`); setTimeout(poll, 2000); return; }
+      const bad = st.results.filter(x => !x.ok);
+      $('#pimp-msg').replaceChildren(el('p', { className: 'ok', textContent: `✔ ${st.ok} Foto(s) importiert, ${bad.length} Fehler, ${st.skipped.length} übersprungen.` }),
+        ...bad.map(x => el('p', { className: 'err', textContent: `${x.file}: ${x.error}` })));
+      load();
+    };
+    setTimeout(poll, 1500);
+  } catch (e) { say($('#pimp-msg'), 'err', e.message); $('#pimp-go').hidden = false; }
+};
+</script>
+</body>
+</html>

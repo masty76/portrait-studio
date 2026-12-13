@@ -1,0 +1,75 @@
+<!doctype html>
+<!-- SP-42b: Protokoll (Audit-Log) für Admins – wer hat wann was getan. Filter nach Aktion, Benutzer, Zeitraum,
+     Freitext (Ziel/Details); CSV-Export. Einträge werden nach 365 Tagen automatisch gelöscht. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protokoll – Portrait-Studio</title>
+<link rel="stylesheet" href="/app.css?v=50">
+<style>
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .bar > input, .bar > select { flex: 1 1 150px; width:auto; }
+  .bar button { width:auto; margin:0; padding:10px 14px; }
+  td.det { color: var(--muted); font-size: .85rem; max-width: 380px; word-break: break-word; }
+  tr.fail td:nth-child(3) { color: var(--err); }
+</style>
+</head>
+<body>
+<main class="wide">
+  <h1>Protokoll</h1>
+  <p class="hint">Sicherheits- und datenschutzrelevante Aktionen (Anmeldungen, Uploads, Freigaben, Exporte, Löschungen,
+    Einstellungen …). Geheimnisse werden nie protokolliert. Aufbewahrung 365 Tage.</p>
+  <div id="denied"></div>
+  <div class="card" id="box" hidden>
+    <div class="bar">
+      <select id="action"><option value="">alle Aktionen</option></select>
+      <select id="user"><option value="">alle Benutzer</option></select>
+      <select id="days"><option value="1">letzte 24 h</option><option value="7" selected>letzte 7 Tage</option><option value="30">30 Tage</option><option value="365">1 Jahr</option></select>
+      <input type="search" id="q" placeholder="Ziel / Details …">
+      <button type="button" id="csv" class="secondary">⬇ CSV</button>
+    </div>
+    <p class="muted" id="count"></p>
+    <div class="scroll"><table>
+      <thead><tr><th>Zeit</th><th>Benutzer</th><th>Aktion</th><th>Ziel</th><th>Details</th><th>IP</th></tr></thead>
+      <tbody id="list"></tbody></table></div>
+  </div>
+</main>
+<script src="/app.js?v=51"></script>
+<script>
+let rows = [], labelsLoaded = false;
+nav('audit.html').then(async me => {
+  if (me.role !== 'admin') return say($('#denied'), 'err', 'Nur für Administration.');
+  $('#box').hidden = false;
+  const users = await api('/api/admin/users');
+  $('#user').append(...users.users.map(u => new Option(u.username, u.username)), new Option('(Einladungslink)', '(Einladungslink)'), new Option('system', 'system'));
+  load();
+});
+const detailText = (d) => Object.entries(d || {}).filter(([, v]) => v !== null && v !== '' && !(Array.isArray(v) && !v.length))
+  .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
+async function load() {
+  const j = await api('/api/admin/audit?' + new URLSearchParams({ action: $('#action').value, user: $('#user').value,
+                                                                   days: $('#days').value, q: $('#q').value, limit: 2000 }));
+  if (!labelsLoaded) {
+    $('#action').append(...Object.entries(j.labels).map(([k, v]) => new Option(v, k)));
+    labelsLoaded = true;
+  }
+  rows = j.entries;
+  $('#count').textContent = `${rows.length} Einträge` + (rows.length >= 2000 ? ' (Anzeige begrenzt – Filter verwenden)' : '');
+  $('#list').replaceChildren(...rows.map(e => el('tr', { className: /failed/.test(e.action) ? 'fail' : '' },
+    el('td', { textContent: fmtDate(e.ts) }), el('td', { textContent: e.username || '–' }),
+    el('td', { textContent: e.label }), el('td', { textContent: e.target }),
+    el('td', { className: 'det', textContent: detailText(e.detail) }), el('td', { className: 'muted', textContent: e.ip }))));
+}
+for (const id of ['#action', '#user', '#days']) $(id).addEventListener('change', load);
+let t; $('#q').addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 300); });
+$('#csv').onclick = () => {
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [['Zeit', 'Benutzer', 'Aktion', 'Ziel', 'Details', 'IP'],
+    ...rows.map(e => [fmtDate(e.ts), e.username, e.label, e.target, detailText(e.detail), e.ip])].map(r => r.map(q).join(';'));
+  const a = el('a', { href: URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' })), download: 'protokoll.csv' });
+  document.body.append(a); a.click(); a.remove();
+};
+</script>
+</body>
+</html>

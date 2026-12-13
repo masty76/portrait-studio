@@ -1,0 +1,162 @@
+# Portrait-Studio – Anforderungsspezifikation
+
+Version der Spezifikation: **1.0** (gehört zu App-Version 1.0.0, Stand 2026-12-13).
+Änderungen an Anforderungen werden hier gepflegt und im [CHANGELOG](../CHANGELOG.md) je App-Version vermerkt.
+Begründungen stehen als ADR in [DECISIONS.md](DECISIONS.md), Umsetzungsdetails in `docs/tasks/SP-xx-*.md`.
+
+Status je Anforderung: **✔** umgesetzt · **◐** teilweise · **○** geplant (Backlog) · **✕** bewusst nicht.
+
+---
+
+## 1. Zweck und Abgrenzung
+
+Personen fotografieren sich mit dem Handy (oder werden im Studio fotografiert); die App erzeugt daraus
+**einheitliche Portraits** – gleicher Bildausschnitt und gleiche Blickrichtung, normalisierte Belichtung und Farbe,
+identischer Hintergrund – für nachgelagerte Anwendungen (Team-Seiten, Ausweise, CRM, Intranet, Dokumentations- und
+Medikamentensysteme). Betrieb **self-hosted** (Proxmox-LXC), Bildverarbeitung lokal; OpenAI nur optional.
+
+Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränderung der Identität.
+
+## 2. Begriffe
+
+| Begriff | Bedeutung |
+|---|---|
+| Person | Eintrag im Verzeichnis (Mitarbeitende oder Bewohnende) mit Nummer als Schlüssel |
+| Aufnahme | Ein hochgeladenes/fotografiertes Bild einer Person |
+| **Master** | Bereinigte Fassung einer Aufnahme: freigestellt, ausgerichtet (gleiche Blickrichtung/Ausschnitt), Belichtung und Weißabgleich normalisiert, ggf. manuell nachjustiert. Wird dauerhaft gespeichert (`cutout.png` + `adjust.json`) und mit dem aktuellen Standard-Hintergrund angezeigt. |
+| **Version** | Aus dem Master abgeleitete Ausgabe: anderes Format/Auflösung/Seitenverhältnis/Hintergrund (Ausgabeprofil, immer aktuell berechnet) oder KI-Version (Veredelung, Kleidungswechsel – gespeichert, neu erzeugbar) |
+| Ausgabeprofil | Benannte Vorgabe: Seitenverhältnis, Breite, DPI, Format, Hintergrund, Retusche-Typ, Dateinamen-Schema |
+| Einladung | Einmal-Link, mit dem eine Person ohne Konto ihr Foto selbst aufnimmt und abgibt |
+| Anbindung | Automatische Ablage/Übermittlung an Zielsysteme (SMB, SFTP, WebDAV, Webhook, API) |
+
+## 3. Rollen
+
+| Rolle | Darf |
+|---|---|
+| Admin | alles: Benutzer, Einstellungen, Protokoll, Verzeichnis pflegen/importieren, Anbindungen |
+| Bearbeitung (editor) | aufnehmen, einladen, freigeben, Portraits bearbeiten/löschen – nur in eigenen Bereichen |
+| Nur lesen (viewer) | Übersicht, Verzeichnis, Galerie ansehen und exportieren |
+| Gast (Einladungslink) | eigenes Foto aufnehmen, prüfen lassen, abgeben oder verzichten |
+
+## 4. Funktionale Anforderungen
+
+### 4.1 Verzeichnis (Personen) – führend
+| ID | Anforderung | Status |
+|---|---|---|
+| VZ-01 | Personen werden **zuerst im Verzeichnis** erfasst: Vorname, Nachname, **Nummer (Pflicht, eindeutig, Schlüssel)**, Gruppe, Abteilung/Bereich, E-Mail, Mobilnummer | ✔ 1.0 (SP-62) |
+| VZ-02 | Nummer kann korrigiert, aber nicht entfernt werden | ✔ 1.0 |
+| VZ-03 | Import aus CSV/Excel mit automatischer Spaltenerkennung, Umzuordnung, Probelauf; Nummer-Spalte Pflicht; Abgleich über Nummer; leere Zellen überschreiben nichts | ✔ 1.0 (SP-32, SP-62) |
+| VZ-04 | Import als vollständige Liste: fehlende Personen werden als Austritt **vorgeschlagen**, nie automatisch | ✔ 1.0 (SP-40) |
+| VZ-05 | Tabelle mit **sortierbaren Spalten** und **Filter je Spalte**: Nummer, Nachname, Vorname (Textsuche), Gruppe, Abteilung (Mehrfachauswahl), Kontakt, Status | ✔ 1.0 (SP-64) |
+| VZ-06 | Aktionen je Zeile: **aktuelle Aufnahme löschen**, **neuen Einladungslink mit einem Klick senden** (E-Mail, sonst WhatsApp, sonst Link kopieren), aufnehmen, bearbeiten | ✔ 1.0 (SP-64) |
+| VZ-07 | Mehrfachauswahl: Links per E-Mail/WhatsApp/als Liste, Druckbogen | ✔ 1.0 |
+| VZ-08 | Status je Person: Portraits, Link offen, Erinnerung fällig, Foto veraltet, verzichtet, ausgetreten, Nummer fehlt | ✔ 1.0 |
+| VZ-09 | Austritt mit Nachfrist (Standard 30 Tage), danach automatische Löschung von Person und Bildern; sofortiges Löschen möglich | ✔ 1.0 (SP-40) |
+| VZ-10 | Datenauskunft je Person als ZIP (DSGVO Art. 15) | ✔ 1.0 |
+| VZ-11 | „Kein Foto“: Person verzichtet → keine Erinnerungen, offene Links ungültig | ✔ 1.0 (SP-45) |
+| VZ-12 | Verzicht mit professionellem **Standard-Avatar** (männlich/weiblich/neutral, Person wählt) | ○ SP-57 |
+| VZ-13 | Bestandsfotos per ZIP importieren, Zuordnung über Nummer/Name im Dateinamen, Probelauf | ✔ 1.0 (SP-47) |
+
+### 4.2 Aufnahme (Studio)
+| ID | Anforderung | Status |
+|---|---|---|
+| AU-01 | Person aus dem Verzeichnis wählen (Suche Name/Nummer, Tastatur) oder per Link `/?person=<id>` vorwählen | ✔ 1.0 (SP-62) |
+| AU-02 | **Ausnahme:** neue Person nur mit Vor-/Nachname erfassen → wird nach erfolgreicher Verarbeitung im Verzeichnis angelegt; Nummer wird später nachgetragen oder beim Import über den Namen verknüpft | ✔ 1.0 (SP-62) |
+| AU-03 | Kamera (Rückkamera), Datei/Galerie, Live-Kamera mit Führung (HTTPS) | ✔ 1.0 (SP-09) |
+| AU-04 | Vorprüfung im Browser (Schärfe, Helligkeit, Gesicht) vor dem Upload | ✔ 1.0 (SP-21) |
+| AU-05 | HEIC-Fotos (iPhone) | ✔ 1.0 |
+| AU-06 | Kiosk-/Fotobox-Modus (Tablet am Empfang) | ○ SP-59 |
+
+### 4.3 Einladungen (Selbstaufnahme)
+| ID | Anforderung | Status |
+|---|---|---|
+| EI-01 | Nur an Personen aus dem Verzeichnis; Einmal-Link (Token im URL-Fragment), Gültigkeit 14 Tage | ✔ 1.0 (SP-30, SP-62) |
+| EI-02 | Versand per E-Mail, WhatsApp (Click-to-Chat) oder Link; je Person gilt nur der neueste Link | ✔ 1.0 |
+| EI-03 | Prüfung vor Abgabe mit Tipps; Abgabe nur, wenn die Prüfung ok ist; Einwilligung (Mitarbeitende) | ✔ 1.0 |
+| EI-04 | Automatische Erinnerungen; „Foto veraltet“ lädt neu ein | ✔ 1.0 (SP-37, SP-41) |
+| EI-05 | Self-Service „Neues Foto anfordern“ (/neu) | ✔ 1.0 (SP-28) |
+| EI-06 | Versand über Teams/Slack | ○ SP-52 (Vorschlag) |
+
+### 4.4 Bildverarbeitung: Master
+| ID | Anforderung | Status |
+|---|---|---|
+| BV-01 | Pipeline: Laden/EXIF-Drehung → Gesicht + Landmarks (YuNet) → Ausrichten auf Standardrahmen (gleiche Augenhöhe/Blickrichtung) → Freistellen (BiRefNet-lite, Saumkorrektur) → Weißabgleich (neutrale Nicht-Haut-Flächen) → Belichtung (begrenzt) → Qualitätsprüfung | ✔ 1.0 |
+| BV-02 | Ergebnis wird als **Master** gespeichert (freigestellt, normalisiert); Anzeige mit aktuellem Standard-Hintergrund | ✔ 1.0 (ADR-010, ADR-027) |
+| BV-03 | Hautton wird **nie** angeglichen; nur Belichtung (begrenzt), Weißabgleich, Ausschnitt, Hintergrund | ✔ 1.0 (ADR-003) |
+| BV-04 | Master manuell nachjustieren (Zoom, Verschieben, Drehen) + Kommentar | ✔ 1.0 (SP-46) |
+| BV-05 | Freistellungsmodell in den Einstellungen wählbar (Qualität / Tempo) | ○ SP-54 |
+| BV-06 | Hinweis „Augen geschlossen?“ (fair über Hauttöne/Augenformen) | ○ SP-53 |
+
+### 4.5 Versionen und Neu-Erzeugung
+| ID | Anforderung | Status |
+|---|---|---|
+| VE-01 | Versionen mit anderer Auflösung, Seitenverhältnis, DPI, Format, Hintergrund und Retusche-Typ werden aus dem Master über **Ausgabeprofile** erzeugt – ohne neue Aufnahme, immer mit aktuellem Stand (neuer Hintergrund wirkt sofort) | ✔ 1.0 (SP-31, SP-35) |
+| VE-02 | KI-Versionen (Veredelung, **Kleidungswechsel**) entstehen aus dem Master mit Standard-Hintergrund und werden gespeichert, gekennzeichnet (IPTC/XMP) und als „KI“ markiert | ◐ heute bei der Aufnahme; aus dem Master: SP-65 |
+| VE-03 | Galerie zeigt je Aufnahme **Master und Versionen**; KI-Versionen, deren Grundlage (Hintergrund, Prompt, Kleidung) sich geändert hat, gelten als „veraltet“ | ○ SP-65 |
+| VE-04 | **Neu-Erzeugung** einer KI-Version für ein Bild oder für alle (nur veraltete / alle) als Hintergrundauftrag mit Fortschritt und Kostenhinweis vorab | ○ SP-65 |
+| VE-05 | Kleidungswechsel nur mit ausdrücklicher Option; Sammel-Neuerzeugung mit Kleidung nur für Bilder, bei denen er schon gewählt war | ○ SP-65 (ADR-022) |
+| VE-06 | KI-Version entfernen → Master gilt wieder | ○ SP-65 |
+
+### 4.6 Galerie, Freigabe, Export
+| ID | Anforderung | Status |
+|---|---|---|
+| GA-01 | Galerie mit Filtern (Person, Gruppe, Status, neu), Detailansicht, Vorschau je Hintergrund/Profil | ✔ 1.0 |
+| GA-02 | Freigabe-Workflow für Einladungsfotos (zu prüfen → freigegeben/abgelehnt mit Nachricht) | ✔ 1.0 (SP-38) |
+| GA-03 | Freigabe je Gruppe ein-/ausschaltbar (Standard: an) | ○ SP-55 |
+| GA-04 | Export einzeln / ZIP (nur neue, alle), Dateinamen-Schema, Druckbogen-PDF mit Schnittmarken | ✔ 1.0 (SP-31, SP-35, SP-36) |
+| GA-05 | Zielsysteme (Größe, Format, DPI, Dateiname, Ablage) je Ziel konfigurierbar | ◐ Ausgabeprofile/Anbindungen; Lücken SP-60 |
+
+### 4.7 Anbindungen und API
+| ID | Anforderung | Status |
+|---|---|---|
+| AN-01 | Automatische Ablage bei Änderungen nach SMB, SFTP, WebDAV; Webhook | ✔ 1.0 (SP-43) |
+| AN-02 | REST-API mit API-Tokens; feste öffentliche Bild-URLs je Person (widerrufbar, HMAC) | ✔ 1.0 |
+
+### 4.8 Übersicht, Administration, Oberfläche
+| ID | Anforderung | Status |
+|---|---|---|
+| AD-01 | Übersicht: Abdeckung je Gruppe/Bereich, offene Arbeit (zu prüfen, ohne Portrait, Links, Erinnerungen, veraltet, Nummer fehlt) | ✔ 1.0 (SP-39) |
+| AD-02 | Benutzer mit Rollen und Bereichen; 2FA (TOTP), für Admins Pflicht-Hinweis | ✔ 1.0 (SP-42) |
+| AD-03 | Konto ohne Bereich sieht nur eigene Uploads; „alles“ nur Admins | ○ SP-56 (heute: ohne Bereich = alles) |
+| AD-04 | Protokoll (Audit-Log) aller ändernden Aktionen | ✔ 1.0 |
+| AD-05 | Einstellungen: externe Adresse, Proxys, Hintergründe, Prüf-Schwellen, KI (Schalter, Modell, Key verschlüsselt, Prompts je Gruppe), E-Mail, Vorlagen, Erinnerungen, Aufbewahrung | ✔ 1.0 |
+| AD-06 | Navigation als Seitenleiste in der Reihenfolge des Ablaufs (Übersicht, Verzeichnis, Aufnehmen, Einladungen, Galerie; Verwaltung), professioneller heller Look, mobil per Menü | ✔ 1.0 (SP-63) |
+| AD-07 | Branding (Logo, Name, Farbe) und Sprachen DE/FR/IT/EN | ○ SP-58 |
+| AD-08 | Versionsnummer der App sichtbar (Navigation, `/api/version`) | ✔ 1.0 |
+
+### 4.9 KI (optional, OpenAI)
+| ID | Anforderung | Status |
+|---|---|---|
+| KI-01 | Hauptschalter, Modell, Key (verschlüsselt) in den Einstellungen; jeder Aufruf wird gezählt (Tokens/Kosten) | ✔ 1.0 (SP-33) |
+| KI-02 | An OpenAI werden nie Namen übermittelt; Einladungsfotos immer veredelt, im Studio abwählbar | ✔ 1.0 (ADR-014) |
+| KI-03 | KI-Bilder sind in den Metadaten gekennzeichnet (IPTC DigitalSourceType, AI Act) | ✔ 1.0 (SP-44) |
+
+## 5. Nicht-funktionale Anforderungen
+
+| ID | Anforderung |
+|---|---|
+| NF-01 | **Speicher:** LXC mit 8 GB RAM; Tests/Messungen ≤ 5–6 GB Spitze, Speicherwächter; keine parallelen Inferenzen; ONNX-Arena aus |
+| NF-02 | **Datenschutz:** Fotos sind Personendaten. Portraits bleiben bis zum Austritt (+ Nachfrist); Entwürfe begrenzt (`PS_RETENTION_HOURS`); Zugriff auf Bilder nur über die Tabelle `portraits`; keine Kundenbilder an Dritte außer der optionalen KI ohne Namen |
+| NF-03 | **Speicherung:** dauerhaft nur der Master (`cutout.png`, `adjust.json`) und KI-Versionen; alle übrigen Versionen werden beim Abruf/Export berechnet (ADR-010) |
+| NF-04 | **Fairness:** Prüfungen und Normalisierung dürfen keine Hauttöne benachteiligen; Fairness-Tests am Testkorpus |
+| NF-05 | **Sicherheit:** Login mit Rate-Limit, 2FA, Rollen/Bereiche serverseitig geprüft, Geheimnisse verschlüsselt bzw. nur in `.env`, Einladungs-Token nur gehasht gespeichert |
+| NF-06 | **Qualitätssicherung:** `scripts/run-tests.sh` (Lint, Unit, API, Qualitätsmetriken) grün vor jedem Commit |
+| NF-07 | **Betrieb:** systemd-Dienst, Port 8000, hinter Nginx Proxy Manager; Hintergrund-Scheduler für Erinnerungen, Löschungen, Anbindungen |
+| NF-08 | **Bedienbarkeit:** Handy-tauglich, Tastaturbedienung und Fokus-Ringe, Texte auf Deutsch |
+
+## 6. Ablauf (Soll)
+
+1. Person im **Verzeichnis** erfassen (oder importieren) – Nummer ist der Schlüssel.
+2. **Aufnahme** im Studio oder per **Einladungslink** (Selbstaufnahme mit Prüfung).
+3. Pipeline erzeugt den **Master** (bereinigt: Standardrahmen/Blickrichtung, Belichtung, Weißabgleich, freigestellt).
+4. Optional **Freigabe**, optional **KI-Version** (Veredelung/Kleidung).
+5. **Versionen** für Zielsysteme über Ausgabeprofile; Anbindungen legen sie automatisch ab.
+6. Neuer Hintergrund / neues Profil → Versionen sind sofort aktuell; neue Kleidung / neuer KI-Prompt →
+   **Neu-Erzeugung** der KI-Versionen für ein Bild oder alle.
+7. Austritt → Nachfrist → automatische Löschung.
+
+## 7. Versionierung
+
+Semantic Versioning `MAJOR.MINOR.PATCH`; Quelle der Wahrheit: `portrait_studio/__init__.py` (`__version__`).
+- MINOR: neue Funktionen (ein oder mehrere SP), PATCH: Fehlerbehebungen, MAJOR: inkompatible Änderungen an API/Daten.
+- Jede Version: Eintrag im `CHANGELOG.md`, Git-Tag `vX.Y.Z`, Spezifikation aktualisiert (Status-Spalte).

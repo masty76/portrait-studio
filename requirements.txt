@@ -1,0 +1,20 @@
+cryptography==50.0.2
+fastapi==0.162.2
+httpx==0.28.1
+numpy==2.5.4
+onnxruntime==1.31.1
+openai==3.49.0
+opencv-python-headless==5.0.0.93
+openpyxl==3.1.5
+paramiko==5.1.0
+pillow==13.0.0
+pillow-heif==1.9.0          # SP-19: HEIC/HEIF vom iPhone
+pydantic-settings==2.16.2
+pytest==9.2.0
+python-multipart==0.0.33
+rembg==2.0.87
+reportlab==5.1.0
+ruff==0.17.4
+segno==1.6.6
+smbprotocol==1.17.0
+uvicorn==0.54.0

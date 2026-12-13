@@ -1,0 +1,147 @@
+<!doctype html>
+<!-- SP-23: Benutzerverwaltung (nur Admin): anlegen, Rolle ändern, sperren/entsperren, Passwort zurücksetzen, löschen.
+     Neue/zurückgesetzte Passwörter werden EINMAL angezeigt (nur der Hash wird gespeichert). Der Server verhindert,
+     dass man sich selbst sperrt/löscht oder der letzte aktive Admin verschwindet. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benutzer – Portrait-Studio</title>
+<link rel="stylesheet" href="/app.css?v=50">
+</head>
+<body>
+<main class="wide">
+  <h1>Benutzerverwaltung</h1>
+  <p class="hint">Konten für alle, die im Studio fotografieren oder die Galerie nutzen. Personen, die nur ihr eigenes Foto
+    machen, brauchen kein Konto – dafür gibt es <a href="/invites.html">Einladungslinks</a>.</p>
+  <div id="denied"></div>
+
+  <form id="add" class="card" style="max-width:560px" hidden>
+    <h2>Neues Konto</h2>
+    <div class="row">
+      <div><label for="u">Benutzername</label><input type="text" id="u" required autocapitalize="none" placeholder="z. B. anna.muster"></div>
+      <div><label for="role">Rolle</label><select id="role"><option value="editor">Bearbeiter:in</option><option value="viewer">Betrachter:in</option><option value="admin">Admin</option></select></div>
+    </div>
+    <div class="row">
+      <div><label for="dn">Anzeigename</label><input type="text" id="dn" maxlength="100"></div>
+      <div><label for="em">E-Mail</label><input type="email" id="em" maxlength="200"></div>
+    </div>
+    <button type="submit">Konto anlegen</button>
+    <div id="add-msg"></div>
+  </form>
+
+  <div class="card" id="list-card" hidden>
+    <h2>Konten</h2>
+    <div id="secret"></div>
+    <div class="scroll"><table>
+      <thead><tr><th>Benutzer</th><th>Name / E-Mail</th><th>Rolle</th><th>Status</th><th>Letzte Anmeldung</th><th>Aktionen</th></tr></thead>
+      <tbody id="list"></tbody>
+    </table></div>
+  </div>
+</main>
+<dialog id="acc"><form id="acc-form" method="dialog">
+  <h2 id="acc-title">Rolle & Bereiche</h2>
+  <label for="acc-role">Rolle</label>
+  <select id="acc-role"><option value="editor">Bearbeiter:in – aufnehmen, einladen, freigeben, exportieren</option>
+    <option value="viewer">Betrachter:in – nur ansehen, exportieren, drucken</option>
+    <option value="admin">Admin – alles inkl. Einstellungen und Benutzer</option></select>
+  <label>Sichtbare Bereiche (Abteilung/Wohnbereich) – keiner angehakt = alle</label>
+  <div id="acc-units"></div>
+  <p class="muted">Mit Bereichen sieht das Konto nur Personen dieser Bereiche, deren Portraits und eigene Uploads.</p>
+  <div id="acc-msg"></div>
+  <div class="row"><button type="submit">Speichern</button><button type="button" class="secondary" id="acc-cancel">Abbrechen</button></div>
+</form></dialog>
+<script src="/app.js?v=51"></script>
+<script>
+let me;
+nav('admin.html').then(m => {
+  me = m;
+  if (me.role !== 'admin') return say($('#denied'), 'err', 'Nur für Administration.');
+  $('#add').hidden = $('#list-card').hidden = false;
+  load();
+});
+
+// Einmal-Passwort anzeigen (nach Anlegen/Zurücksetzen)
+function showSecret(username, pw) {
+  const copy = el('button', { type: 'button', className: 'small secondary', textContent: '📋 kopieren', onclick: () => copyText(pw, copy) });
+  $('#secret').replaceChildren(el('div', { className: 'card', style: 'background:var(--sunken)' },
+    el('p', { className: 'warn', textContent: `Passwort für ${username} – nur jetzt sichtbar. Bitte sicher übermitteln; die Person kann es im Profil ändern.` }),
+    el('div', { className: 'secret', textContent: pw }), copy));
+}
+
+async function act(fn) {
+  try { await fn(); } catch (e) { alert(e.message); }
+  load();
+}
+
+async function load() {
+  const { users } = await api('/api/admin/users');
+  $('#list').replaceChildren(...users.map(u => {
+    const self = u.id === me.id;
+    const b = (text, onclick, cls = 'small secondary') => el('button', { type: 'button', className: cls, textContent: text, onclick });
+    const actions = el('td', {},
+      b('Rolle & Bereiche', () => editAccess(u)),
+      u.totp_enabled ? b('2FA zurücksetzen', () => act(async () => {
+        if (!confirm(`Zwei-Faktor-Anmeldung von ${u.username} zurücksetzen (z. B. Handy verloren)? Alle Sitzungen werden beendet.`)) return;
+        await api(`/api/admin/users/${u.id}/2fa/reset`, { method: 'POST' });
+      })) : null,
+      b(u.active ? 'sperren' : 'entsperren', () => act(() =>
+        api(`/api/admin/users/${u.id}`, { method: 'PATCH', json: { active: !u.active } }))),
+      b('Passwort zurücksetzen', () => act(async () => {
+        if (!confirm(`Neues Passwort für ${u.username} erzeugen? Alle Sitzungen werden beendet.`)) return;
+        const r = await api(`/api/admin/users/${u.id}/password`, { method: 'POST' });
+        showSecret(u.username, r.password);
+      })),
+      b('löschen', () => act(async () => {
+        if (!confirm(`Konto ${u.username} löschen? Seine Portraits bleiben erhalten (nur für Admins sichtbar), offene Einladungen verfallen.`)) return;
+        await api(`/api/admin/users/${u.id}`, { method: 'DELETE' });
+      }), 'small danger'));
+    if (self) for (const btn of actions.querySelectorAll('button')) if (btn.textContent !== 'Passwort zurücksetzen') btn.disabled = true;
+    return el('tr', {},
+      el('td', {}, el('b', { textContent: u.username }), self ? el('span', { className: 'muted', textContent: ' (du)' }) : null),
+      el('td', {}, u.display_name || '', el('br'), el('span', { className: 'muted', textContent: u.email || '' })),
+      el('td', {}, el('span', { className: 'badge' + (u.role === 'admin' ? ' admin' : ''), textContent: ROLES[u.role] || u.role }),
+        el('div', { className: 'muted', textContent: u.role === 'admin' ? 'sieht alles' : (u.units.length ? 'Bereiche: ' + u.units.join(', ') : 'alle Bereiche') })),
+      el('td', {}, el('span', { className: 'badge' + (u.active ? '' : ' off'), textContent: u.active ? 'aktiv' : 'gesperrt' }),
+        u.totp_enabled ? el('span', { className: 'badge admin', textContent: '2FA', title: 'Zwei-Faktor-Anmeldung aktiv' }) : null),
+      el('td', { textContent: fmtDate(u.last_login) }), actions);
+  }));
+}
+
+// SP-42: Rolle + sichtbare Bereiche (leer = alle Bereiche)
+let ROLES = { admin: 'Admin', editor: 'Bearbeiter:in', viewer: 'Betrachter:in' }, UNITS = [], accUser = null;
+api('/api/units').then(j => { ROLES = j.roles; UNITS = j.units; });
+function editAccess(u) {
+  accUser = u;
+  $('#acc-title').textContent = `Rolle & Bereiche – ${u.username}`;
+  $('#acc-role').value = u.role;
+  const all = [...new Set([...UNITS, ...u.units])];
+  $('#acc-units').replaceChildren(...(all.length ? all.map(n => el('label', { className: 'inline' },
+    el('input', { type: 'checkbox', value: n, checked: u.units.includes(n), className: 'acc-u' }), ' ' + n))
+    : [el('p', { className: 'muted', textContent: 'Noch keine Bereiche im Verzeichnis (Spalte Abteilung/Wohnbereich).' })]));
+  $('#acc-msg').replaceChildren();
+  $('#acc').showModal();
+}
+$('#acc-cancel').onclick = () => $('#acc').close();
+$('#acc-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const units = [...document.querySelectorAll('.acc-u')].filter(c => c.checked).map(c => c.value);
+  try {
+    await api(`/api/admin/users/${accUser.id}`, { method: 'PATCH', json: { role: $('#acc-role').value, units } });
+    $('#acc').close(); load();
+  } catch (err) { say($('#acc-msg'), 'err', err.message); }
+});
+
+$('#add').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const u = await api('/api/admin/users', { method: 'POST', json: { username: $('#u').value.trim(), role: $('#role').value,
+      display_name: $('#dn').value, email: $('#em').value } });
+    $('#add').reset(); $('#add-msg').replaceChildren();
+    showSecret(u.username, u.password);
+    load();
+  } catch (err) { say($('#add-msg'), 'err', err.message); }
+});
+</script>
+</body>
+</html>

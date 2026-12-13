@@ -1,0 +1,716 @@
+<!doctype html>
+<!-- SP-31/SP-23 Teil 2: Einstellungen (nur Admin).
+     Allgemein (externe Adresse, Reverse-Proxy), KI-Prompts je Gruppe, E-Mail (SMTP, Passwort write-only),
+     Nachrichtenvorlagen (Mail/WhatsApp), Hintergründe (hochladen/ersetzen/löschen, Standard festlegen).
+     Formulare: Felder mit data-key werden per PUT /api/admin/settings gespeichert (leer = Standard). -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Einstellungen – Portrait-Studio</title>
+<link rel="stylesheet" href="/app.css?v=50">
+<style>
+  .bgs { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .bg { background:var(--sunken); border:2px solid transparent; border-radius:12px; overflow:hidden; }
+  .bg.on { border-color: var(--accent); }
+  .bg img { width:100%; aspect-ratio:4/5; object-fit:cover; display:block; }
+  .bg .cap { padding:8px; font-size:.88rem; }
+  .bg .cap b { display:block; margin-bottom:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  label.btn { margin-top: 10px; }
+  textarea { width:100%; min-height: 110px; padding:10px; border-radius:8px; background:var(--input); color:var(--fg);
+    border:1px solid var(--line); font: .92rem/1.4 ui-monospace, monospace; }
+  .reset { background:none; border:0; color:var(--accent); padding:0; width:auto; display:inline; font-size:.85rem; margin:4px 0 0; cursor:pointer; }
+  form.card button[type=submit] { width:auto; padding:10px 18px; }
+  code { background: var(--input); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main class="wide">
+  <h1>Einstellungen</h1>
+  <div id="denied"></div>
+
+  <form class="card cfg" id="general" hidden>
+    <h2>Allgemein</h2>
+    <label for="external_url">Externe Adresse (für Links in Mails/WhatsApp)</label>
+    <input type="text" id="external_url" data-key="external_url" placeholder="https://portrait.example.org">
+    <label for="trusted_proxies">Vertrauenswürdige Reverse-Proxys (NPM), IP-Adressen mit Komma</label>
+    <input type="text" id="trusted_proxies" data-key="trusted_proxies" placeholder="z. B. 192.0.2.10">
+    <label for="require_2fa_admin">Zwei-Faktor-Anmeldung für Admins</label>
+    <select id="require_2fa_admin" data-key="require_2fa_admin"><option value="0">freiwillig</option>
+      <option value="1">vorgeschrieben (Admin-Funktionen erst nach Einrichtung im Profil)</option></select>
+    <label for="exit_grace_days">Nachfrist nach Austritt (Tage) – danach werden Person und Portraits gelöscht</label>
+    <input type="text" id="exit_grace_days" data-key="exit_grace_days" inputmode="numeric" placeholder="30">
+    <p class="muted">Datenschutz: <a href="/api/admin/consents.csv">Einwilligungsnachweise aller Portraits (CSV)</a> ·
+      Datenauskunft je Person im Verzeichnis (Person bearbeiten).</p>
+    <p class="muted" id="proxy-info"></p>
+    <div id="proxy-seen"></div>
+    <button type="submit">Speichern</button>
+    <div class="msg"></div>
+  </form>
+
+  <form class="card cfg" id="ai" hidden>
+    <h2>Bildverarbeitende KI</h2>
+    <p class="muted" id="ai-state"></p>
+    <div class="row">
+      <div><label for="ai_enabled">KI-Veredelung</label><select id="ai_enabled" data-key="ai_enabled">
+        <option value="">wie .env (PS_OPENAI_ENABLED)</option><option value="1">eingeschaltet</option><option value="0">ausgeschaltet</option></select></div>
+      <div><label for="ai_provider">Anbieter</label><select id="ai_provider" data-key="ai_provider"></select></div>
+      <div><label for="ai_model">Modell</label><input type="text" id="ai_model" data-key="ai_model" list="ai-models" placeholder="gpt-image-2">
+        <datalist id="ai-models"></datalist></div>
+    </div>
+    <label for="openai_api_key">API-Key</label>
+    <input type="password" id="openai_api_key" data-key="openai_api_key" data-secret="1" autocomplete="new-password">
+    <p class="muted" id="key-src"></p>
+    <label for="openai_admin_key">Admin-Key (optional, nur für die Kostenabfrage)</label>
+    <input type="password" id="openai_admin_key" data-key="openai_admin_key" data-secret="1" autocomplete="new-password">
+    <p class="muted">OpenAI gibt das Restguthaben über keine offizielle Schnittstelle heraus. Mit einem Admin-Key
+      (platform.openai.com → Organization → Admin keys) zeigt die App die tatsächlich berechneten Kosten des Monats.
+      Keys werden verschlüsselt gespeichert und nie wieder angezeigt; leeres Feld = unverändert.</p>
+    <button type="button" id="ai-check" class="secondary" style="width:auto;padding:10px 18px">🔑 Key prüfen + Modelle laden</button>
+    <label for="prompt_mitarbeitende">Prompt für Mitarbeitende</label>
+    <textarea id="prompt_mitarbeitende" data-key="prompt_mitarbeitende"></textarea>
+    <button type="button" class="reset" data-reset="prompt_mitarbeitende">↺ Standard einsetzen</button>
+    <label for="prompt_bewohnende">Prompt für Bewohnende (Identifikation: Medikamente, Dokumentation)</label>
+    <textarea id="prompt_bewohnende" data-key="prompt_bewohnende"></textarea>
+    <label for="ai_clothing_prompt">Zusatz „Kleidung vereinheitlichen“ (nur Studio, pro Foto ankreuzbar)</label>
+    <textarea id="ai_clothing_prompt" data-key="ai_clothing_prompt"></textarea>
+    <button type="button" class="reset" data-reset="ai_clothing_prompt">↺ Standard einsetzen</button>
+    <button type="button" class="reset" data-reset="prompt_bewohnende">↺ Standard einsetzen</button>
+    <p class="muted">Tipp: Englische Prompts funktionieren am zuverlässigsten. Die Person soll immer unverändert
+      erkennbar bleiben – generative Bearbeitung kann Gesichtszüge verändern (Ergebnis wird als „KI“ markiert).</p>
+    <button type="submit">Speichern</button>
+    <div class="msg"></div>
+  </form>
+
+  <div class="card" id="usage" hidden>
+    <h2>KI-Verbrauch</h2>
+    <div class="scroll"><table>
+      <thead><tr><th></th><th>Aufrufe</th><th>davon ok</th><th>Input-Tokens</th><th>Output-Tokens</th><th>Tokens gesamt</th></tr></thead>
+      <tbody id="u-sum"></tbody>
+    </table></div>
+    <p class="muted" id="u-models"></p>
+    <p id="u-costs" class="muted"></p>
+    <details><summary class="muted">Letzte Aufrufe</summary>
+      <div class="scroll"><table><thead><tr><th>Zeit</th><th>Modell</th><th>Gruppe</th><th>Tokens</th><th>Benutzer</th><th>Ergebnis</th></tr></thead>
+        <tbody id="u-recent"></tbody></table></div></details>
+  </div>
+
+  <form class="card cfg" id="mail" hidden>
+    <h2>E-Mail (SMTP)</h2>
+    <div class="row">
+      <div><label for="smtp_host">Server</label><input type="text" id="smtp_host" data-key="smtp_host" placeholder="mail.example.org"></div>
+      <div><label for="smtp_port">Port</label><input type="text" id="smtp_port" data-key="smtp_port" placeholder="587"></div>
+      <div><label for="smtp_security">Verschlüsselung</label><select id="smtp_security" data-key="smtp_security">
+        <option value="starttls">STARTTLS (587)</option><option value="ssl">SSL/TLS (465)</option><option value="none">keine (nur intern)</option></select></div>
+    </div>
+    <div class="row">
+      <div><label for="smtp_user">Benutzer</label><input type="text" id="smtp_user" data-key="smtp_user" autocomplete="off"></div>
+      <div><label for="smtp_password">Passwort</label><input type="password" id="smtp_password" data-key="smtp_password" data-secret="1" autocomplete="new-password"></div>
+    </div>
+    <label for="smtp_from">Absenderadresse</label><input type="email" id="smtp_from" data-key="smtp_from">
+    <p class="muted">Das Passwort wird verschlüsselt gespeichert und nie wieder angezeigt. Feld leer lassen = unverändert.</p>
+    <button type="submit">Speichern</button>
+    <div class="row" style="align-items:end;margin-top:10px">
+      <div><label for="test-to">Testmail an</label><input type="email" id="test-to"></div>
+      <div><button type="button" id="test-btn" class="secondary" style="margin:0">✉ Testmail senden</button></div>
+    </div>
+    <div class="msg"></div>
+  </form>
+
+  <form class="card cfg" id="rem" hidden>
+    <h2>Erinnerungen</h2>
+    <p class="hint">Solange kein Foto abgegeben ist, erinnert die App automatisch per E-Mail – jeweils mit einem neuen Link
+      (ältere werden ungültig). Personen ohne E-Mail erscheinen im Verzeichnis als „Erinnerung fällig“ (WhatsApp).</p>
+    <div class="row">
+      <div><label for="reminders_enabled">Automatisch erinnern</label><select id="reminders_enabled" data-key="reminders_enabled">
+        <option value="1">ja</option><option value="0">nein</option></select></div>
+      <div><label for="reminder_first_days">Erste nach (Tagen)</label><input type="text" id="reminder_first_days" data-key="reminder_first_days" inputmode="numeric"></div>
+      <div><label for="reminder_interval_days">Danach alle (Tage)</label><input type="text" id="reminder_interval_days" data-key="reminder_interval_days" inputmode="numeric"></div>
+      <div><label for="reminder_max">Höchstens</label><input type="text" id="reminder_max" data-key="reminder_max" inputmode="numeric"></div>
+    </div>
+    <label for="reminder_subject">Betreff</label><input type="text" id="reminder_subject" data-key="reminder_subject">
+    <label for="reminder_body">Text (Platzhalter {name} {link} {gueltig_bis})</label>
+    <textarea id="reminder_body" data-key="reminder_body" style="min-height:150px"></textarea>
+    <button type="button" class="reset" data-reset="reminder_body">↺ Standard einsetzen</button>
+    <h2 style="margin-top:18px">Foto veraltet</h2>
+    <p class="muted">Ein Foto gilt als veraltet, wenn das neueste freigegebene Portrait älter ist als (Monate, 0 = nie):</p>
+    <div class="row">
+      <div><label for="stale_months_bewohnende">Bewohnende</label><input type="text" id="stale_months_bewohnende" data-key="stale_months_bewohnende" inputmode="numeric"></div>
+      <div><label for="stale_months_mitarbeitende">Mitarbeitende</label><input type="text" id="stale_months_mitarbeitende" data-key="stale_months_mitarbeitende" inputmode="numeric"></div>
+      <div><label for="stale_notify">Wöchentliche Liste an Admins</label><select id="stale_notify" data-key="stale_notify"><option value="1">ja</option><option value="0">nein</option></select></div>
+      <div><label for="stale_auto_invite">Automatisch neuen Link senden</label><select id="stale_auto_invite" data-key="stale_auto_invite"><option value="0">nein</option><option value="1">ja (nur mit E-Mail)</option></select></div>
+    </div>
+    <p class="muted">Die Liste geht an alle Admins mit E-Mail-Adresse im Profil.</p>
+    <br><button type="submit">Speichern</button>
+    <div class="msg"></div>
+    <h2 style="margin-top:18px">Hintergrund-Aufgaben</h2>
+    <div class="scroll"><table><thead><tr><th>Aufgabe</th><th>Letzter Lauf</th><th>Ergebnis</th></tr></thead><tbody id="sch-list"></tbody></table></div>
+    <button type="button" id="sch-run" class="secondary" style="width:auto;padding:10px 18px">▶ Jetzt ausführen</button>
+  </form>
+
+  <form class="card cfg" id="tpl" hidden>
+    <h2>Nachrichtenvorlagen für Einladungen</h2>
+    <p class="muted">Platzhalter: <code>{name}</code> <code>{link}</code> (Pflicht) <code>{gueltig_bis}</code></p>
+    <label for="mail_subject">E-Mail-Betreff</label><input type="text" id="mail_subject" data-key="mail_subject">
+    <label for="mail_body">E-Mail-Text</label><textarea id="mail_body" data-key="mail_body" style="min-height:170px"></textarea>
+    <button type="button" class="reset" data-reset="mail_body">↺ Standard einsetzen</button>
+    <label for="whatsapp_text">WhatsApp-Text</label><textarea id="whatsapp_text" data-key="whatsapp_text"></textarea>
+    <button type="button" class="reset" data-reset="whatsapp_text">↺ Standard einsetzen</button>
+    <h2 style="margin-top:18px">Neues Foto anfordern (Self-Service, Seite /neu)</h2>
+    <select id="self_service" data-key="self_service"><option value="0">aus</option>
+      <option value="manual">an – Anfragen erscheinen im Verzeichnis, Link wird manuell gesendet</option>
+      <option value="auto">an – Link sofort per E-Mail an die im Verzeichnis hinterlegte Adresse</option></select>
+    <h2 style="margin-top:18px">Styling-Hinweise auf der Aufnahmeseite</h2>
+    <p class="muted">Eine Zeile = ein Hinweis (Kleidung, Brille, Kopfbedeckung …). Nur „-“ = keine Hinweise; leer = Standard.</p>
+    <textarea id="styling_hints" data-key="styling_hints" style="min-height:120px"></textarea>
+    <button type="button" class="reset" data-reset="styling_hints">↺ Standard einsetzen</button>
+    <h2 style="margin-top:18px">Freigabe von Einladungsfotos</h2>
+    <div class="row">
+      <div><label for="approval_mitarbeitende">Mitarbeitende</label><select id="approval_mitarbeitende" data-key="approval_mitarbeitende">
+        <option value="1">erst nach Freigabe exportierbar</option><option value="0">sofort freigegeben</option></select></div>
+      <div><label for="approval_bewohnende">Bewohnende</label><select id="approval_bewohnende" data-key="approval_bewohnende">
+        <option value="1">erst nach Freigabe exportierbar</option><option value="0">sofort freigegeben</option></select></div>
+    </div>
+    <p class="muted">Bei Ablehnung: zusätzlicher Platzhalter <code>{grund}</code>.</p>
+    <label for="reject_subject">Ablehnung – E-Mail-Betreff</label><input type="text" id="reject_subject" data-key="reject_subject">
+    <label for="reject_body">Ablehnung – E-Mail-Text</label><textarea id="reject_body" data-key="reject_body" style="min-height:150px"></textarea>
+    <button type="button" class="reset" data-reset="reject_body">↺ Standard einsetzen</button>
+    <label for="reject_whatsapp">Ablehnung – WhatsApp-Text</label><textarea id="reject_whatsapp" data-key="reject_whatsapp"></textarea>
+    <button type="button" class="reset" data-reset="reject_whatsapp">↺ Standard einsetzen</button>
+    <br><button type="submit">Speichern</button>
+    <div class="msg"></div>
+  </form>
+
+  <!-- SP-21: Fotoprüfung – Schwellen + welche Befunde die Abgabe verhindern -->
+  <form class="card cfg" id="quality" hidden>
+    <h2>Fotoprüfung</h2>
+    <p class="muted">Leer = Standardwert (grau angezeigt). Strengere Werte lehnen mehr Fotos ab. Die Helligkeitsprüfung
+      ist bewusst nicht einstellbar: sie bewertet das ganze Foto, nicht die Hautfarbe (ADR-016).</p>
+    <div class="row">
+      <div><label for="q_blur_threshold">Mindest-Schärfe</label><input type="text" id="q_blur_threshold" data-key="q_blur_threshold" inputmode="decimal"></div>
+      <div><label for="q_max_roll_deg">Max. Kopfneigung (Grad)</label><input type="text" id="q_max_roll_deg" data-key="q_max_roll_deg" inputmode="decimal"></div>
+      <div><label for="q_max_yaw_ratio">Max. Kopfdrehung</label><input type="text" id="q_max_yaw_ratio" data-key="q_max_yaw_ratio" inputmode="decimal"></div>
+      <div><label for="q_max_upscale">Max. Vergrößerung</label><input type="text" id="q_max_upscale" data-key="q_max_upscale" inputmode="decimal"></div>
+    </div>
+    <h2 style="margin-top:18px">Diese Befunde verhindern die Abgabe</h2>
+    <p class="muted">Bei Einladungslinks muss die Person dann neu fotografieren (mit Tipp). Nicht angehakte Befunde
+      werden nur als Hinweis gezeigt.</p>
+    <div id="q-codes"></div>
+    <input type="hidden" id="q_blocking" data-key="q_blocking">
+    <label for="q_studio_block">Studio-Uploads (angemeldet)</label>
+    <select id="q_studio_block" data-key="q_studio_block"><option value="0">nur Hinweise anzeigen</option>
+      <option value="1">ebenfalls ablehnen</option></select>
+    <br><button type="submit">Speichern</button>
+    <div class="msg"></div>
+  </form>
+
+  <div class="card" id="op-card" hidden>
+    <h2>Ausgabeprofile</h2>
+    <p class="hint">Benannte Exportformate, z. B. für Medikamenten-Etiketten, Dok-System, Ausweis, Website. Bilder werden
+      beim Export aus der gespeicherten Vorlage in genau dieser Größe erzeugt (auch nachträglich).
+      Dateiname-Platzhalter: <span id="op-ph"></span></p>
+    <div class="scroll"><table>
+      <thead><tr><th>Name</th><th>Format</th><th>Pixel</th><th>DPI / mm</th><th>Hintergrund</th><th>Typ</th><th>Dateiname</th><th></th></tr></thead>
+      <tbody id="op-list"></tbody></table></div>
+    <button type="button" id="op-add" class="secondary" style="width:auto;padding:10px 18px">＋ Profil</button>
+    <div id="op-msg"></div>
+  </div>
+
+  <dialog id="op-dlg"><form id="op-form" method="dialog">
+    <h2 id="op-title">Ausgabeprofil</h2>
+    <label for="op-name">Name</label><input type="text" id="op-name" maxlength="60" required>
+    <div class="row">
+      <div><label for="op-fmt">Format</label><select id="op-fmt"><option>4:5</option><option>1:1</option><option>2:3</option></select></div>
+      <div><label for="op-width">Breite (px)</label><input type="text" id="op-width" inputmode="numeric"></div>
+      <div><label for="op-dpi">DPI</label><input type="text" id="op-dpi" inputmode="numeric"></div>
+    </div>
+    <p class="muted" id="op-size"></p>
+    <div class="row">
+      <div><label for="op-bg">Hintergrund</label><select id="op-bg"></select></div>
+      <div><label for="op-type">Dateityp</label><select id="op-type"><option value="jpg">JPG</option><option value="png">PNG</option><option value="cutout">freigestellt (PNG)</option></select></div>
+      <div><label for="op-q">JPEG-Qualität</label><input type="text" id="op-q" inputmode="numeric"></div>
+      <div><label for="op-rt">Retusche</label><select id="op-rt"><option value="none">keine</option><option value="light">leicht (Haut glätten, Glanz, Augen/Zähne – Hautton bleibt)</option></select></div>
+    </div>
+    <label for="op-file">Dateiname (ohne Endung)</label><input type="text" id="op-file" placeholder="{personalnummer}_{name}">
+    <div id="op-err"></div>
+    <div class="row"><button type="submit">Speichern</button><button type="button" class="secondary" id="op-cancel">Abbrechen</button></div>
+  </form></dialog>
+
+  <div class="card" id="tg-card" hidden>
+    <h2>Anbindungen</h2>
+    <p class="hint">Freigegebene Portraits automatisch dort ablegen, wo Dok- und Medikamentensystem sie brauchen
+      (je Person eine Datei im gewählten Ausgabeprofil; bei Austritt/Löschung wird sie entfernt) – oder andere Systeme per
+      Webhook benachrichtigen. Zugangsdaten werden verschlüsselt gespeichert.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Name</th><th>Typ</th><th>Ziel</th><th>Status</th><th></th></tr></thead>
+      <tbody id="tg-list"></tbody></table></div>
+    <button type="button" id="tg-add" class="secondary" style="width:auto;padding:10px 18px">＋ Anbindung</button>
+    <div id="tg-msg"></div>
+  </div>
+
+  <div class="card" id="tk-card" hidden>
+    <h2>API-Zugriff für Fremdsysteme (nur lesen)</h2>
+    <p class="hint">Mit einem Token können andere Systeme Personen und aktuelle Portraits abrufen:<br>
+      <code>GET /api/v1/persons</code> · <code>GET /api/v1/persons/nr:&lt;Personalnummer&gt;/portrait?preset=&lt;Profilname&gt;</code><br>
+      Header: <code>Authorization: Bearer ps_…</code>. Öffentliche Bild-URLs (ohne Token, z. B. Intranet) erstellt man im Verzeichnis je Person.</p>
+    <div class="scroll"><table><thead><tr><th>Name</th><th>Erstellt</th><th>Zuletzt benutzt</th><th></th></tr></thead><tbody id="tk-list"></tbody></table></div>
+    <div class="row" style="align-items:end">
+      <div><label for="tk-name">Neues Token – Name (z. B. Dok-System)</label><input type="text" id="tk-name" maxlength="60"></div>
+      <div><button type="button" id="tk-add" class="secondary" style="margin:0">＋ Token erstellen</button></div>
+    </div>
+    <div id="tk-msg"></div>
+  </div>
+
+  <dialog id="tg-dlg"><form id="tg-form" method="dialog">
+    <h2 id="tg-title">Anbindung</h2>
+    <div class="row">
+      <div><label for="tg-name">Name</label><input type="text" id="tg-name" maxlength="60" required></div>
+      <div><label for="tg-type">Typ</label><select id="tg-type"></select></div>
+    </div>
+    <div id="tg-fields"></div>
+    <div id="tg-file-opts">
+      <label for="tg-preset">Ausgabeprofil (Größe, Format, Dateiname)</label><select id="tg-preset"></select>
+      <label class="inline"><input type="checkbox" id="tg-auto"> bei Änderungen automatisch übertragen</label>
+      <label class="inline"><input type="checkbox" id="tg-del"> bei Austritt/Löschung Datei entfernen</label>
+    </div>
+    <div id="tg-events-box"><label>Ereignisse</label><div id="tg-events"></div></div>
+    <label>Gruppen</label>
+    <label class="inline"><input type="checkbox" class="tg-g" value="mitarbeitende"> Mitarbeitende</label>
+    <label class="inline"><input type="checkbox" class="tg-g" value="bewohnende"> Bewohnende</label>
+    <span class="muted">(keine = alle)</span><br>
+    <label class="inline"><input type="checkbox" id="tg-active"> aktiv</label>
+    <div id="tg-err"></div>
+    <div class="row"><button type="submit">Speichern</button><button type="button" class="secondary" id="tg-cancel">Abbrechen</button></div>
+  </form></dialog>
+
+  <div class="card" id="pl-card" hidden>
+    <h2>Drucklayouts</h2>
+    <p class="hint">Druckbögen (A4, mit Schnittmarken) für Etiketten, Ausweise, Türschilder. Drucken: Galerie oder
+      Verzeichnis → auswählen → Druckbogen. Bitte mit 100 % / „Tatsächliche Größe“ drucken, nicht „an Seite anpassen“.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Name</th><th>Zelle (mm)</th><th>Pro Seite</th><th>Bild</th><th>Textzeilen</th><th></th></tr></thead>
+      <tbody id="pl-list"></tbody></table></div>
+    <button type="button" id="pl-add" class="secondary" style="width:auto;padding:10px 18px">＋ Layout</button>
+    <div id="pl-msg"></div>
+  </div>
+
+  <dialog id="pl-dlg"><form id="pl-form" method="dialog">
+    <h2 id="pl-title">Drucklayout</h2>
+    <label for="pl-name">Name</label><input type="text" id="pl-name" maxlength="60" required>
+    <div class="row">
+      <div><label for="pl-w">Breite (mm)</label><input type="text" id="pl-w" inputmode="decimal"></div>
+      <div><label for="pl-h">Höhe (mm)</label><input type="text" id="pl-h" inputmode="decimal"></div>
+      <div><label for="pl-fmt">Bildformat</label><select id="pl-fmt"><option>4:5</option><option>1:1</option><option>2:3</option></select></div>
+    </div>
+    <div class="row">
+      <div><label for="pl-font">Schrift (pt)</label><input type="text" id="pl-font" inputmode="decimal"></div>
+      <div><label for="pl-gap">Abstand (mm)</label><input type="text" id="pl-gap" inputmode="decimal"></div>
+      <div><label for="pl-margin">Seitenrand (mm)</label><input type="text" id="pl-margin" inputmode="decimal"></div>
+    </div>
+    <label>Textzeilen unter dem Foto</label>
+    <div id="pl-fields"></div>
+    <label class="inline"><input type="checkbox" id="pl-crop"> Schnittmarken</label>
+    <label class="inline"><input type="checkbox" id="pl-border"> Rahmen</label>
+    <label class="inline"><input type="checkbox" id="pl-land"> A4 quer</label>
+    <div id="pl-err"></div>
+    <div class="row"><button type="submit">Speichern</button><button type="button" class="secondary" id="pl-cancel">Abbrechen</button></div>
+  </form></dialog>
+
+  <div class="card" id="bg-card" hidden>
+    <h2>Hintergründe</h2>
+    <p class="hint">Gespeichert wird nur die freigestellte Person. Der <b>Standard-Hintergrund</b> wird auf alle Portraits
+      angewendet (Galerie, Vorschau, Export) – ein Wechsel wirkt sofort auch auf bestehende Bilder. Beim Export kann
+      jeder Hintergrund gewählt werden. Ausnahme: KI-veredelte Bilder behalten ihren Hintergrund.</p>
+    <div id="bgs" class="bgs"></div>
+    <div id="bg-msg"></div>
+  </div>
+
+  <form id="up" class="card" style="max-width:560px" hidden>
+    <h2>Hintergrund hochladen</h2>
+    <p class="hint">JPG oder PNG, mindestens 400 px, am besten ≥ 1024 × 1280 (Hochformat 4:5). Das Bild wird so skaliert,
+      dass es den Rahmen füllt (Ränder werden ggf. abgeschnitten).</p>
+    <label for="name">Name</label><input type="text" id="name" maxlength="40" required placeholder="z. B. Eingangshalle">
+    <label class="btn secondary" for="file" id="file-label">Bild wählen …</label>
+    <input type="file" id="file" accept="image/jpeg,image/png,image/webp">
+    <label class="inline"><input type="checkbox" id="replace"> vorhandenen Hintergrund mit gleichem Namen ersetzen</label>
+    <button type="submit">Hochladen</button>
+    <div id="up-msg"></div>
+  </form>
+</main>
+<script src="/app.js?v=51"></script>
+<script>
+nav('settings.html').then(me => {
+  if (me.role !== 'admin') return say($('#denied'), 'err', 'Nur für Administration.');
+  for (const id of ['#general', '#ai', '#usage', '#mail', '#rem', '#tpl', '#quality', '#op-card', '#tg-card', '#tk-card', '#pl-card', '#bg-card', '#up']) $(id).hidden = false;
+  loadTargets();
+  loadTokens();
+  loadScheduler();
+  loadPresets();
+  loadLayouts();
+  $('#test-to').value = me.email || '';
+  loadSettings().then(loadUsage);  // Verbrauch braucht cfg (Admin-Key gesetzt?)
+  load();
+});
+
+// --- Einstellungs-Formulare ---
+let cfg = {};
+const Q_LABEL = { multiple_faces: 'Mehrere Gesichter', low_resolution: 'Zu geringe Auflösung', head_tilted: 'Kopf geneigt',
+  head_turned: 'Kopf zur Seite gedreht', head_pitched: 'Kopf nach oben/unten geneigt', blurry: 'Unscharf', too_dark: 'Zu dunkel', too_bright: 'Überbelichtet',
+  backlit: 'Gegenlicht', head_cropped: 'Kopf angeschnitten', shoulders_cropped: 'Schultern fehlen' };
+function fillForms(j) {
+  cfg = j;
+  for (const f of document.querySelectorAll('[data-key]')) {
+    if (f.dataset.secret) { f.value = ''; f.placeholder = j[f.dataset.key + '_set'] ? '•••••••• (gesetzt)' : 'nicht gesetzt'; }
+    else f.value = j[f.dataset.key] ?? '';
+  }
+  $('#proxy-info').textContent = 'Aktuell vertrauenswürdig: ' + j.trusted_proxies_effective.join(', ') +
+    '. Nur von diesen Adressen werden X-Forwarded-For/-Proto übernommen (echte Besucher-IP, HTTPS-Cookies).';
+  $('#proxy-seen').replaceChildren(...j.proxies_seen.map(ip => el('p', { className: 'warn' },
+    `Proxy-Anfragen von ${ip} erkannt (nicht eingetragen). `,
+    el('button', { type: 'button', className: 'small secondary', textContent: 'übernehmen', onclick: () => {
+      const cur = $('#trusted_proxies').value.split(',').map(s => s.trim()).filter(Boolean);
+      $('#trusted_proxies').value = [...new Set([...cur, ip])].join(', ');
+    } }))));
+  // SP-21: Prüf-Schwellen (Platzhalter = Standard) + Befund-Häkchen
+  for (const [k, v] of Object.entries(j.quality_defaults || {})) $('#' + k).placeholder = String(v);
+  const blocking = new Set(j.quality_blocking || []);
+  const syncBlocking = () => {
+    const on = [...document.querySelectorAll('#q-codes input:checked')].map(c => c.value);
+    $('#q_blocking').value = on.length ? on.join(',') : '-';
+  };
+  $('#q-codes').replaceChildren(...(j.quality_codes || []).map(c => el('label', { className: 'inline', title: c.tip },
+    el('input', { type: 'checkbox', value: c.code, checked: blocking.has(c.code), onchange: syncBlocking }),
+    ' ' + (Q_LABEL[c.code] || c.code) + (c.blocking_default ? '' : ' (Standard: nur Hinweis)'))));
+  syncBlocking();
+  const e = j.ai_effective;
+  $('#ai-state').textContent = (j.openai_available
+    ? `Aktiv: ${e.model}. Pro Foto wählt man die Veredelung per Häkchen; Einladungslinks nutzen sie nie.`
+    : 'Nicht verfügbar: ' + j.openai_reason) + (j.ai_enabled === '' ? ` (.env: ${e.env_enabled ? 'an' : 'aus'})` : '');
+  $('#ai_provider').replaceChildren(...Object.entries(j.ai_providers).map(([k, v]) => new Option(v, k)));
+  $('#ai_provider').value = j.ai_provider;
+  $('#ai_model').placeholder = e.model;
+  $('#key-src').textContent = { einstellungen: 'Verwendet: Key aus diesen Einstellungen.',
+    '.env': 'Verwendet: Key aus .env (OPENAI_API_KEY). Ein hier eingetragener Key hat Vorrang.',
+    keiner: 'Kein Key hinterlegt.' }[e.key_source];
+}
+async function loadSettings() { fillForms(await api('/api/admin/settings')); }
+
+for (const form of document.querySelectorAll('form.cfg')) {
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = {};
+    for (const f of form.querySelectorAll('[data-key]')) {
+      if (f.dataset.secret && !f.value) continue;          // leeres Passwortfeld = unverändert
+      body[f.dataset.key] = f.value;
+    }
+    try { fillForms(await api('/api/admin/settings', { method: 'PUT', json: body })); say($('.msg', form), 'ok', '✔ Gespeichert.');
+          if (form.id === 'ai') loadUsage(); }
+    catch (err) { say($('.msg', form), 'err', err.message); }
+  });
+}
+for (const b of document.querySelectorAll('[data-reset]')) b.onclick = () => { $('#' + b.dataset.reset).value = cfg.defaults[b.dataset.reset]; };
+// Port passend zur Verschlüsselung vorschlagen (nur wenn noch ein Standardport eingetragen ist)
+$('#smtp_security').addEventListener('change', () => {
+  const std = { starttls: '587', ssl: '465', none: '25' };
+  if (['', '25', '465', '587'].includes($('#smtp_port').value.trim())) $('#smtp_port').value = std[$('#smtp_security').value];
+});
+// --- Ausgabeprofile (SP-35) ---
+const RATIO = { '4:5': 5 / 4, '1:1': 1, '2:3': 3 / 2 };
+const mm = (px, dpi) => (px / dpi * 25.4).toFixed(0);
+let opEditing = null, bgLabels = {};
+async function loadPresets() {
+  const [{ presets, placeholders }, pr] = await Promise.all([api('/api/output-presets'), api('/api/presets')]);
+  bgLabels = pr.presets;
+  $('#op-ph').textContent = placeholders.map(p => `{${p}}`).join(' ');
+  $('#op-bg').replaceChildren(new Option('Standard-Hintergrund', ''), ...Object.entries(pr.presets).map(([k, v]) => new Option(v, k)));
+  $('#op-list').replaceChildren(...presets.map(p => {
+    const h = Math.round(p.width * RATIO[p.fmt]);
+    return el('tr', {}, el('td', {}, el('b', { textContent: p.name })), el('td', { textContent: p.fmt }),
+      el('td', { textContent: `${p.width}×${h}` }), el('td', { textContent: `${p.dpi} dpi · ${mm(p.width, p.dpi)}×${mm(h, p.dpi)} mm` }),
+      el('td', { textContent: p.background ? (bgLabels[p.background] || p.background) : 'Standard' }),
+      el('td', { textContent: { jpg: 'JPG', png: 'PNG', cutout: 'freigestellt' }[p.type] + (p.retouch === 'light' ? ' · retuschiert' : '') }),
+      el('td', {}, el('code', { textContent: p.filename })),
+      el('td', {}, el('button', { type: 'button', className: 'small secondary', textContent: 'bearbeiten', onclick: () => opEdit(p) }),
+        el('button', { type: 'button', className: 'small danger', textContent: 'löschen', onclick: async () => {
+          if (!confirm(`Profil „${p.name}“ löschen?`)) return;
+          try { await api(`/api/admin/output-presets/${p.id}`, { method: 'DELETE' }); loadPresets(); } catch (e) { say($('#op-msg'), 'err', e.message); }
+        } })));
+  }));
+}
+function opSize() {
+  const w = +$('#op-width').value || 0, d = +$('#op-dpi').value || 300, h = Math.round(w * RATIO[$('#op-fmt').value]);
+  $('#op-size').textContent = w ? `= ${w}×${h} Pixel, gedruckt ${mm(w, d)}×${mm(h, d)} mm` + (w > 1024 ? ' (größer als die Vorlage: wird hochgerechnet)' : '') : '';
+}
+function opEdit(p) {
+  opEditing = p;
+  $('#op-title').textContent = p ? 'Ausgabeprofil bearbeiten' : 'Neues Ausgabeprofil';
+  const v = p || { name: '', fmt: '4:5', width: 1024, dpi: 300, background: '', type: 'jpg', quality: 92, filename: '{personalnummer}_{name}', retouch: 'none' };
+  $('#op-name').value = v.name; $('#op-fmt').value = v.fmt; $('#op-width').value = v.width; $('#op-dpi').value = v.dpi;
+  $('#op-bg').value = v.background; $('#op-type').value = v.type; $('#op-q').value = v.quality; $('#op-file').value = v.filename;
+  $('#op-rt').value = v.retouch || 'none';
+  $('#op-err').replaceChildren(); opSize();
+  $('#op-dlg').showModal();
+}
+$('#op-add').onclick = () => opEdit(null);
+$('#op-cancel').onclick = () => $('#op-dlg').close();
+for (const id of ['#op-width', '#op-dpi', '#op-fmt']) $(id).addEventListener('input', opSize);
+$('#op-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = { name: $('#op-name').value, fmt: $('#op-fmt').value, width: +$('#op-width').value, dpi: +$('#op-dpi').value,
+                 background: $('#op-bg').value, type: $('#op-type').value, quality: +$('#op-q').value, filename: $('#op-file').value,
+                 retouch: $('#op-rt').value };
+  try {
+    await api(opEditing ? `/api/admin/output-presets/${opEditing.id}` : '/api/admin/output-presets',
+              { method: opEditing ? 'PATCH' : 'POST', json: body });
+    $('#op-dlg').close(); loadPresets();
+  } catch (err) { say($('#op-err'), 'err', err.message); }
+});
+
+// --- Hintergrund-Aufgaben (SP-37) ---
+function schText(r) {
+  if (r.last_error) return '✖ ' + r.last_error;
+  const d = r.detail || {};
+  if (d.enabled === false) return 'ausgeschaltet';
+  const parts = [];
+  if ('sent' in d) parts.push(`${d.sent} Erinnerung(en) gesendet`);
+  if ('veraltet' in d) parts.push(`${d.veraltet} Foto(s) veraltet`);
+  if ('geloescht_personen' in d) parts.push(`${d.geloescht_personen} Person(en) nach Nachfrist gelöscht`);
+  if (d.due_without_email) parts.push(`${d.due_without_email} fällig ohne E-Mail (WhatsApp)`);
+  if (d.errors && d.errors.length) parts.push('Fehler: ' + d.errors.join('; '));
+  for (const [k, v] of Object.entries(d)) if (!['sent', 'due_without_email', 'errors', 'enabled', 'veraltet', 'geloescht_personen', 'geloescht_portraits'].includes(k)) parts.push(`${k}: ${v}`);
+  return '✔ ' + (parts.join(' · ') || 'ok');
+}
+async function loadScheduler() {
+  const s = await api('/api/admin/scheduler');
+  $('#sch-list').replaceChildren(...(s.runs.length ? s.runs : [{ task: '–', detail: null }]).map(r => el('tr', {},
+    el('td', { textContent: r.task }), el('td', { textContent: fmtDate(r.last_run) }),
+    el('td', { className: r.last_error ? 'err' : '', textContent: r.last_run ? schText(r) : (s.enabled ? `läuft alle ${s.interval_s / 60} min` : 'Scheduler aus') }))));
+}
+$('#sch-run').onclick = async () => {
+  $('#sch-run').disabled = true;
+  try { await api('/api/admin/scheduler/run', { method: 'POST' }); } catch (e) { say($('.msg', $('#rem')), 'err', e.message); }
+  $('#sch-run').disabled = false; loadScheduler();
+};
+
+// --- Anbindungen (SP-43) ---
+const TG_FIELDS = {  // je Typ: [Schlüssel, Beschriftung, Platzhalter, ist Geheimnis?]
+  local: [['path', 'Ordner auf dem Server (absoluter Pfad)', '/mnt/dok/portraits']],
+  smb: [['host', 'Server', 'fileserver01'], ['share', 'Freigabe', 'Dokumentation'], ['path', 'Unterordner (optional)', 'Portraits'],
+        ['username', 'Benutzer', 'DOMAIN\\svc-portrait'], ['secret', 'Passwort', '', true], ['port', 'Port (optional)', '445']],
+  sftp: [['host', 'Server', 'sftp.example.org'], ['port', 'Port', '22'], ['path', 'Ordner', '/upload/portraits'],
+         ['username', 'Benutzer', ''], ['secret', 'Passwort', '', true]],
+  webdav: [['url', 'URL des Ordners', 'https://cloud.example.org/remote.php/dav/files/portrait/Portraits'],
+           ['username', 'Benutzer', ''], ['secret', 'Passwort / App-Passwort', '', true]],
+  webhook: [['url', 'URL', 'https://dok.example.org/portrait-hook'], ['secret', 'Signatur-Geheimnis (HMAC)', '', true]],
+};
+let tgEditing = null, tgMeta = {};
+async function loadTargets() {
+  const [j, pr] = await Promise.all([api('/api/admin/targets'), api('/api/output-presets')]);
+  tgMeta = j;
+  $('#tg-type').replaceChildren(...Object.entries(j.types).map(([k, v]) => new Option(v, k)));
+  $('#tg-preset').replaceChildren(...pr.presets.map(p => new Option(p.name, p.id)));
+  $('#tg-events').replaceChildren(...j.events.map(e => el('label', { className: 'inline' }, el('input', { type: 'checkbox', className: 'tg-e', value: e }), ' ' + e)));
+  const q = Object.fromEntries(j.queue.map(x => [x.target_id, x]));
+  $('#tg-list').replaceChildren(...j.targets.map(t => {
+    const where = t.config.url || [t.config.host && '\\\\' + t.config.host, t.config.share, t.config.path].filter(Boolean).join(t.type === 'smb' ? '\\' : ' ') || t.config.path;
+    const qs = q[t.id];
+    const status = [t.active ? '' : 'inaktiv', t.last_error ? '✖ ' + t.last_error : (t.last_ok ? '✔ ' + fmtDate(t.last_ok) : 'noch nie'),
+                    t.type !== 'webhook' ? `${j.files[t.id] || 0} Datei(en)` : '', qs ? `${qs.pending} in Warteschlange` + (qs.failed ? `, ${qs.failed} fehlgeschlagen` : '') : '']
+                   .filter(Boolean).join(' · ');
+    const b = (txt, fn, cls = 'small secondary') => el('button', { type: 'button', className: cls, textContent: txt, onclick: fn });
+    return el('tr', {}, el('td', {}, el('b', { textContent: t.name })), el('td', { textContent: j.types[t.type] }),
+      el('td', { className: 'muted', textContent: where || '' }), el('td', { className: t.last_error ? 'err' : '', textContent: status }),
+      el('td', {}, b('prüfen', () => tgAct(`/api/admin/targets/${t.id}/test`, r => r.message)),
+        t.type !== 'webhook' ? b('alle übertragen', () => tgAct(`/api/admin/targets/${t.id}/sync-all`, r => `${r.queued} Aufträge angelegt`)) : null,
+        qs && qs.failed ? b('wiederholen', () => tgAct(`/api/admin/targets/${t.id}/retry`, r => `${r.retried} erneut eingeplant`)) : null,
+        b('bearbeiten', () => tgEdit(t)),
+        b('löschen', async () => { if (confirm(`Anbindung „${t.name}“ löschen? Bereits übertragene Dateien bleiben im Ziel.`)) { await api(`/api/admin/targets/${t.id}`, { method: 'DELETE' }); loadTargets(); } }, 'small danger')));
+  }));
+}
+async function tgAct(url, text) {
+  say($('#tg-msg'), 'muted', '⏳ …');
+  try { const r = await api(url, { method: 'POST' }); say($('#tg-msg'), 'ok', '✔ ' + text(r)); }
+  catch (e) { say($('#tg-msg'), 'err', e.message); }
+  setTimeout(loadTargets, 1500);
+}
+function tgFields() {
+  const t = $('#tg-type').value, cur = tgEditing ? tgEditing.config : {};
+  $('#tg-fields').replaceChildren(...TG_FIELDS[t].map(([k, label, ph, secret]) => el('div', {},
+    el('label', { htmlFor: 'tgf-' + k, textContent: label }),
+    el('input', { type: secret ? 'password' : 'text', id: 'tgf-' + k, placeholder: secret && tgEditing?.secret_set ? '•••••••• (gesetzt)' : ph,
+                  value: secret ? '' : (cur[k] ?? ''), autocomplete: 'off' }))));
+  $('#tg-file-opts').hidden = t === 'webhook'; $('#tg-events-box').hidden = t !== 'webhook';
+  if (t === 'sftp' && cur.hostkey) $('#tg-fields').append(el('p', { className: 'muted', textContent: 'Gemerkter Server-Schlüssel: ' + cur.hostkey }));
+}
+function tgEdit(t) {
+  tgEditing = t;
+  $('#tg-title').textContent = t ? 'Anbindung bearbeiten' : 'Neue Anbindung';
+  $('#tg-name').value = t?.name || ''; $('#tg-type').value = t?.type || 'local'; $('#tg-type').disabled = !!t;
+  $('#tg-preset').value = t?.preset_id || $('#tg-preset').value;
+  $('#tg-auto').checked = t ? t.auto : true; $('#tg-del').checked = t ? t.delete_on_remove : true; $('#tg-active').checked = t ? t.active : true;
+  for (const c of document.querySelectorAll('.tg-g')) c.checked = !!t?.groups.includes(c.value);
+  for (const c of document.querySelectorAll('.tg-e')) c.checked = t ? (t.config.events || []).includes(c.value) : true;
+  $('#tg-err').replaceChildren(); tgFields();
+  $('#tg-dlg').showModal();
+}
+$('#tg-add').onclick = () => tgEdit(null);
+$('#tg-type').onchange = tgFields;
+$('#tg-cancel').onclick = () => $('#tg-dlg').close();
+$('#tg-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const t = $('#tg-type').value, config = {}; let secret = '';
+  for (const [k, , , isSecret] of TG_FIELDS[t]) { const v = $('#tgf-' + k).value.trim(); if (isSecret) secret = v; else config[k] = v; }
+  if (t === 'webhook') config.events = [...document.querySelectorAll('.tg-e')].filter(c => c.checked).map(c => c.value);
+  const body = { name: $('#tg-name').value, type: t, config, preset_id: t === 'webhook' ? null : +$('#tg-preset').value,
+    groups: [...document.querySelectorAll('.tg-g')].filter(c => c.checked).map(c => c.value),
+    auto: $('#tg-auto').checked, delete_on_remove: $('#tg-del').checked, active: $('#tg-active').checked };
+  if (secret) body.secret = secret;
+  try {
+    await api(tgEditing ? `/api/admin/targets/${tgEditing.id}` : '/api/admin/targets', { method: tgEditing ? 'PATCH' : 'POST', json: body });
+    $('#tg-dlg').close(); loadTargets();
+    say($('#tg-msg'), 'ok', 'Gespeichert – bitte „prüfen“ (bei SFTP wird dabei der Server-Schlüssel gemerkt).');
+  } catch (err) { say($('#tg-err'), 'err', err.message); }
+});
+
+// --- API-Tokens (SP-43c) ---
+async function loadTokens() {
+  const { tokens } = await api('/api/admin/api-tokens');
+  $('#tk-list').replaceChildren(...(tokens.length ? tokens.map(t => el('tr', {}, el('td', {}, el('b', { textContent: t.name })),
+    el('td', { textContent: fmtDate(t.created) }), el('td', { textContent: fmtDate(t.last_used) }),
+    el('td', {}, el('button', { type: 'button', className: 'small danger', textContent: 'widerrufen', onclick: async () => {
+      if (confirm(`Token „${t.name}“ widerrufen? Das Fremdsystem verliert sofort den Zugriff.`)) { await api(`/api/admin/api-tokens/${t.id}`, { method: 'DELETE' }); loadTokens(); }
+    } }))))
+    : [el('tr', {}, el('td', { colSpan: 4, className: 'muted', textContent: 'Keine Tokens.' }))]));
+}
+$('#tk-add').onclick = async () => {
+  try {
+    const r = await api('/api/admin/api-tokens', { method: 'POST', json: { name: $('#tk-name').value } });
+    const b = el('button', { type: 'button', className: 'small secondary', textContent: '📋 kopieren', onclick: () => copyText(r.token, b) });
+    $('#tk-msg').replaceChildren(el('p', { className: 'warn', textContent: 'Token – nur jetzt sichtbar, im Fremdsystem hinterlegen:' }),
+      el('div', { className: 'secret', textContent: r.token }), b);
+    $('#tk-name').value = ''; loadTokens();
+  } catch (e) { say($('#tk-msg'), 'err', e.message); }
+};
+
+// --- Drucklayouts (SP-36) ---
+let plEditing = null, plFields = {};
+function perPage(l) {  // wie printsheet.grid (A4 210×297 mm)
+  const [pw, ph] = l.landscape ? [297, 210] : [210, 297];
+  return Math.max(1, Math.floor((pw - 2 * l.margin + l.gap) / (l.cell_w + l.gap))) * Math.max(1, Math.floor((ph - 2 * l.margin + l.gap) / (l.cell_h + l.gap)));
+}
+async function loadLayouts() {
+  const { layouts, fields } = await api('/api/print-layouts');
+  plFields = fields;
+  $('#pl-fields').replaceChildren(...Object.entries(fields).map(([k, v]) =>
+    el('label', { className: 'inline' }, el('input', { type: 'checkbox', value: k, className: 'pl-f' }), ' ' + v)));
+  $('#pl-list').replaceChildren(...layouts.map(l => el('tr', {},
+    el('td', {}, el('b', { textContent: l.name })), el('td', { textContent: `${l.cell_w} × ${l.cell_h}` }),
+    el('td', { textContent: perPage(l) }), el('td', { textContent: l.fmt }),
+    el('td', { textContent: l.fields.map(f => fields[f]).join(', ') }),
+    el('td', {}, el('button', { type: 'button', className: 'small secondary', textContent: 'bearbeiten', onclick: () => plEdit(l) }),
+      el('button', { type: 'button', className: 'small danger', textContent: 'löschen', onclick: async () => {
+        if (!confirm(`Layout „${l.name}“ löschen?`)) return;
+        await api(`/api/admin/print-layouts/${l.id}`, { method: 'DELETE' }); loadLayouts();
+      } })))));
+}
+function plEdit(l) {
+  plEditing = l;
+  const v = l || { name: '', cell_w: 54, cell_h: 86, fmt: '4:5', font_size: 10, gap: 5, margin: 10, fields: ['name'], crop_marks: true, border: false, landscape: false };
+  $('#pl-title').textContent = l ? 'Drucklayout bearbeiten' : 'Neues Drucklayout';
+  $('#pl-name').value = v.name; $('#pl-w').value = v.cell_w; $('#pl-h').value = v.cell_h; $('#pl-fmt').value = v.fmt;
+  $('#pl-font').value = v.font_size; $('#pl-gap').value = v.gap; $('#pl-margin').value = v.margin;
+  for (const cb of document.querySelectorAll('.pl-f')) cb.checked = v.fields.includes(cb.value);
+  $('#pl-crop').checked = v.crop_marks; $('#pl-border').checked = v.border; $('#pl-land').checked = v.landscape;
+  $('#pl-err').replaceChildren();
+  $('#pl-dlg').showModal();
+}
+$('#pl-add').onclick = () => plEdit(null);
+$('#pl-cancel').onclick = () => $('#pl-dlg').close();
+$('#pl-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const num = (id) => parseFloat($(id).value.replace(',', '.'));
+  const body = { name: $('#pl-name').value, cell_w: num('#pl-w'), cell_h: num('#pl-h'), fmt: $('#pl-fmt').value,
+    font_size: num('#pl-font'), gap: num('#pl-gap'), margin: num('#pl-margin'),
+    fields: [...document.querySelectorAll('.pl-f')].filter(c => c.checked).map(c => c.value),
+    crop_marks: $('#pl-crop').checked, border: $('#pl-border').checked, landscape: $('#pl-land').checked };
+  try {
+    await api(plEditing ? `/api/admin/print-layouts/${plEditing.id}` : '/api/admin/print-layouts', { method: plEditing ? 'PATCH' : 'POST', json: body });
+    $('#pl-dlg').close(); loadLayouts();
+  } catch (err) { say($('#pl-err'), 'err', err.message); }
+});
+
+// --- KI: Key prüfen, Modelle, Verbrauch, Kosten ---
+$('#ai-check').onclick = async () => {
+  const box = $('.msg', $('#ai'));
+  say(box, 'muted', '⏳ Frage OpenAI …');
+  try {
+    const r = await api('/api/admin/ai/models');
+    $('#ai-models').replaceChildren(...r.models.map(m => el('option', { value: m })));
+    say(box, 'ok', `✔ Key gültig. Verfügbare Bildmodelle: ${r.models.join(', ') || 'keine'} (aktuell: ${r.current}). Feld „Modell“ anklicken zum Auswählen.`);
+  } catch (err) { say(box, 'err', err.message); }
+};
+const nf = (n) => Number(n || 0).toLocaleString('de-CH');
+async function loadUsage() {
+  const u = await api('/api/admin/ai/usage');
+  $('#u-sum').replaceChildren(...[['Heute', u.today], ['Dieser Monat', u.month], ['Gesamt', u.total]].map(([label, x]) =>
+    el('tr', {}, el('th', { textContent: label }), ...[x.calls, x.ok, x.input_tokens, x.output_tokens, x.total_tokens].map(v => el('td', { textContent: nf(v) })))));
+  $('#u-models').textContent = u.month_by_model.length
+    ? 'Diesen Monat nach Modell: ' + u.month_by_model.map(m => `${m.model}: ${nf(m.calls)} Aufrufe, ${nf(m.total_tokens)} Tokens`).join(' · ') : 'Diesen Monat noch keine KI-Aufrufe.';
+  $('#u-recent').replaceChildren(...u.recent.map(r => el('tr', {}, el('td', { textContent: fmtDate(r.ts) }), el('td', { textContent: r.model }),
+    el('td', { textContent: GROUP[r.grp] || r.grp }), el('td', { textContent: nf(r.total_tokens) }), el('td', { textContent: r.username || '' }),
+    el('td', { className: r.ok ? 'ok' : 'err', textContent: r.ok ? 'ok' : 'Fehler: ' + (r.error || '') }))));
+  if (cfg.openai_admin_key_set) {
+    try {
+      const c = await api('/api/admin/ai/costs');
+      $('#u-costs').textContent = `Kosten laut OpenAI seit ${fmtDate(c.since, false)}: ${c.amount.toFixed(2)} ${c.currency.toUpperCase()} (gesamte Organisation, alle Projekte).`;
+    } catch (err) { $('#u-costs').textContent = err.message; }
+  } else $('#u-costs').textContent = 'Kosten: Admin-Key hinterlegen, um die von OpenAI berechneten Kosten anzuzeigen.';
+}
+
+$('#test-btn').onclick = async () => {
+  const box = $('.msg', $('#mail'));
+  say(box, 'muted', '⏳ Sende …');
+  try { await api('/api/admin/settings/test-mail', { method: 'POST', json: { to: $('#test-to').value } }); say(box, 'ok', '✔ Testmail versendet.'); }
+  catch (err) { say(box, 'err', err.message); }
+};
+
+async function load() {
+  const p = await api('/api/presets');
+  $('#bgs').replaceChildren(...Object.entries(p.presets).map(([key, label]) => {
+    const isDef = key === p.default, isImg = p.kinds[key] === 'image';
+    const btn = (text, cls, onclick) => el('button', { type: 'button', className: 'small ' + cls, textContent: text, onclick });
+    return el('div', { className: 'bg' + (isDef ? ' on' : '') },
+      el('img', { src: `/api/backgrounds/preview?w=200&key=${encodeURIComponent(key)}&t=${Date.now()}`, alt: label, loading: 'lazy' }),
+      el('div', { className: 'cap' }, el('b', { textContent: label }),
+        isDef ? el('span', { className: 'badge admin', textContent: '★ Standard' })
+              : btn('als Standard', 'secondary', () => act(() => api('/api/admin/default-background', { method: 'PUT', json: { key } }))),
+        isImg ? btn('löschen', 'danger', () => {
+          if (confirm(`Hintergrund „${label}“ löschen?`)) act(() => api(`/api/admin/backgrounds/${encodeURIComponent(key)}`, { method: 'DELETE' }));
+        }) : null));
+  }));
+}
+async function act(fn) {
+  try { await fn(); $('#bg-msg').replaceChildren(); } catch (e) { say($('#bg-msg'), 'err', e.message); }
+  load();
+}
+
+$('#file').addEventListener('change', () => {
+  const f = $('#file').files[0];
+  $('#file-label').textContent = f ? `📎 ${f.name}` : 'Bild wählen …';
+  if (f && !$('#name').value) $('#name').value = f.name.replace(/\.[^.]+$/, '').slice(0, 40);
+});
+$('#up').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!$('#file').files[0]) return say($('#up-msg'), 'err', 'Bitte ein Bild wählen.');
+  const fd = new FormData();
+  fd.append('file', $('#file').files[0]); fd.append('name', $('#name').value); fd.append('replace', $('#replace').checked);
+  try {
+    const r = await api('/api/admin/backgrounds', { method: 'POST', body: fd });
+    say($('#up-msg'), 'ok', `✔ „${r.label}“ hochgeladen.`);
+    $('#up').reset(); $('#file-label').textContent = 'Bild wählen …';
+    load();
+  } catch (err) { say($('#up-msg'), 'err', err.message); }
+});
+</script>
+</body>
+</html>

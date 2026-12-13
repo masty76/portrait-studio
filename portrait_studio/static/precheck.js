@@ -1,0 +1,113 @@
+// SP-21: Grobe Prüfung des Fotos im Browser, BEVOR es hochgeladen wird.
+// Zweck: offensichtliche Probleme (zu klein, unscharf, sehr dunkel/hell, kein Gesicht) sofort zeigen –
+// spart Wartezeit (Server ~6 s) und Datenvolumen. Die verbindliche Prüfung macht weiterhin der Server
+// (pipeline/quality.py); diese hier blockiert nie, sie bietet "Neu aufnehmen" oder "Trotzdem verwenden".
+//
+// Fairness (CLAUDE.md, ADR-016): Helligkeit wird über das GANZE Foto beurteilt, nie über die Gesichts-/Hautfarbe.
+// "Sehr dunkel" heißt: auch die hellsten Stellen des Fotos sind dunkel (= wirklich unterbelichtet).
+//
+// Eingabe: File/Blob. Ausgabe: Promise<{hints: [{code, text, tip}], info: {...}}>. Kann das Bild nicht dekodiert
+// werden (z. B. HEIC in manchen Browsern), gibt es keine Hinweise (Server prüft).
+// Schwellen: Schärfe kalibriert am Testkorpus (scharfe Fotos ≥ 595, Weichzeichner σ=1.5 px bei 512 px ≤ 62).
+(function () {
+  const MAX_SIDE = 512;
+  const T = { minSide: 480, blur: 80, darkHi: 0.25, brightClip: 0.5 };
+
+  async function decode(file) {
+    if (window.createImageBitmap) {
+      try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { /* Fallback */ }
+    }
+    return await new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+      img.src = url;
+    });
+  }
+
+  // Laplace-Antwort; Mittel der Varianz über die 25 % kontrastreichsten 16er-Blöcke im mittleren Bereich
+  // (dort ist meist das Gesicht; unscharfer Hintergrund/Bokeh soll nicht als "unscharf" zählen).
+  function sharpness(gray, w, h) {
+    const x0 = Math.floor(w / 4), x1 = Math.floor(w * 3 / 4), y0 = Math.floor(h / 6), y1 = Math.floor(h * 5 / 6);
+    const bs = 16, vars = [];
+    for (let by = y0 + 1; by + bs < y1 - 1; by += bs) {
+      for (let bx = x0 + 1; bx + bs < x1 - 1; bx += bs) {
+        let s = 0, s2 = 0;
+        for (let y = by; y < by + bs; y++) {
+          for (let x = bx; x < bx + bs; x++) {
+            const i = y * w + x;
+            const l = gray[i - 1] + gray[i + 1] + gray[i - w] + gray[i + w] - 4 * gray[i];
+            s += l; s2 += l * l;
+          }
+        }
+        const n = bs * bs;
+        vars.push(s2 / n - (s / n) ** 2);
+      }
+    }
+    if (!vars.length) return Infinity;
+    vars.sort((a, b) => b - a);
+    const top = vars.slice(0, Math.max(1, Math.floor(vars.length / 4)));
+    return top.reduce((a, b) => a + b, 0) / top.length;
+  }
+
+  async function faces(bitmapOrCanvas) {
+    // Shape Detection API (v. a. Chrome/Android) – wo nicht vorhanden: keine Aussage
+    if (!('FaceDetector' in window)) return null;
+    try { return (await new window.FaceDetector({ fastMode: true, maxDetectedFaces: 3 }).detect(bitmapOrCanvas)).length; }
+    catch (e) { return null; }
+  }
+
+  // Reine Auswertung (ohne DOM, in tests/js/precheck_check.js mit node getestet):
+  // px = RGBA-Pixel des auf ≤ 512 px verkleinerten Bildes (w×h), W×H = Originalgröße, nFaces = null (unbekannt) | Zahl.
+  function analyze(px, w, h, W, H, nFaces) {
+    const hints = [];
+    const add = (code, text, tip) => hints.push({ code, text, tip });
+    const gray = new Float32Array(w * h);
+    const hist = new Uint32Array(256);
+    let clipped = 0;
+    for (let i = 0, j = 0; i < px.length; i += 4, j++) {
+      const g = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+      gray[j] = g; hist[Math.min(255, g | 0)]++;
+      if (g >= 250) clipped++;
+    }
+    // 98-%-Quantil = "hellste Stellen" des ganzen Fotos (wie der Server, normalize.highlight_level)
+    let acc = 0, hi = 255;
+    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= 0.98 * w * h) { hi = v; break; } }
+    const sharp = sharpness(gray, w, h);
+    const info = { decoded: true, width: W, height: H, highlight: +(hi / 255).toFixed(3), sharpness: Math.round(sharp),
+                   clipped: +(clipped / (w * h)).toFixed(3), faces: nFaces };
+
+    if (Math.min(W, H) < T.minSide)
+      add('low_resolution', `Das Foto ist sehr klein (${W}×${H} Pixel).`, 'Bitte mit der Kamera neu aufnehmen statt einen Ausschnitt oder ein Vorschaubild zu verwenden.');
+    if (sharp < T.blur)
+      add('blurry', 'Das Foto wirkt unscharf.', 'Handy ruhig halten, kurz auf das Gesicht tippen (scharf stellen), Linse abwischen.');
+    if (hi / 255 < T.darkHi)
+      add('too_dark', 'Das Foto ist insgesamt sehr dunkel.', 'Mehr Licht: Gesicht zum Fenster drehen oder Licht einschalten.');
+    if (clipped / (w * h) > T.brightClip)
+      add('too_bright', 'Große Teile des Fotos sind überbelichtet.', 'Direkte Sonne und Blitz vermeiden, in den Schatten oder ans Fenster gehen.');
+    if (nFaces === 0)
+      add('no_face', 'Es wurde kein Gesicht erkannt.', 'Gesicht gerade in die Kamera, nicht verdeckt (Haare, Hand, Maske).');
+    else if (nFaces > 1)
+      add('multiple_faces', `${nFaces} Gesichter erkannt.`, 'Bitte allein im Bild sein.');
+    return { hints, info };
+  }
+
+  async function precheck(file) {
+    let img;
+    try { img = await decode(file); } catch (e) { return { hints: [], info: { decoded: false } }; }
+    const W = img.width, H = img.height;
+    const s = Math.min(1, MAX_SIDE / Math.max(W, H));
+    const w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    const px = ctx.getImageData(0, 0, w, h).data;
+    const nFaces = await faces(cv);
+    if (img.close) img.close();
+    return analyze(px, w, h, W, H, nFaces);
+  }
+
+  if (typeof window !== 'undefined') { window.precheck = precheck; window.precheckAnalyze = analyze; window.PRECHECK_THRESHOLDS = T; }
+  if (typeof module !== 'undefined') module.exports = { analyze, T };
+})();

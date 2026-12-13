@@ -1,0 +1,151 @@
+"""SP-23 Teil 2: Einstellungen, die Admins im Browser ändern (Tabelle ``app_settings`` in data/portrait.db).
+
+Schlüssel/Wert (Text). Was hier fehlt, kommt aus ``DEFAULTS`` bzw. ``config.settings`` (.env).
+Geheimnisse (SMTP-Passwort) werden mit Fernet (AES-128-CBC + HMAC) verschlüsselt gespeichert; der Schlüssel
+``PS_SECRET_KEY`` steht nur in ``.env`` (600). Ein DB-Leck allein verrät so kein Passwort. Die API gibt
+Geheimnisse nie zurück, nur "gesetzt ja/nein" (write-only).
+"""
+from __future__ import annotations
+
+import sqlite3
+
+SCHEMA = "CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
+
+# Standard-Prompts für die OpenAI-Veredelung, je Gruppe einstellbar (2026-11-10).
+PROMPT_STAFF = (
+    "Professional studio headshot retouch of this exact person. Keep the face, identity, "
+    "hairstyle, skin tone, expression and clothing unchanged. Only even out lighting, "
+    "reduce harsh shadows and noise. Keep the background exactly as is."
+)
+# Bewohnende: Bilder dienen der Identifikation (Medikamentenbehälter, Dokumentation) -> Wiedererkennbarkeit vor Schönheit
+PROMPT_RESIDENTS = (
+    "Clear, natural identification photo of this exact person. Keep the face, identity, facial features, "
+    "wrinkles, skin tone, hairstyle, glasses and expression completely unchanged so the person is easy to "
+    "recognise. Only even out lighting, reduce harsh shadows and noise. Do not beautify or smooth the skin. "
+    "Keep the background exactly as is."
+)
+
+DEFAULTS: dict[str, str] = {
+    # SP-33 Bild-KI: leer = Werte aus .env (PS_OPENAI_ENABLED, OPENAI_API_KEY, PS_OPENAI_IMAGE_MODEL)
+    "ai_enabled": "",              # "1" an | "0" aus | "" wie .env
+    "require_2fa_admin": "0",      # SP-42c: Admin-Funktionen nur mit eingerichteter 2FA
+    "ai_provider": "openai",       # bisher nur OpenAI implementiert
+    "ai_model": "",
+    "external_url": "",            # z. B. https://portrait.example.org – für Links in Mails/WhatsApp
+    "trusted_proxies": "",         # leer -> config.trusted_proxies
+    "prompt_mitarbeitende": PROMPT_STAFF,
+    "prompt_bewohnende": PROMPT_RESIDENTS,
+    "smtp_host": "",
+    "smtp_port": "587",
+    "smtp_security": "starttls",   # starttls | ssl | none
+    "smtp_user": "",
+    "smtp_from": "",
+    "mail_subject": "Dein Portrait-Foto",
+    "mail_body": ("Hallo {name}\n\nBitte nimm über diesen Link dein Portrait-Foto auf – direkt mit dem Handy, "
+                  "ohne Anmeldung:\n{link}\n\nDer Link ist bis {gueltig_bis} gültig und kann einmal verwendet "
+                  "werden.\n\nVielen Dank!"),
+    "whatsapp_text": "Hallo {name}, hier kannst du dein Portrait-Foto aufnehmen (gültig bis {gueltig_bis}): {link}",
+    # SP-41 "Foto veraltet": maximales Alter des neuesten freigegebenen Portraits je Gruppe (Monate)
+    "stale_months_mitarbeitende": "60",
+    "stale_months_bewohnende": "12",     # Identifikation (Medikamente) -> öfter erneuern
+    "stale_notify": "1",                 # wöchentliche Hinweis-Mail an Admins mit E-Mail-Adresse
+    "stale_auto_invite": "0",            # automatisch neuen Link senden (nur Personen mit E-Mail)
+    # SP-40 Austritt: Person + Portraits werden so viele Tage nach dem Austrittsdatum gelöscht
+    "exit_grace_days": "30",
+    # SP-37 Erinnerungen (E-Mail), solange kein Foto abgegeben ist
+    "reminders_enabled": "1",
+    "reminder_first_days": "3",
+    "reminder_interval_days": "4",
+    "reminder_max": "3",
+    "reminder_subject": "Erinnerung: Dein Portrait-Foto",
+    "reminder_body": ("Hallo {name}\n\nWir haben noch kein Portrait-Foto von dir. Es dauert nur zwei Minuten – "
+                      "direkt mit dem Handy, ohne Anmeldung:\n{link}\n\nDer Link ist bis {gueltig_bis} gültig. Ältere "
+                      "Links aus früheren Nachrichten gelten nicht mehr.\n\nVielen Dank!"),
+    # SP-38 Freigabe (Q12-Default: beide Gruppen). Ablehnung schickt neuen Link mit Grund.
+    "approval_mitarbeitende": "1",
+    "approval_bewohnende": "1",
+    "reject_subject": "Bitte nimm dein Portrait-Foto nochmals auf",
+    "reject_body": ("Hallo {name}\n\nDein Foto konnte leider nicht übernommen werden: {grund}\n\nBitte nimm über diesen "
+                    "Link ein neues Foto auf:\n{link}\n\nDer Link ist bis {gueltig_bis} gültig.\n\nVielen Dank!"),
+    "reject_whatsapp": ("Hallo {name}, dein Portrait-Foto konnte leider nicht übernommen werden ({grund}). "
+                        "Bitte nimm hier ein neues auf: {link}"),
+    # SP-24 Styling-Hinweise auf der Einladungsseite (eine Zeile = ein Punkt; leer = keine)
+    "styling_hints": ("Einfarbige Kleidung in gedeckten Farben, keine feinen Muster oder großen Logos\n"
+                      "Kleidung farblich nicht wie der Hintergrund (bei hellem Hintergrund kein weißes Oberteil)\n"
+                      "Brille wie im Alltag tragen; Sonnenbrille, Mütze und Kopfhörer abnehmen (religiöse "
+                      "Kopfbedeckung ist selbstverständlich in Ordnung)\n"
+                      "Haare aus dem Gesicht, natürlicher Gesichtsausdruck – ein Lächeln ist willkommen"),
+    # SP-29 Generative Zusatzoption (nur Studio, ausdrücklich pro Foto ankreuzen): Kleidung vereinheitlichen
+    "ai_clothing_prompt": ("Replace only the clothing with a plain dark navy business jacket over a white shirt. "
+                           "Do not change the face, identity, skin tone, hair, glasses, expression or body shape."),
+    # SP-28 Self-Service (/neu): "0" aus | "manual" Anfrage-Liste | "auto" Link sofort an hinterlegte E-Mail
+    "self_service": "0",
+    # SP-21 Prüf-Schwellen (leer = Standard aus config.py) und welche Befunde eine Abgabe blockieren
+    "q_blur_threshold": "",
+    "q_max_roll_deg": "",
+    "q_max_yaw_ratio": "",
+    "q_max_upscale": "",
+    "q_blocking": "",              # Komma-Liste von Codes; leer = invites.BLOCKING
+    "q_studio_block": "0",         # "1": auch Studio-Uploads mit blockierenden Befunden ablehnen (sonst nur Hinweis)
+}
+# SP-21: einstellbare Prüf-Schwellen -> (Feld in config.Settings, Minimum, Maximum)
+QUALITY = {
+    "q_blur_threshold": ("blur_threshold", 5.0, 500.0),
+    "q_max_roll_deg": ("max_roll_deg", 5.0, 45.0),
+    "q_max_yaw_ratio": ("max_yaw_ratio", 0.15, 0.8),
+    "q_max_upscale": ("max_upscale", 1.0, 8.0),
+}
+SECRETS = ("smtp_password", "openai_api_key", "openai_admin_key")
+PROVIDERS = {"openai": "OpenAI (gpt-image)"}
+
+
+def init(con: sqlite3.Connection) -> None:
+    con.executescript(SCHEMA)
+
+
+def get(con: sqlite3.Connection, key: str, default: str | None = None) -> str | None:
+    row = con.execute("SELECT value FROM app_settings WHERE key = ?", (key,)).fetchone()
+    if row:
+        return row[0]
+    return DEFAULTS.get(key, default) if default is None else default
+
+
+def put(con: sqlite3.Connection, key: str, value: str) -> None:
+    with con:
+        con.execute("INSERT INTO app_settings (key, value) VALUES (?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+
+
+def delete(con: sqlite3.Connection, key: str) -> None:
+    with con:
+        con.execute("DELETE FROM app_settings WHERE key = ?", (key,))
+
+
+def all_public(con: sqlite3.Connection) -> dict:
+    """Alle Einstellungen für die Admin-Seite; Geheimnisse nur als ``<name>_set: bool``."""
+    out = {k: get(con, k) for k in DEFAULTS}
+    for k in SECRETS:
+        out[f"{k}_set"] = get(con, k, "") != ""
+    return out
+
+
+# --- Geheimnisse ---------------------------------------------------------------------------
+def _fernet(secret_key: str | None):
+    if not secret_key:
+        raise RuntimeError("PS_SECRET_KEY fehlt in .env – Geheimnisse können nicht gespeichert werden.")
+    from cryptography.fernet import Fernet
+    return Fernet(secret_key.encode())
+
+
+def put_secret(con: sqlite3.Connection, key: str, value: str, secret_key: str | None) -> None:
+    if not value:
+        delete(con, key)
+        return
+    put(con, key, _fernet(secret_key).encrypt(value.encode()).decode())
+
+
+def get_secret(con: sqlite3.Connection, key: str, secret_key: str | None) -> str:
+    token = get(con, key, "")
+    if not token:
+        return ""
+    return _fernet(secret_key).decrypt(token.encode()).decode()

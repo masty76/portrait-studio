@@ -1,0 +1,349 @@
+<!doctype html>
+<!-- SP-23/SP-31: Galerie aller Portraits. Benutzer:innen sehen ihre eigenen, Admins alle.
+     Vorschaubilder zeigen den aktuellen Standard-Hintergrund. Export: einzeln, ausgewählte, nur neue
+     (noch nie exportiert) oder alle – mit frei wählbarem Hintergrund, Format (4:5/1:1/2:3) und Dateityp.
+     Die Bilder werden beim Export aus der gespeicherten Vorlage erzeugt (ADR-010). -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galerie – Portrait-Studio</title>
+<link rel="stylesheet" href="/app.css?v=50">
+<style>
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .bar > input, .bar > select { flex: 1 1 150px; width:auto; }
+  .bar button { width:auto; margin:0; padding:10px 14px; }
+  #count { margin: 10px 0 0; }
+  .tile .badge.new { position:absolute; top:8px; right:8px; background:#dcfce7; color:#166534; }
+  fieldset { border:1px solid var(--line); border-radius:10px; margin:10px 0 0; padding:8px 12px; }
+  legend { color: var(--muted); font-size:.85rem; padding: 0 4px; }
+  #d-opts { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:8px; }
+  #d-opts label { margin-top: 6px; }
+</style>
+</head>
+<body>
+<main class="wide">
+  <h1>Galerie</h1>
+  <div class="card">
+    <div class="bar">
+      <input type="search" id="q" placeholder="Name suchen …">
+      <select id="group"><option value="">alle Gruppen</option><option value="mitarbeitende">Mitarbeitende</option><option value="bewohnende">Bewohnende</option></select>
+      <select id="source"><option value="">alle Quellen</option><option value="studio">Studio</option><option value="invite">Einladung</option></select>
+      <select id="status"><option value="">alle Status</option><option value="pending">zu prüfen</option><option value="approved">freigegeben</option></select>
+      <label class="inline"><input type="checkbox" id="onlynew"> nur neue</label>
+      <label class="inline" id="mine-box" hidden><input type="checkbox" id="mine"> nur meine</label>
+    </div>
+    <p id="count" class="muted"></p>
+  </div>
+
+  <div class="card">
+    <h2>Exportieren</h2>
+    <p class="hint">Bilder werden jetzt im gewählten Ausgabeprofil erzeugt (Größe, DPI, Hintergrund, Dateiname).
+      „Neu“ = noch nie exportiert. Profile verwalten Admins unter Einstellungen.</p>
+    <label for="x-preset">Ausgabeprofil</label><select id="x-preset"></select>
+    <div class="row" id="x-custom" hidden>
+      <div><label for="x-bg">Hintergrund</label><select id="x-bg"></select></div>
+      <div><label for="x-fmt">Format</label><select id="x-fmt">
+        <option value="4:5">4:5 (Standard, 1024×1280)</option><option value="1:1">1:1 (1024×1024)</option><option value="2:3">2:3 (853×1280)</option></select></div>
+      <div><label for="x-type">Dateityp</label><select id="x-type">
+        <option value="jpg">JPG</option><option value="png">PNG</option><option value="cutout">freigestellt (PNG, ohne Hintergrund)</option></select></div>
+      <div><label for="x-rt">Retusche</label><select id="x-rt" title="leicht: Haut glätten, Glanz mindern, Augenweiß/Zähne dezent – der Hautton bleibt unverändert"><option value="none">keine</option><option value="light">leicht</option></select></div>
+    </div>
+    <fieldset>
+      <legend>Welche Bilder?</legend>
+      <label class="inline"><input type="radio" name="scope" value="selected" checked> <span id="sel-label">ausgewählte (0)</span></label>
+      <label class="inline"><input type="radio" name="scope" value="new"> nur neue</label>
+      <label class="inline"><input type="radio" name="scope" value="all"> alle</label>
+      <label class="inline"><input type="checkbox" id="all"> alle sichtbaren auswählen</label>
+    </fieldset>
+    <div class="row" style="align-items:end">
+      <div><label for="pr-layout">Druckbogen (ausgewählte)</label><select id="pr-layout"></select></div>
+      <div><button id="print" type="button" class="secondary" style="margin:0">🖨 PDF erstellen</button></div>
+    </div>
+    <div class="row">
+      <button id="export" type="button">⬇ Exportieren</button>
+      <button id="del" type="button" class="edit-only danger" disabled>🗑 Ausgewählte löschen</button>
+    </div>
+    <div id="x-msg"></div>
+  </div>
+
+  <div id="grid" class="grid"></div>
+</main>
+
+<dialog id="dlg">
+  <img id="d-img" alt="Portrait">
+  <label for="d-preset">Ausgabeprofil</label><select id="d-preset"></select>
+  <div id="d-opts" hidden>
+    <div><label for="d-bg">Hintergrund</label><select id="d-bg"></select></div>
+    <div><label for="d-fmt">Format</label><select id="d-fmt"><option>4:5</option><option>1:1</option><option>2:3</option></select></div>
+    <div><label for="d-type">Typ</label><select id="d-type"><option value="jpg">JPG</option><option value="png">PNG</option><option value="cutout">freigestellt</option></select></div>
+    <div><label for="d-rt">Retusche</label><select id="d-rt" title="leicht: Haut glätten, Glanz mindern, Augenweiß/Zähne dezent – der Hautton bleibt unverändert"><option value="none">keine</option><option value="light">leicht</option></select></div>
+  </div>
+  <label class="inline" id="d-noai-box" hidden><input type="checkbox" id="d-noai"> Original ohne KI-Bearbeitung</label>
+  <!-- SP-46: Ausschnitt nachjustieren (gilt für alle Exporte/Anbindungen) + Kommentar -->
+  <details id="d-adj" class="edit-only">
+    <summary>✂ Ausschnitt anpassen</summary>
+    <div class="adj">
+      <label>Zoom <input type="range" id="a-zoom" min="1" max="1.6" step="0.01" value="1"></label>
+      <label>links ↔ rechts <input type="range" id="a-dx" min="-0.2" max="0.2" step="0.005" value="0"></label>
+      <label>hoch ↕ runter <input type="range" id="a-dy" min="-0.2" max="0.2" step="0.005" value="0"></label>
+      <label>drehen <input type="range" id="a-rot" min="-15" max="15" step="0.5" value="0"></label>
+      <button type="button" id="a-reset" class="small secondary">zurücksetzen</button>
+      <p class="muted">Unten bleibt der Bildrand immer unter dem Ausschnitt (keine Kante sichtbar). Speichern unten.</p>
+    </div>
+  </details>
+  <label for="d-comment">Kommentar (intern)</label>
+  <textarea id="d-comment" maxlength="500" rows="2" placeholder="z. B. Brille spiegelt – bei Gelegenheit neu"></textarea>
+  <button id="d-export" type="button">⬇ Dieses Bild exportieren</button>
+  <label for="d-person">Name</label><input type="text" id="d-person" maxlength="100">
+  <label for="d-group">Gruppe</label>
+  <select id="d-group"><option value="">–</option><option value="mitarbeitende">Mitarbeitende</option><option value="bewohnende">Bewohnende</option></select>
+  <p id="d-info" class="muted"></p>
+  <p id="d-consent" class="muted"></p>
+  <!-- SP-38: Freigabe (nur bei "zu prüfen") -->
+  <div id="d-review" class="edit-only card" style="background:var(--sunken)" hidden>
+    <b>⏳ Dieses Foto wartet auf Freigabe.</b>
+    <button id="d-approve" type="button" style="background:#16a34a;color:#fff">✅ Freigeben</button>
+    <label for="d-reason">Oder ablehnen – Grund (wird der Person mitgeteilt)</label>
+    <select id="d-reason-tpl">
+      <option value="">Grund wählen …</option><option>Bild unscharf oder verwackelt</option><option>Zu dunkel oder Gegenlicht</option>
+      <option>Hintergrund unruhig</option><option>Kopf oder Schultern abgeschnitten</option><option>Spiegelung in der Brille</option>
+      <option>Falsche Person auf dem Foto</option></select>
+    <input type="text" id="d-reason" maxlength="300" placeholder="eigener Text">
+    <button id="d-reject" type="button" class="danger">✖ Ablehnen und neuen Link senden</button>
+    <div id="d-rev-msg"></div>
+  </div>
+  <div id="d-msg"></div>
+  <div class="row">
+    <button id="d-save" type="button" class="edit-only secondary">Speichern</button>
+    <button id="d-close" type="button" class="secondary">Schließen</button>
+  </div>
+  <button id="d-del" type="button" class="edit-only danger">Portrait löschen</button>
+  <!-- Q10: Portraits bleiben bis zum Austritt; dann alle Bilder der Person löschen -->
+  <button id="d-exit" type="button" class="edit-only danger">🚪 Person ausgetreten – alle Bilder löschen</button>
+</dialog>
+
+<script src="/app.js?v=51"></script>
+<script>
+let items = [], selected = new Set(), current = null, isAdmin = false;
+const SRC = { studio: 'Studio', invite: 'Einladung', import: 'Bestandsfoto (Import)' };
+
+nav('gallery.html').then(me => { isAdmin = me.role === 'admin'; $('#mine-box').hidden = !isAdmin; });
+fillBackgrounds($('#x-bg'));
+fillBackgrounds($('#d-bg'));
+
+// SP-35: Ausgabeprofile; "" = benutzerdefiniert (Hintergrund/Format/Typ einzeln)
+const MM = (px, dpi) => Math.round(px / dpi * 25.4);
+let outPresets = [];
+api('/api/output-presets').then(({ presets }) => {
+  outPresets = presets;
+  for (const sel of [$('#x-preset'), $('#d-preset')]) {
+    sel.replaceChildren(...presets.map(p => {
+      const h = Math.round(p.width * { '4:5': 5 / 4, '1:1': 1, '2:3': 3 / 2 }[p.fmt]);
+      return new Option(`${p.name} – ${p.width}×${h} px, ${p.dpi} dpi (${MM(p.width, p.dpi)}×${MM(h, p.dpi)} mm)`, p.id);
+    }), new Option('Benutzerdefiniert …', ''));
+  }
+});
+$('#x-preset').addEventListener('change', () => { $('#x-custom').hidden = $('#x-preset').value !== ''; });
+$('#d-preset').addEventListener('change', () => { $('#d-opts').hidden = $('#d-preset').value !== ''; $('#d-img').src = previewUrl(); });
+const exportOpts = (pfx) => $(`#${pfx}-preset`).value
+  ? { preset: $(`#${pfx}-preset`).value }
+  : { bg: $(`#${pfx}-bg`).value, fmt: $(`#${pfx}-fmt`).value, type: $(`#${pfx}-type`).value, retouch: $(`#${pfx}-rt`).value };
+
+async function load() {
+  const p = new URLSearchParams({ q: $('#q').value, group: $('#group').value, source: $('#source').value, status: $('#status').value,
+                                  mine: $('#mine').checked, new: $('#onlynew').checked });
+  ({ portraits: items } = await api('/api/portraits?' + p));
+  selected = new Set([...selected].filter(id => items.some(i => i.id === id)));
+  render();
+}
+
+function render() {
+  $('#grid').replaceChildren(...items.map(p => {
+    const cb = el('input', { type: 'checkbox', className: 'sel', checked: selected.has(p.id), title: 'auswählen',
+      onchange: () => { cb.checked ? selected.add(p.id) : selected.delete(p.id); updateBar(); } });
+    return el('div', { className: 'tile' }, cb,
+      p.status === 'pending' ? el('span', { className: 'badge pend new', textContent: 'zu prüfen' })
+        : (p.exported ? null : el('span', { className: 'badge new', textContent: 'neu' })),
+      el('img', { src: p.urls.thumb, loading: 'lazy', alt: p.person || 'Portrait', onclick: () => open(p) }),
+      el('div', { className: 'cap' },
+        el('b', { textContent: p.person || 'ohne Namen' }),
+        el('span', { className: 'muted', textContent: [GROUP[p.group], SRC[p.source], fmtDate(p.created, false)].filter(Boolean).join(' · ') }),
+        p.ai_enhanced ? el('div', {}, el('span', { className: 'badge ai', textContent: 'KI' })) : null));
+  }));
+  const neu = items.filter(i => !i.exported).length;
+  $('#count').textContent = items.length ? `${items.length} Portrait(s), davon ${neu} neu` : 'Keine Portraits gefunden.';
+  updateBar();
+}
+
+function updateBar() {
+  $('#del').disabled = !selected.size;
+  $('#sel-label').textContent = `ausgewählte (${selected.size})`;
+  $('#all').checked = items.length > 0 && selected.size === items.length;
+  if (selected.size) document.querySelector('input[name=scope][value=selected]').checked = true;
+}
+
+async function doExport(scope, ids, opts, msgBox) {
+  say(msgBox, 'muted', '⏳ Bilder werden erzeugt …');
+  try {
+    const n = await downloadPost('/api/export', { scope, ids: ids.join(','), ...opts,
+                                                  group: scope === 'selected' ? '' : $('#group').value });
+    say(msgBox, 'ok', `✔ ${n} Bild(er) exportiert.`);
+    load();
+  } catch (e) { say(msgBox, 'err', e.message); }
+}
+
+// SP-36: Druckbogen-PDF
+api('/api/print-layouts').then(({ layouts }) => {
+  $('#pr-layout').replaceChildren(...layouts.map(l => new Option(l.name, l.id)));
+});
+async function printPdf(body, box) {
+  say(box, 'muted', '⏳ PDF wird erstellt …');
+  try {
+    const r = await authFetch('/api/print', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || r.statusText); }
+    const url = URL.createObjectURL(await r.blob());
+    // Als Download speichern (window.open nach await würde vom Popup-Blocker gestoppt)
+    const name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'druckbogen.pdf';
+    const a = el('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    const skipped = +(r.headers.get('x-skipped') || 0);
+    say(box, 'ok', `✔ ${r.headers.get('x-printed-count')} Einträge im PDF` + (skipped ? `, ${skipped} ohne Foto übersprungen.` : '.'));
+  } catch (e) { say(box, 'err', e.message); }
+}
+$('#print').onclick = () => {
+  if (!selected.size) return say($('#x-msg'), 'err', 'Bitte zuerst Bilder auswählen.');
+  printPdf({ layout_id: +$('#pr-layout').value, portrait_ids: [...selected] }, $('#x-msg'));
+};
+
+$('#export').onclick = () => {
+  const scope = document.querySelector('input[name=scope]:checked').value;
+  if (scope === 'selected' && !selected.size) return say($('#x-msg'), 'err', 'Bitte zuerst Bilder auswählen (Häkchen oben links im Bild).');
+  if (scope === 'all' && !confirm('Alle Portraits exportieren' + ($('#group').value ? ` (Gruppe ${GROUP[$('#group').value]})` : '') + '?')) return;
+  doExport(scope, [...selected], exportOpts('x'), $('#x-msg'));
+};
+
+// Detailansicht: Vorschau folgt der Auswahl von Hintergrund/Format/Typ
+function detailOpts() {  // SP-11: bei KI-Bildern wahlweise das unveränderte Original
+  const o = exportOpts('d');
+  if (current && current.ai_enhanced && $('#d-noai').checked) o.ai = 'false';
+  return o;
+}
+// SP-46: Werte der Schieber; adjDirty = ungespeichert verändert -> Vorschau mit adj-Parameter (nicht gecacht)
+const ADJ = ['zoom', 'dx', 'dy', 'rot'];
+let adjDirty = false;
+function adjValues() { return ADJ.map(k => +$('#a-' + k).value); }
+function setAdj(a) {
+  const v = { zoom: 1, dx: 0, dy: 0, rot: 0, ...(a ? { zoom: a.zoom, dx: a.dx, dy: a.dy, rot: a.rotate } : {}) };
+  for (const k of ADJ) $('#a-' + k).value = v[k];
+  adjDirty = false;
+}
+function previewUrl() {
+  const q = new URLSearchParams({ ...detailOpts(), w: 600 });
+  if (adjDirty) q.set('adj', adjValues().join(','));
+  return `/api/portraits/${current.id}/image?${q}`;
+}
+function open(p) {
+  current = p;
+  $('#d-noai-box').hidden = !p.ai_enhanced; $('#d-noai').checked = false;
+  // SP-27: Einwilligungsnachweis
+  $('#d-consent').textContent = '';
+  api(`/api/portraits/${p.id}/consent`).then(c => {
+    if (current !== p) return;
+    $('#d-consent').textContent = 'Einwilligung: ' + c.label + (c.consent && c.consent.at ? ' am ' + fmtDate(c.consent.at) : '') +
+      (c.consent && c.consent.version ? ` (Text vom ${c.consent.version})` : '');
+  }).catch(() => {});
+  $('#d-img').src = previewUrl();
+  $('#d-person').value = p.person;
+  setAdj(p.adjust); $('#d-adj').open = !!p.adjust; $('#d-comment').value = p.comment || '';
+  $('#d-group').value = p.group || '';
+  $('#d-info').textContent = [SRC[p.source], 'erstellt ' + fmtDate(p.created), isAdmin ? 'von ' + (p.owner_name || 'gelöschtem Konto') : '',
+    p.exported ? 'zuletzt exportiert ' + fmtDate(p.exported) : 'noch nie exportiert',
+    p.ai_enhanced ? 'KI-bearbeitet (OpenAI) – Hintergrund fest' : ''].filter(Boolean).join(' · ');
+  $('#d-msg').replaceChildren();
+  $('#d-review').hidden = p.status !== 'pending';
+  $('#d-export').hidden = p.status === 'pending';
+  $('#d-reason').value = ''; $('#d-reason-tpl').value = ''; $('#d-rev-msg').replaceChildren();
+  $('#d-approve').disabled = $('#d-reject').disabled = false;
+  $('#dlg').showModal();
+}
+for (const id of ['#d-bg', '#d-fmt', '#d-type', '#d-rt', '#d-noai']) $(id).addEventListener('change', () => { $('#d-img').src = previewUrl(); });
+let adjTimer = null;
+for (const k of ADJ) $('#a-' + k).addEventListener('input', () => {
+  adjDirty = true; clearTimeout(adjTimer);
+  adjTimer = setTimeout(() => { $('#d-img').src = previewUrl(); }, 250);  // nicht bei jedem Pixel neu rechnen
+});
+$('#a-reset').onclick = () => { setAdj(null); adjDirty = true; $('#d-img').src = previewUrl(); };
+$('#d-export').onclick = () => doExport('selected', [current.id], detailOpts(), $('#d-msg'));
+
+// SP-38: Freigeben / Ablehnen
+$('#d-reason-tpl').onchange = () => { if ($('#d-reason-tpl').value) $('#d-reason').value = $('#d-reason-tpl').value; };
+$('#d-approve').onclick = async () => {
+  try { await api(`/api/portraits/${current.id}/approve`, { method: 'POST' }); $('#dlg').close(); load(); refreshPending(); }
+  catch (e) { say($('#d-rev-msg'), 'err', e.message); }
+};
+$('#d-reject').onclick = async () => {
+  const reason = $('#d-reason').value.trim();
+  if (!reason) return say($('#d-rev-msg'), 'err', 'Bitte einen Grund wählen oder eingeben.');
+  if (!confirm('Foto ablehnen? Es wird gelöscht und die Person bekommt einen neuen Link.')) return;
+  try {
+    const r = await api(`/api/portraits/${current.id}/reject`, { method: 'POST', json: { reason } });
+    const box = [el('p', { className: r.mail === 'ok' ? 'ok' : 'warn',
+      textContent: r.mail === 'ok' ? '✔ Abgelehnt – neuer Link per E-Mail gesendet.' : '✔ Abgelehnt. ' + (r.mail ? 'Mail fehlgeschlagen: ' + r.mail + '. ' : '') + 'Bitte den neuen Link selbst weitergeben:' })];
+    if (r.mail !== 'ok') {
+      const b = el('button', { type: 'button', className: 'small secondary', textContent: '📋 Link kopieren', onclick: () => copyText(r.link, b) });
+      box.push(el('div', { className: 'secret', textContent: r.link }), b);
+      if (r.whatsapp_url) box.push(el('a', { href: r.whatsapp_url, target: '_blank', rel: 'noopener', textContent: ' 💬 per WhatsApp senden' }));
+    }
+    $('#d-rev-msg').replaceChildren(...box);
+    $('#d-approve').disabled = $('#d-reject').disabled = true;
+    load(); refreshPending();
+  } catch (e) { say($('#d-rev-msg'), 'err', e.message); }
+};
+
+$('#d-close').onclick = () => $('#dlg').close();
+$('#d-save').onclick = async () => {
+  try {
+    await api(`/api/portraits/${current.id}`, { method: 'PATCH', json: { person: $('#d-person').value, group: $('#d-group').value } });
+    const [zoom, dx, dy, rotate] = adjValues();  // SP-46: Ausschnitt + Kommentar
+    await api(`/api/portraits/${current.id}/edit`, { method: 'PUT', json: { zoom, dx, dy, rotate, comment: $('#d-comment').value } });
+    $('#dlg').close(); load();
+  } catch (e) { say($('#d-msg'), 'err', e.message); }
+};
+$('#d-del').onclick = async () => {
+  if (!confirm('Portrait endgültig löschen?')) return;
+  await api(`/api/portraits/${current.id}`, { method: 'DELETE' });
+  $('#dlg').close(); load();
+};
+$('#d-exit').onclick = async () => {
+  const name = current.person.trim();
+  if (!name) return say($('#d-msg'), 'err', 'Dieses Portrait hat keinen Namen – bitte erst Namen eintragen oder einzeln löschen.');
+  const norm = (s) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+  const n = items.filter(i => norm(i.person) === norm(name)).length;
+  if (!confirm(`${name} ist ausgetreten?\n\nAlle Portraits mit diesem Namen werden endgültig gelöscht ` +
+               `(${n} in der aktuellen Ansicht) und offene Einladungslinks zurückgezogen.`)) return;
+  try {
+    const r = await api('/api/portraits/exit', { method: 'POST', json: { person: name, person_id: current.person_id } });
+    alert(`${r.deleted} Portrait(s) gelöscht, ${r.invites_revoked} Einladung(en) zurückgezogen.`);
+    $('#dlg').close(); load();
+  } catch (e) { say($('#d-msg'), 'err', e.message); }
+};
+
+$('#all').onchange = () => { selected = $('#all').checked ? new Set(items.map(i => i.id)) : new Set(); render(); };
+$('#del').onclick = async () => {
+  if (!confirm(`${selected.size} Portrait(s) endgültig löschen?`)) return;
+  for (const id of selected) await api(`/api/portraits/${id}`, { method: 'DELETE' });
+  selected.clear(); load();
+};
+
+let t;
+$('#q').addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 250); });
+for (const id of ['#group', '#source', '#mine', '#onlynew', '#status']) $(id).addEventListener('change', load);
+// Direktlink aus der Navigation/Übersicht: /gallery.html?status=pending
+const qs = new URLSearchParams(location.search);
+if (qs.get('status')) $('#status').value = qs.get('status');
+if (qs.get('new')) $('#onlynew').checked = true;
+load();
+</script>
+</body>
+</html>

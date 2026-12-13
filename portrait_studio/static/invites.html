@@ -1,0 +1,91 @@
+<!doctype html>
+<!-- SP-30/SP-23: Einladungslinks verwalten. Person erhält /e#<token>, nimmt ohne Login auf, gibt ab -> Link ungültig.
+     Das abgegebene Foto erscheint in der Galerie der einladenden Person. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Einladungen – Portrait-Studio</title>
+<link rel="stylesheet" href="/app.css?v=50">
+</head>
+<body>
+<main class="wide">
+  <div class="page-head"><div>
+    <h1>Einladungen</h1>
+    <p class="hint">Die Person bekommt einen Link, macht ihr Foto selbst und gibt es ab, sobald die Prüfung ok ist.
+      Danach ist der Link ungültig und das Foto liegt in der <a href="/gallery.html">Galerie</a>.
+      Für mehrere Personen auf einmal (E-Mail / WhatsApp): <a href="/persons.html">Verzeichnis</a>.</p>
+  </div></div>
+
+  <div class="card" style="max-width:560px">
+    <h2>Neuer Link</h2>
+    <!-- SP-62: nur Personen aus dem Verzeichnis (Suche nach Name oder Nummer) -->
+    <label for="person">Person aus dem Verzeichnis</label>
+    <input type="search" id="person" list="plist" placeholder="Name oder Nummer …" autocomplete="off">
+    <datalist id="plist"></datalist>
+    <p class="muted">Nicht gefunden? Zuerst im <a href="/persons.html">Verzeichnis</a> erfassen.</p>
+    <button id="create" type="button">🔗 Link erstellen</button>
+    <div id="new"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="align-items:end">
+      <h2 style="flex:2 1 200px;margin:0">Alle Links</h2>
+      <div><select id="filter"><option value="">alle Zustände</option><option value="open">offen</option>
+        <option value="used">abgegeben</option><option value="revoked">zurückgezogen</option><option value="expired">abgelaufen</option></select></div>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th>Person</th><th>Gruppe</th><th>Zustand</th><th>Erstellt</th><th></th></tr></thead>
+      <tbody id="list"></tbody>
+    </table></div>
+  </div>
+</main>
+<script src="/app.js?v=51"></script>
+<script>
+const STATE = { open: ['offen', ''], used: ['abgegeben', 'ok'], revoked: ['zurückgezogen', 'muted'], expired: ['abgelaufen', 'muted'] };
+nav('invites.html').then(me => { if (me.role === 'viewer') location.href = '/dashboard.html'; });  // SP-42
+
+
+async function load() {
+  const { invites } = await api('/api/invites');
+  const f = $('#filter').value;
+  $('#list').replaceChildren(...invites.filter(i => !f || i.state === f).map(i => {
+    const [label, cls] = STATE[i.state] || [i.state, ''];
+    const actions = el('td');
+    if (i.urls) actions.append(el('a', { href: i.urls.preview, target: '_blank', textContent: 'Foto ansehen' }));
+    if (i.state === 'open') actions.append(el('button', { className: 'small secondary', textContent: 'zurückziehen',
+      onclick: async () => { if (confirm(`Link für ${i.person} zurückziehen?`)) { await api(`/api/invites/${i.id}`, { method: 'DELETE' }); load(); } } }));
+    return el('tr', {},
+      el('td', { textContent: i.person }), el('td', { textContent: GROUP[i.group] || i.group }),
+      el('td', { className: cls, textContent: label + (i.state === 'open' ? ` (bis ${fmtDate(i.expires, false)})` : '') }),
+      el('td', { textContent: fmtDate(i.created) }), actions);
+  }));
+  if (!$('#list').children.length) $('#list').append(el('tr', {}, el('td', { colSpan: 5, className: 'muted', textContent: 'Keine Einladungen.' })));
+}
+$('#filter').addEventListener('change', load);
+
+let people = [];
+const plabel = p => `${[p.last_name, p.first_name].filter(Boolean).join(', ')} · ${p.external_id ? 'Nr. ' + p.external_id : 'ohne Nr.'} · ${GROUP[p.group]}`;
+api('/api/persons').then(({ persons }) => {
+  people = persons.filter(p => !p.exit_date);
+  $('#plist').replaceChildren(...people.map(p => el('option', { value: plabel(p) })));
+});
+$('#create').addEventListener('click', async () => {
+  const p = people.find(x => plabel(x) === $('#person').value);
+  if (!p) return say($('#new'), 'err', 'Bitte eine Person aus der Liste wählen (Verzeichnis).');
+  try {
+    const j = await api('/api/invites', { method: 'POST', json: { person_id: p.id } });
+    const copy = el('button', { type: 'button', textContent: '📋 Link kopieren', onclick: () => copyText(j.link, copy) });
+    $('#new').replaceChildren(
+      el('p', { className: 'warn', textContent: `Link für ${j.person} – nur jetzt sichtbar, bitte gleich weitergeben:` }),
+      el('div', { className: 'secret', textContent: j.link }), copy,
+      navigator.share ? el('button', { type: 'button', className: 'secondary', textContent: '📤 Teilen …',
+        onclick: () => navigator.share({ title: 'Portrait-Foto', text: `Hallo ${j.person}, hier kannst du dein Portrait-Foto aufnehmen:`, url: j.link }) }) : null);
+    $('#person').value = '';
+    load();
+  } catch (e) { say($('#new'), 'err', 'Fehler: ' + e.message); }
+});
+load();
+</script>
+</body>
+</html>

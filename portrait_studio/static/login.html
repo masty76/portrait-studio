@@ -1,0 +1,82 @@
+<!doctype html>
+<!-- SP-16: Anmeldeseite. Gleicher Stil wie index.html (eine Datei, Vanilla JS, kein Build).
+     Sendet JSON an /api/login; der Server setzt ein HttpOnly-Session-Cookie und wir springen nach "/". -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anmelden – Portrait-Studio</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --fg:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --err:#f87171; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width: 420px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.4rem; margin: 8px 0 4px; }
+  p.hint { color: var(--muted); font-size: .92rem; margin-top: 0; }
+  .card { background: var(--card); border-radius: 14px; padding: 16px; margin: 14px 0; }
+  label { display:block; margin: 10px 0 4px; color: var(--muted); font-size: .92rem; }
+  input { width:100%; padding:12px; border-radius:8px; background:#0b1220; color:var(--fg);
+    border:1px solid #334155; font-size:1rem; }
+  button { display:block; width:100%; padding:14px; border-radius:10px; border:0; font-size:1rem; font-weight:600;
+    background:var(--accent); color:#0b1220; cursor:pointer; margin-top:16px; }
+  button:disabled { opacity: .6; }
+  .err { color: var(--err); min-height: 1.2em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Portrait-Studio</h1>
+  <p class="hint">Bitte anmelden.</p>
+  <form id="f" class="card" autocomplete="on">
+    <label for="u">Benutzername</label>
+    <input id="u" name="username" autocomplete="username" autocapitalize="none" required>
+    <label for="p">Passwort</label>
+    <input id="p" name="password" type="password" autocomplete="current-password" required>
+    <button id="b" type="submit">Anmelden</button>
+    <p id="msg" class="err" role="alert"></p>
+  </form>
+  <!-- SP-42c: zweiter Faktor -->
+  <form id="f2" class="card" hidden>
+    <label for="c">Code aus der Authenticator-App (6 Ziffern) oder Wiederherstellungscode</label>
+    <input id="c" name="code" autocomplete="one-time-code" inputmode="numeric" autocapitalize="none" required>
+    <button id="b2" type="submit">Bestätigen</button>
+    <p id="msg2" class="err" role="alert"></p>
+  </form>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+let ticket = null;
+$('#f2').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#b2').disabled = true; $('#msg2').textContent = '';
+  try {
+    const r = await fetch('/api/login/2fa', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticket, code: $('#c').value }) });
+    if (r.ok) { location.href = '/'; return; }
+    const j = await r.json().catch(() => ({}));
+    $('#msg2').textContent = j.detail || 'Code falsch.';
+    if (r.status === 429 || /abgelaufen/.test(j.detail || '')) { $('#f2').hidden = true; $('#f').hidden = false; }
+  } catch { $('#msg2').textContent = 'Keine Verbindung zum Server.'; }
+  finally { $('#b2').disabled = false; $('#c').value = ''; }
+});
+$('#f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#b').disabled = true; $('#msg').textContent = '';
+  try {
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: $('#u').value, password: $('#p').value }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j['2fa_required']) {  // Passwort stimmt, jetzt Code
+      ticket = j.ticket; $('#f').hidden = true; $('#f2').hidden = false; $('#c').focus(); return;
+    }
+    if (r.ok) { location.href = '/'; return; }
+    $('#msg').textContent = j.detail || 'Anmeldung fehlgeschlagen.';
+  } catch (err) {
+    $('#msg').textContent = 'Keine Verbindung zum Server.';
+  } finally {
+    $('#b').disabled = false;
+  }
+});
+</script>
+</body>
+</html>

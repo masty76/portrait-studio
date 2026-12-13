@@ -1,0 +1,228 @@
+# Architektur-Entscheidungen (ADR-Kurzform)
+
+## ADR-001 Normalisieren statt generieren (2026-11-10)
+Kontext: Generative Headshots (BetterPic-Stil) verändern Gesichter subtil. Für Ausweise/Teamseiten zählt Echtheit.
+Entscheidung: Standard-Pipeline arbeitet deterministisch auf den Originalpixeln (Ausrichtung, Freistellung,
+Belichtung, Hintergrund). Generative OpenAI-Veredelung nur als optionale, gekennzeichnete Stufe.
+Bestätigt durch Vorbild betterportrait.ch: "KI-gestützt, aber nicht generativ", Person bleibt unverändert; Generatives nur als Zusatzoption.
+
+## ADR-002 Lokale Modelle: OpenCV YuNet + rembg (2026-11-10)
+YuNet (~230 KB ONNX) liefert Gesicht + 5 Landmarks auf CPU in Millisekunden, keine schwere Abhängigkeit (mediapipe
+hat auf Python 3.13 unsichere Wheels). rembg (ONNX Runtime CPU) für Freistellung; Modell konfigurierbar
+(`PS_SEG_MODEL`, Default `isnet-general-use`; Kandidat für Haare: `birefnet-portrait`, siehe SP-07).
+GPU (Radeon 880M) wird vorerst nicht genutzt – ROCm in LXC aufwändig; CPU reicht für Einzelbilder.
+
+## ADR-003 Hautton bleibt erhalten (2026-11-10)
+Belichtungskorrektur ist auf Faktor 0.75–1.35 begrenzt und zielt auf die *Gesamthelligkeit des Gesichts*,
+Weißabgleich mit begrenzter Stärke. Keine Angleichung der Hautfarbe zwischen Personen.
+
+## ADR-004 Freistellung auf dem Original, dann gemeinsame Transformation (2026-11-10)
+Maske wird auf dem (verkleinerten) Originalbild berechnet und mit derselben affinen Transformation wie das Foto
+in den Zielrahmen gebracht. So bekommen außerhalb des Fotos liegende Bereiche Alpha 0 (statt verschmierter Ränder).
+
+## ADR-005 Weißabgleich nur über neutrale Nicht-Haut-Flächen (2026-11-10, SP-18)
+Kontext: Gray-World über die ganze Person erzeugte bei farbiger Kleidung einen Gegenfarbstich im Gesicht.
+Entscheidung: Referenz sind nur Vordergrundpixel außerhalb Kopf/Haare/Hals, gewichtet nach Nähe zum
+Neutralzentrum (Lab-Mean-Shift ab Grau). Ohne genügend neutrale Fläche wird nicht korrigiert. Die mittlere
+Gesichtsfarbe darf sich durch den WB um höchstens 4 Lab-a/b-Einheiten verschieben (stützt ADR-003).
+Haut wird bewusst *nie* als Weißreferenz verwendet.
+
+## ADR-006 Farbsaum per Vordergrund-Schätzung, kein Guided Filter, Modell bleibt isnet (2026-11-10, SP-07)
+Kontext: Heller Saum um Haare auf dunklem Hintergrund; Kandidaten: Modellwechsel, Guided Filter, Dekontamination.
+Entscheidung: Blur-Fusion-Vordergrundschätzung standardmäßig an (deterministisch, ~0.1 s, behebt Saum).
+Guided-Filter-Kantenverfeinerung nur als Option (am Testbild schädlich). Segmentierungsmodell bleibt
+`isnet-general-use`; `u2net_human_seg` (2.5x schneller) als Kandidat nach SP-08. BiRefNet braucht mehr RAM (Q8).
+Keine Modelle mit Nicht-kommerziell-Lizenz (RMBG-1.4).
+
+## ADR-007 App-interner Login statt Authentik (2026-11-10, SP-16)
+Kontext: App soll über NPM öffentlich erreichbar werden (Q5) und in andere Umgebungen deploybar sein (Q7).
+Entscheidung: Login in der App selbst (SQLite, scrypt, serverseitige Sessions, HttpOnly/SameSite-Cookie,
+Rate-Limits). Keine Abhängigkeit von Authentik/externem IdP; später optional per OIDC ergänzbar.
+NPM nur als TLS-Terminierung/Reverse-Proxy; dessen IP muss in `PS_TRUSTED_PROXIES` stehen.
+
+## ADR-008 Einladungslinks: Einmal-Token im URL-Fragment, Abgabe nur nach Prüfung (2026-11-10, SP-30)
+Kontext: Mitarbeitende/Bewohnende sollen ohne eigenes Konto ihr Foto aufnehmen (Auftraggeber).
+Entscheidung: Pro Person ein Zufallstoken (192 bit), in der DB nur als SHA-256. Link `/e#<token>`: das Fragment
+erreicht nie den Server (keine Tokens in Access-Logs, Proxy-Logs oder Referer); die Seite schickt es als Header.
+Die Person kann beliebig oft neu aufnehmen; abgegeben werden kann nur ein Entwurf ohne blockierende Warnung und
+mit Einwilligung. Abgabe verbraucht den Link atomar; das Ergebnis gehört der einladenden Person.
+Einladungs-Uploads gehen nie an OpenAI (kein Konto, Bewohnende/Q9, Kosten). **Abgelöst durch ADR-014.**
+
+## ADR-009 Galerie: Besitz und Verzeichnis in SQLite, Bilder bleiben Dateien (2026-11-10, SP-23)
+Kontext: Galerie über alle Bilder; bisher nur Job-Ordner mit meta.json. Beim Bereinigen zeigte sich: SQLite vergibt
+IDs gelöschter Konten neu – ein neues Konto hätte über meta.json fremde Bilder "besessen".
+Entscheidung: Tabelle `portraits` ist das Verzeichnis und die einzige Quelle für Besitz/Zugriff (owner mit
+ON DELETE SET NULL; verwaiste Portraits sehen nur Admins). Bilddateien bleiben in data/jobs/<id>/.
+Fertige Portraits bleiben bis zum Austritt der Person (Q10: `PS_PORTRAIT_RETENTION_DAYS=0`, Löschen über
+"Person ausgetreten"), Entwürfe `PS_RETENTION_HOURS`.
+
+## ADR-010 Nur die freigestellte Vorlage speichern, fertige Bilder beim Abruf erzeugen (2026-11-10, SP-31)
+Kontext: Der Auftraggeber will Standard-Hintergründe zentral wechseln und später mit anderen Hintergründen/Formaten exportieren.
+Entscheidung: Pro Portrait wird nur `cutout.png` (RGBA, ausgerichtet, normalisiert) gespeichert; Hintergrund, Format
+(4:5/1:1/2:3) und Dateityp entstehen beim Anzeigen/Export (`render.py`, ~0.07 s). Vorschaubilder werden
+zwischengespeichert (Cache-Schlüssel mit Hintergrund-Version). Der Standard-Hintergrund steht in `app_settings`.
+Export setzt `portraits.exported` (für "nur neue"). Ausnahme KI-Veredelung: das Ergebnis lässt sich nicht von seinem
+Hintergrund trennen -> `enhanced.jpg` wird zusätzlich gespeichert und behält seinen Hintergrund.
+Hochgeladene Hintergründe sind Nutzdaten -> `data/backgrounds/` (gitignored), werden beim Upload neu kodiert.
+
+## ADR-011 Einstellungen in der DB, Geheimnisse verschlüsselt, Proxys zur Laufzeit (2026-11-10, SP-23 Teil 2)
+Kontext: Der Auftraggeber will Domain, SMTP (Q7) und KI-Prompts im Browser konfigurieren.
+Entscheidung: `app_settings` (Schlüssel/Wert) mit Defaults im Code; leerer Wert = Standard. Das SMTP-Passwort wird
+mit Fernet verschlüsselt, Schlüssel `PS_SECRET_KEY` nur in `.env` (600); die API gibt es nie zurück (write-only).
+DB-Datei 600. Vertrauenswürdige Proxys kommen aus den Einstellungen (eigene Middleware `proxy.py`, 10 s Cache);
+Proxy-Header von unbekannten IPs werden ignoriert, aber zur Übernahme angezeigt.
+Q9: Für Bewohnende keine Einwilligungsabfrage (Vertrag) und KI erlaubt; Einladungslinks bleiben ohne KI (ADR-008).
+
+## ADR-012 Personenverzeichnis mit eigener ID; WhatsApp per Click-to-Chat (2026-11-10, SP-32)
+Kontext: Verzeichnis importierbar, Links an mehrere Personen per Mail oder WhatsApp (Auftraggeber).
+Entscheidung: Tabelle `persons` (AUTOINCREMENT, Personalnummer eindeutig); Portraits/Einladungen verweisen per
+`person_id` (Austritt löscht zuverlässig). Pro Versand ein neuer Link, ältere offene Links der Person werden
+zurückgezogen (nur der zuletzt verschickte gilt). WhatsApp über `wa.me`-Links (kein Business-API-Konto, keine Kosten,
+Versand bestätigt die einladende Person in ihrem WhatsApp). Mail synchron über SMTP aus den Einstellungen.
+Ergänzung SP-33: auch OpenAI-API-Key und -Admin-Key liegen verschlüsselt in `app_settings` (Vorrang vor .env).
+
+## ADR-013 Anbindungen: Soll-Zustand je Person, Warteschlange, TOFU, HMAC-URLs (2026-11-11, SP-43)
+Kontext: Fotos sollen automatisch ins Dok-/Medikamentensystem (Freigabe, SFTP, WebDAV) bzw. Systeme benachrichtigen.
+Entscheidung: Pro Ziel und Person genau eine Datei (neuestes freigegebenes Portrait im Ausgabeprofil des Ziels);
+jede Änderung erzeugt einen "sync"-Auftrag, der den Soll-Zustand herstellt (schreiben/ersetzen/löschen) – idempotent,
+robust gegen verpasste Ereignisse ("alle übertragen" heilt alles). Abarbeitung sofort im Hintergrund-Thread +
+Scheduler-Wiederholungen mit Backoff. SFTP-Server-Schlüssel per Trust-on-first-use beim manuellen Test, danach
+erzwungen. Webhooks HMAC-signiert. API-Tokens nur gehasht; öffentliche Bild-URLs als HMAC(PS_SECRET_KEY) –
+wieder anzeigbar, ohne .env-Schlüssel nicht aus der DB ableitbar, widerrufbar.
+
+## ADR-014 KI-Veredelung standardmäßig an, Übermittlung ohne Namen (2026-11-11)
+Kontext: Der Auftraggeber: „eigentlich soll das immer aktiv sein, ausser im studio, wo man es aktiv ausschalten kann. die
+übermittlung der daten in die usa soll ohne den personennamen geschehen.“
+Entscheidung: Einladungsfotos (beide Gruppen) werden automatisch veredelt, sofern die KI in den Einstellungen an ist
+(Hauptschalter bleibt). Veredelt wird erst NACH bestandener lokaler Prüfung (`process(enhance_if=…)`), damit
+abgelehnte Fotos nichts kosten; jede Neuaufnahme ist ein neuer Aufruf (begrenzt durch `invite_tries_per_hour`).
+Im Studio ist der Haken vorbelegt und abwählbar. KI-Fehler: Portrait ohne Veredelung, Hinweis nur für die
+Verwaltung (Meta/Token-Zähler), nicht für die fotografierte Person. Die Einladungsseite weist auf die Bearbeitung hin.
+An OpenAI gehen nur Bildpunkte (neu kodiertes PNG ohne EXIF/GPS/Textblöcke, Dateiname `portrait.png`) und der
+Gruppen-Prompt; Platzhalter im Prompt werden nie ausgefüllt, kein `user`-Feld. Test: `test_request_to_openai_contains_no_name_or_metadata`.
+Tests: echte OpenAI-Aufrufe sind zentral gesperrt (conftest `_no_real_openai`), KI dort standardmäßig aus.
+
+## ADR-015 ONNX-Runtime ohne Speicher-Arena; BiRefNet nur optional (2026-12-09, SP-07b)
+Kontext: BiRefNet lief im Benchmark-Prozess in den OOM (auch mit 16 GB). Ursache: die CPU-Arena von ORT gibt
+Speicher nie frei und wächst je Inferenz (BiRefNet-lite: 7.5 GB nach Lauf 1, Lauf 2 OOM).
+Entscheidung: Alle Freistellungs-Sessions ohne Arena/Memory-Pattern (`segment._session_options`) – gleich schnell,
+Spitze isnet 1.7 -> 0.87 GB, Speicher geht nach jeder Inferenz zurück. BiRefNet-Modelle laufen im Dienst nur
+einzeln (Lock, ~7 GB Spitze). Standardmodell bleibt `isnet-general-use`: BiRefNet-lite hat den kleinsten Saum
+(12.2 vs. 18.4 auf navy) bei 6x Laufzeit (5.8 s), auf dem 512-px-Testbild nur leicht sichtbar besser.
+Wechsel/„Qualitätsmodus“ erst nach SP-08 (hochauflösende, diverse Fotos). Wählbar per `PS_SEG_MODEL`.
+
+## ADR-016 Belichtung nach der Szene, nicht nach dem Gesicht (2026-12-10, SP-08)
+Kontext: Der Testkorpus zeigte, dass die Normalisierung Hauttöne angleicht – Verstoß gegen die Ethikregel in
+CLAUDE.md: (1) Belichtung zielte auf eine feste Gesichtshelligkeit (dunkle Gesichter bis Faktor 1.35, L* 20 -> 34),
+(2) CLAHE hob dunkle Gesichter lokal um bis zu +15 L*, (3) `too_dark` (Gesichtshelligkeit < 0.22) lag knapp über
+normal belichteter dunkler Haut.
+Entscheidung: Belichtungsfaktor aus den Lichtern des ganzen Fotos (98-%-Quantil -> 0.95), linear auf L*, begrenzt
+0.75–1.35. Feinkontrast übernimmt nur den Detailanteil von CLAHE. `too_dark` nur bei Gesicht < 0.10 oder Gesicht
+< 0.22 UND Szene ohne Lichter (< 0.60). Lieber ein Gegenlichtfoto durchlassen als dunkle Haut abweisen.
+Folge: Dunkle Gruppe im Korpus ΔL* im Mittel +0.2 (vorher bis +15). Feste Tests in tests/test_corpus.py.
+Konfiguration: `PS_EXPOSURE_WHITE_TARGET`, `PS_EXPOSURE_WHITE_QUANTILE` (ersetzt `PS_TARGET_FACE_LUMA`).
+
+## ADR-017 BiRefNet-lite als Standard-Freistellung (2026-12-10, SP-08; ersetzt Modellteil von ADR-015)
+Kontext: Im Korpus verlor isnet bei dunkler Kleidung vor dunklem Grund den Körper (`bart_anzug_dunkel`) und
+hatte bei 15 von 20 Bildern den stärkeren Saum (z. B. 18.4 vs. 4.3).
+Entscheidung: `seg_model = birefnet-general-lite`. Kosten: ~6 s statt ~1 s je Foto, ~7 GB Speicherspitze, im Dienst
+nur eine Freistellung gleichzeitig (Lock, ADR-015). Rückweg ohne Codeänderung: `PS_SEG_MODEL=isnet-general-use`
+in .env (dann überspringen die Golden-Tests). Frage an den Auftraggeber: Q14.
+
+## ADR-018 Leichte Retusche nur auf Feinstruktur, als Retusche-Typ im Ausgabeprofil (2026-12-10, SP-20/SP-22)
+Kontext: Vorbild betterportrait bietet Retusche; CLAUDE.md verbietet, den Hautton anzugleichen.
+Entscheidung: `pipeline/retouch.py`, Stufen `none`/`light`, angewendet beim Rendern (Vorlage bleibt unverändert,
+ADR-010), pro Ausgabeprofil (`output_presets.retouch`) oder ad hoc im Export wählbar. `light` = (1) nur der
+Hochfrequenz-Anteil von L* in der Haut wird um 55 % gemindert (a*/b* und mittlere Helligkeit bleiben), (2) Glanz
+über der lokalen Hauthelligkeit halbiert, (3) Augenweiß/Zähne +5/+6 L* max. und weniger gelb – nur Pixel, die
+deutlich heller als die Haut der Person und farbarm sind (Schwelle relativ zur eigenen Haut -> fair).
+Gesicht wird beim Rendern in der Vorlage neu erkannt (~0.3 s). Nicht auf KI-veredelte Bilder.
+Folge: Korpus: |Δa*|,|Δb*| ≤ 0.08, ΔL* −0.0…−1.5 (nur Glanz), Mittel hell −0.76 / dunkel −0.29. Feste Tests in
+tests/test_retouch.py + tests/test_corpus.py. Standard bleibt `none` (Profile ohne Retusche).
+
+## ADR-019 Fotoprüfung: Tipps, Browser-Vorprüfung, einstellbare Schwellen (2026-12-10, SP-21)
+Kontext: Fehlversuche kosten ~6 s Serverzeit und frustrieren; betterportrait prüft vor dem Upload.
+Entscheidung: Vorprüfung im Browser (nie blockierend), jeder Befund mit Tipp, Schwellen für Schärfe/Neigung/
+Drehung/Vergrößerung und die Liste blockierender Befunde in den Admin-Einstellungen; Studio-Ablehnung optional
+(Standard aus – angemeldete Mitarbeitende entscheiden selbst). Gegenlicht nur als Hinweis über Glanzlichter im
+Gesicht. Helligkeits-Schwellen bleiben fest, damit niemand die Fairness-Regel aus ADR-016 per Einstellung aushebelt.
+
+## ADR-020 Kopfnicken ja, Augen-zu/Brillenreflex nein – nur faire Merkmale aus 5 Landmarks (2026-12-10, SP-15)
+Kontext: SP-15 wünscht Yaw/Pitch, Augen-zu- und Brillenreflex-Erkennung. YuNet liefert nur 5 Punkte.
+Messung am Korpus: Nicken (`pitch_ratio` = Lage der Nase zwischen Augen- und Mundlinie) frontal 0.52–0.63, klar
+trennbar; reine Geometrie -> hautton- und lichtunabhängig. Augen-zu (Anteil dunkler/heller Pixel im Augenbereich)
+und Brillenreflex (überstrahlte, farblose Pixel um die Augen) trennen NICHT: helle Haut ohne Brille erreicht dieselben
+Werte wie Gläser mit Reflex, schmale Lidspalten würden als "geschlossen" gelten (Bias-Risiko).
+Entscheidung: `head_pitched` als Hinweis (Schwellen 0.40/0.75, blockiert per Standard nicht, in den Einstellungen
+blockierbar). Augen-zu/Brillenreflex werden NICHT heuristisch umgesetzt; erst mit einem Landmark-Modell mit
+Lidpunkten (z. B. 68/478 Punkte, Eye-Aspect-Ratio) und Fairness-Prüfung am Korpus.
+
+## ADR-021 Kein Farbabgleich über eine Gruppe (2026-12-10, SP-13)
+Kontext: SP-13 wollte alle Bilder einer Gruppe auf einen gemeinsamen Weißpunkt/eine gemeinsame Helligkeit bringen.
+Einheitlich ist bereits: Hintergrund (identisch komponiert), Weißabgleich auf neutral über Nicht-Haut-Flächen
+(ADR-005), Belichtung nach der Szene (ADR-016), Ausschnitt/Augenposition. Was nach diesen Schritten zwischen den
+Bildern noch verschieden ist, ist im Wesentlichen die Person selbst (Hautton, Haare, Kleidung).
+Entscheidung: Kein zusätzlicher Gruppenabgleich – er würde genau diese Unterschiede angleichen und damit die
+Hautton-Regel aus CLAUDE.md verletzen. SP-13 wird geschlossen; Ausreißer zeigt die Fotoprüfung (SP-21).
+
+## ADR-022 Generative Kleidungsänderung nur als ausdrückliche Studio-Option (2026-12-10, SP-29)
+Kontext: betterportrait bietet KI-Kleidungswechsel. CLAUDE.md: keine Identitätsveränderung durch generative KI
+ohne ausdrückliche Option.
+Entscheidung: Häkchen „Kleidung vereinheitlichen“ pro Foto, nur im Studio (angemeldet), nur zusammen mit der
+KI-Veredelung; Zusatz-Prompt in den Einstellungen (Standard: dunkles Sakko, Gesicht/Hautton/Haare unverändert).
+Kennzeichnung `ai_options: ["clothing"]` in meta/Datenauskunft, Hinweis im Ergebnis. Einladungen nie (die Person
+kann dort nicht informiert zustimmen). Logo-Einblendung nicht umgesetzt (kein Bedarf bekannt).
+Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
+
+## ADR-023 KI-Kennzeichnung über IPTC DigitalSourceType im XMP (2026-12-13, SP-44)
+- Kontext: EU AI Act Art. 50 verlangt, KI-bearbeitete Bilder maschinenlesbar zu kennzeichnen; nachgelagerte
+  Systeme (Intranet, CRM) sollen es erkennen können.
+- Entscheidung: Jedes ausgelieferte Bild, das aus `enhanced.jpg` stammt (JPEG und PNG, Vorschau, Export,
+  Anbindungen, öffentliche URL), bekommt XMP `Iptc4xmpExt:DigitalSourceType =
+  compositeWithTrainedAlgorithmicMedia` + `dc:description`. Lokal bearbeitete Bilder (Freistellung,
+  Belichtung, Retusche) bleiben unmarkiert – keine generative Veränderung. Kein C2PA: bräuchte Signatur-
+  Zertifikat; später möglich.
+- Folgen: Kennzeichnung geht verloren, wenn Zielsysteme Metadaten entfernen – sichtbarer Hinweis bleibt die
+  Galerie-Markierung "KI". Druckbogen-PDF bleibt unmarkiert (gedrucktes Etikett).
+
+## ADR-024 Freistellung bleibt auf der CPU – kein iGPU/NPU-Pfad (2026-12-13, SP-48)
+- Kontext: iGPU Radeon 890M und NPU XDNA2 sind in LXC durchgereicht; Frage, ob sie die Freistellung beschleunigen.
+- Messung (SP-48): WebGPU-EP läuft ohne Root (pip); isnet 0.36 s statt 0.95 s, Masken identisch. BiRefNet-lite
+  läuft erst nach Graph-Umbau (Split→Slice) und braucht dann > 5 GB GPU-Speicher – abgebrochen.
+  **GPU-Speicher (GTT) wird dem LXC-cgroup nicht angerechnet** und umgeht damit die 8-GB-Grenze.
+  ROCm/MIGraphX und NPU (Ryzen AI/Vitis AI EP) brauchen Systempakete (root), AMD-Konto bzw. memlock unlimited.
+- Entscheidung: CPU bleibt Standard und einziger Pfad im Dienst. Kein GPU-Code im Produkt.
+- Folgen: Tempo-Frage bleibt bei Modellwahl (Q14/Q17). Neu bewerten, falls (a) ein GTT-Deckel für den Container
+  möglich ist, (b) der Auftraggeber Tempo priorisiert (dann BiRefNet 768² auf iGPU oder NPU-Weg als eigenes SP).
+
+## ADR-025 OFIQ nicht im Dienst; „Augen offen“ später schlank über ADNet-Landmarken (2026-12-13, SP-51)
+- Kontext: OFIQ (BSI, Referenz ISO/IEC 29794-5) prüft normkonform u. a. Augen offen, Kopfhaltung, Ausleuchtung.
+  ADR-020 hatte „Augen zu“ verworfen, weil 5 YuNet-Punkte schmale Augen nicht fair von geschlossenen trennen.
+- Messung (SP-51): 0.75 s/Foto, 1.2 GB Spitze, ~1 GB dauerhaft; Lizenzen frei (MIT/Apache). Auf dem Korpus keine
+  systematische Benachteiligung dunkler Haut; EyesOpen trennt sauber (auch schmale Augen = offen).
+- Entscheidung: OFIQ nicht als Ganzes in den Dienst (Speicher neben BiRefNet, zweites ONNX Runtime, viele für Portraits
+  unpassende Ausweis-Kriterien). Stattdessen SP-53: nur ADNet-Landmarken + OFIQ-EyesOpen-Formel als Hinweis.
+- Folgen: Fotoprüfung bleibt vorerst wie gehabt; ADR-020 wird mit SP-53 neu bewertet.
+
+## ADR-026 Verzeichnis im Lead, Nummer als Schlüssel (2026-12-13, SP-62)
+- Kontext: Der Auftraggeber: Personen werden normalerweise zuerst im Verzeichnis erfasst (Name, Vorname, Nummer als Key);
+  Ausnahme ist die Aufnahme im Studio (bestehende Person wählen oder Vor-/Nachname erfassen, Nummer folgt).
+- Entscheidung: Vor-/Nachname als eigene Felder, `name` bleibt abgeleiteter Anzeigename (keine Änderung an Galerie,
+  Exporten, Anbindungen). Nummer ist bei Erfassung im Verzeichnis und beim Import Pflicht und eindeutig; Personen aus
+  der Aufnahme dürfen bis zur Verknüpfung ohne Nummer sein (Filter/Kachel „Nummer fehlt“). Verknüpfung beim Import
+  über Vor-/Nachname + Gruppe nur gegen Personen ohne Nummer und nur bei eindeutigem Treffer.
+  Einladungen nur an Verzeichnis-Personen.
+- Folgen: API `POST /api/persons` ohne Nummer -> 400; `POST /api/invites` braucht eine Verzeichnis-Person.
+
+## ADR-027 Master und Versionen (2026-12-13, SP-65)
+- Kontext: Der Auftraggeber: Eine Aufnahme wird nach der Bereinigung (Standardhintergrund, Belichtung, gleiche Blickrichtung)
+  als „Master“ gespeichert; Versionen (Auflösung/Seitenverhältnis, Hintergrund, Kleidung) werden davon abgeleitet und
+  können später für ein Bild oder alle neu erzeugt werden.
+- Entscheidung: Master = bereinigte, freigestellte Vorlage (`cutout.png` + `adjust.json`), angezeigt mit dem jeweils
+  aktuellen Standard-Hintergrund. Versionen ohne KI (Format, Größe, Hintergrund, Retusche) werden weiterhin beim Abruf
+  aus dem Master berechnet (ADR-010) – ein neuer Hintergrund wirkt damit sofort auf alle, ohne Neu-Erzeugung.
+  KI-Versionen (Veredelung, Kleidungswechsel) werden aus dem Master gerendert, an die KI gegeben und gespeichert; ihre
+  Grundlage (Hintergrund, Prompt, Kleidung) wird vermerkt, damit Änderungen sie als „veraltet“ markieren und eine
+  Neu-Erzeugung (einzeln oder für alle) möglich ist.
+- Folgen: kein zusätzliches gespeichertes Master-JPEG (spart Speicher, bleibt aktuell); Kosten der KI-Neuerzeugung
+  werden vorab angezeigt; Kleidungswechsel bleibt ausdrückliche Option (ADR-022).

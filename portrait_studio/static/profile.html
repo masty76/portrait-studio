@@ -1,0 +1,134 @@
+<!doctype html>
+<!-- SP-23: Eigenes Profil – Anzeigename, E-Mail (für spätere Benachrichtigungen, SP-24), Passwort ändern,
+     überall abmelden (beendet alle Sessions, z. B. nach Verlust eines Handys). -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profil – Portrait-Studio</title>
+<link rel="stylesheet" href="/app.css?v=50">
+</head>
+<body>
+<main>
+  <h1>Profil</h1>
+  <p id="info" class="hint"></p>
+
+  <form id="prof" class="card">
+    <h2>Angaben</h2>
+    <label for="dn">Anzeigename</label><input type="text" id="dn" maxlength="100" autocomplete="name">
+    <label for="em">E-Mail</label><input type="email" id="em" maxlength="200" autocomplete="email">
+    <button type="submit">Speichern</button>
+    <div id="prof-msg"></div>
+  </form>
+
+  <form id="pw" class="card">
+    <h2>Passwort ändern</h2>
+    <input type="text" autocomplete="username" id="un" hidden>
+    <label for="old">Bisheriges Passwort</label><input type="password" id="old" autocomplete="current-password" required>
+    <label for="new1">Neues Passwort (mind. 10 Zeichen)</label><input type="password" id="new1" autocomplete="new-password" minlength="10" required>
+    <label for="new2">Neues Passwort wiederholen</label><input type="password" id="new2" autocomplete="new-password" minlength="10" required>
+    <button type="submit">Passwort ändern</button>
+    <p class="muted">Andere angemeldete Geräte werden dabei abgemeldet.</p>
+    <div id="pw-msg"></div>
+  </form>
+
+  <div class="card" id="tfa">
+    <h2>Zwei-Faktor-Anmeldung</h2>
+    <p id="tfa-state" class="muted"></p>
+    <div id="tfa-off">
+      <button type="button" id="tfa-start">🔐 Einrichten</button>
+    </div>
+    <div id="tfa-setup" hidden>
+      <p>1. Authenticator-App öffnen (z. B. Microsoft/Google Authenticator, 1Password) und den QR-Code scannen:</p>
+      <img id="tfa-qr" alt="QR-Code für die Authenticator-App" style="width:220px;max-width:100%;background:#fff;border-radius:8px;display:block">
+      <p class="muted">Oder manuell eingeben: <span id="tfa-secret" class="secret" style="display:inline-block"></span></p>
+      <label for="tfa-code">2. Angezeigten 6-stelligen Code eingeben</label>
+      <input type="text" id="tfa-code" inputmode="numeric" autocomplete="one-time-code">
+      <button type="button" id="tfa-confirm">Bestätigen</button>
+    </div>
+    <div id="tfa-codes" hidden>
+      <p class="warn">Wiederherstellungscodes – <b>nur jetzt sichtbar</b>. Ausdrucken oder sicher aufbewahren. Jeder Code
+        ersetzt einmal den App-Code, falls das Handy fehlt.</p>
+      <div id="tfa-list" class="secret" style="white-space:pre;font-size:1.05rem;line-height:1.6"></div>
+      <button type="button" class="secondary" id="tfa-copy">📋 kopieren</button>
+    </div>
+    <div id="tfa-on" hidden>
+      <label for="tfa-pw">Ausschalten – Passwort bestätigen</label>
+      <input type="password" id="tfa-pw" autocomplete="current-password">
+      <button type="button" class="secondary" id="tfa-disable">Zwei-Faktor-Anmeldung ausschalten</button>
+    </div>
+    <div id="tfa-msg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Sitzungen</h2>
+    <p class="muted">Meldet dieses Konto auf allen Geräten ab (auch hier).</p>
+    <button id="all" class="secondary" type="button">Überall abmelden</button>
+  </div>
+</main>
+<script src="/app.js?v=51"></script>
+<script>
+nav('profile.html').then(me => {
+  $('#info').textContent = `Benutzername: ${me.username} · Rolle: ${me.role === 'admin' ? 'Admin' : 'Benutzer'} · letzte Anmeldung: ${fmtDate(me.last_login)}`;
+  $('#dn').value = me.display_name; $('#em').value = me.email; $('#un').value = me.username;
+});
+// --- SP-42c: Zwei-Faktor-Anmeldung ---
+let tfaCodes = [];
+async function tfaRefresh() {
+  const me = await api('/api/me');
+  $('#tfa-state').textContent = me.totp_enabled
+    ? `✔ Eingerichtet. Verbleibende Wiederherstellungscodes: ${me.recovery_left}.`
+    : (me.require_2fa ? '⚠ Für Admins vorgeschrieben – bitte jetzt einrichten.' : 'Nicht eingerichtet. Empfohlen für alle Konten, besonders für Admins.');
+  $('#tfa-state').className = me.totp_enabled ? 'ok' : (me.require_2fa ? 'warn' : 'muted');
+  $('#tfa-off').hidden = me.totp_enabled; $('#tfa-on').hidden = !me.totp_enabled || me.require_2fa;
+}
+$('#tfa-start').onclick = async () => {
+  try {
+    const r = await api('/api/me/2fa/setup', { method: 'POST' });
+    $('#tfa-qr').src = 'data:image/svg+xml;base64,' + btoa(r.qr_svg);  // als Bild – nie als HTML einsetzen
+    $('#tfa-secret').textContent = r.secret.replace(/(.{4})/g, '$1 ').trim();
+    $('#tfa-setup').hidden = false; $('#tfa-off').hidden = true; $('#tfa-code').focus();
+  } catch (e) { say($('#tfa-msg'), 'err', e.message); }
+};
+$('#tfa-confirm').onclick = async () => {
+  try {
+    const r = await api('/api/me/2fa/enable', { method: 'POST', json: { code: $('#tfa-code').value } });
+    tfaCodes = r.recovery_codes;
+    $('#tfa-list').textContent = tfaCodes.join('\n');
+    $('#tfa-setup').hidden = true; $('#tfa-codes').hidden = false; $('#tfa-msg').replaceChildren();
+    tfaRefresh();
+  } catch (e) { say($('#tfa-msg'), 'err', e.message); }
+};
+$('#tfa-copy').onclick = () => copyText(tfaCodes.join('\n'), $('#tfa-copy'));
+$('#tfa-disable').onclick = async () => {
+  try {
+    await api('/api/me/2fa/disable', { method: 'POST', json: { password: $('#tfa-pw').value } });
+    $('#tfa-pw').value = ''; $('#tfa-codes').hidden = true; say($('#tfa-msg'), 'ok', 'Ausgeschaltet.'); tfaRefresh();
+  } catch (e) { say($('#tfa-msg'), 'err', e.message); }
+};
+tfaRefresh();
+
+$('#prof').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/me', { method: 'PATCH', json: { display_name: $('#dn').value, email: $('#em').value } });
+    say($('#prof-msg'), 'ok', '✔ Gespeichert.');
+  } catch (err) { say($('#prof-msg'), 'err', err.message); }
+});
+$('#pw').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if ($('#new1').value !== $('#new2').value) return say($('#pw-msg'), 'err', 'Die neuen Passwörter stimmen nicht überein.');
+  try {
+    await api('/api/me/password', { method: 'POST', json: { old: $('#old').value, new: $('#new1').value } });
+    $('#pw').reset();
+    say($('#pw-msg'), 'ok', '✔ Passwort geändert.');
+  } catch (err) { say($('#pw-msg'), 'err', err.message); }
+});
+$('#all').addEventListener('click', async () => {
+  if (!confirm('Auf allen Geräten abmelden?')) return;
+  await fetch('/api/me/logout-all', { method: 'POST' });
+  location.href = '/login.html';
+});
+</script>
+</body>
+</html>
