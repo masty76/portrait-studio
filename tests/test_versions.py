@@ -26,7 +26,7 @@ def admin(anon, monkeypatch):  # noqa: F811
 
     def fake_enhance(rgb, key, model, prompt=None, usage_out=None):
         assert rgb.ndim == 3 and rgb.shape[2] == 3          # Master auf Hintergrund, kein Alpha
-        CALLS.append({"prompt": prompt, "shape": rgb.shape})
+        CALLS.append({"prompt": prompt, "shape": rgb.shape, "mean": float(rgb.mean())})
         if usage_out is not None:
             usage_out.update(input_tokens=10, output_tokens=20, total_tokens=30)
         return np.clip(rgb.astype(int) + 5 * len(CALLS), 0, 255).astype(np.uint8)  # je Aufruf anders
@@ -100,7 +100,9 @@ def test_two_variants_side_by_side(admin, astronaut_bytes):
     _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [pid], "variant": "ai"}).json()["job"])
     _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [pid], "variant": "clothing"}).json()["job"])
     clothing_prompt = appsettings.get(auth.connect(api.AUTH_DB), "ai_clothing_prompt")
-    assert [clothing_prompt in (c["prompt"] or "") for c in CALLS] == [False, True]
+    assert [c["prompt"] == clothing_prompt for c in CALLS] == [False, True]
+    # ADR-030: Kleidung entsteht aus der Veredelung (Fake hellt je Aufruf auf -> Eingabe heller als der Master)
+    assert CALLS[1]["mean"] > CALLS[0]["mean"] + 3
     d = api.JOBS / pid
     assert (d / "enhanced.jpg").exists() and (d / "clothing.jpg").exists()
     assert versions.present(d) == ["ai", "clothing"]
@@ -124,16 +126,37 @@ def test_clothing_only_single_and_kept_in_bulk(admin, astronaut_bytes):
     r = admin.post("/api/versions/regenerate", json={"ids": [a, b], "variant": "clothing"})
     assert r.status_code == 400                                 # Kleidung neu nur für EIN Bild
     assert admin.post("/api/versions/regenerate", json={"scope": "all", "variant": "clothing"}).status_code == 400
+    # ADR-030: Kleidung nur, wenn es die Veredelung gibt
+    r = admin.post("/api/versions/regenerate", json={"ids": [a], "variant": "clothing"})
+    assert r.status_code == 409 and "KI-Veredelung" in r.json()["detail"]
+    _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [a], "variant": "ai"}).json()["job"])
     _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [a], "variant": "clothing"}).json()["job"])
     _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [b], "variant": "ai"}).json()["job"])
     clothing_prompt = appsettings.get(auth.connect(api.AUTH_DB), "ai_clothing_prompt")
     CALLS.clear()
     pre = admin.get("/api/versions/regenerate/preview?scope=all").json()
-    assert pre["count"] == 2 and pre["by_variant"] == {"ai": 1, "clothing": 1}
+    assert pre["count"] == 3 and pre["by_variant"] == {"ai": 2, "clothing": 1}
     _wait(admin, admin.post("/api/versions/regenerate", json={"scope": "all"}).json()["job"])
-    assert len(CALLS) == 2
-    assert sum(clothing_prompt in (c["prompt"] or "") for c in CALLS) == 1   # nur a hat die Kleidungs-Version
-    assert versions.present(api.JOBS / a) == ["clothing"] and versions.present(api.JOBS / b) == ["ai"]
+    assert len(CALLS) == 3
+    prompts = [c["prompt"] == clothing_prompt for c in CALLS]
+    assert sum(prompts) == 1 and prompts.index(True) > 0       # Kleidung erst nach der Veredelung
+    assert versions.present(api.JOBS / a) == ["ai", "clothing"] and versions.present(api.JOBS / b) == ["ai"]
+    assert not admin.get(f"/api/portraits/{a}/versions").json()["variants"]["clothing"]["outdated"]
+
+
+def test_clothing_outdated_after_new_enhancement(admin, astronaut_bytes):
+    """ADR-030: neue Veredelung -> Kleidungs-Version veraltet; „veraltete erneuern“ macht beide in richtiger Reihenfolge."""
+    a = _upload(admin, astronaut_bytes)
+    _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [a], "variant": "ai"}).json()["job"])
+    _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [a], "variant": "clothing"}).json()["job"])
+    _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [a], "variant": "ai"}).json()["job"])
+    st = admin.get(f"/api/portraits/{a}/versions").json()["variants"]["clothing"]
+    assert st["outdated"] and "KI-Veredelung wurde neu erzeugt" in st["reasons"]
+    # Veredelung entfernen -> Kleidung bleibt, aber veraltet; neu erzeugen geht erst wieder mit Veredelung
+    admin.post(f"/api/portraits/{a}/ai/remove?variant=ai")
+    st = admin.get(f"/api/portraits/{a}/versions").json()["variants"]["clothing"]
+    assert "KI-Veredelung fehlt" in st["reasons"]
+    assert admin.post("/api/versions/regenerate", json={"ids": [a], "variant": "clothing"}).status_code == 409
 
 
 def test_migrate_legacy_job(tmp_path):
@@ -186,6 +209,7 @@ def test_gallery_version_labels(admin, astronaut_bytes):
     from portrait_studio import portraits
     portraits.set_status(con, pend, "pending", None)
     appsettings.put(con, "ai_clothing_label", "Hemd")
+    _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [new], "variant": "ai"}).json()["job"])  # ADR-030
     _wait(admin, admin.post("/api/versions/regenerate", json={"ids": [new], "variant": "clothing"}).json()["job"])
     got = {p["id"]: p for p in admin.get("/api/portraits").json()["portraits"]}
     assert (got[old]["version"], got[new]["version"], got[pend]["version"]) == ("alt", "aktuell", "pendent")

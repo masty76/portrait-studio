@@ -248,3 +248,15 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
 - Folgen: ein neuer Standard-Hintergrund macht KI-Versionen nicht mehr veraltet; zusätzlicher Speicher ~1–2 MB je
   KI-Version (abgeleitet, jederzeit neu berechenbar); Kanten an KI-Bildern hängen von der lokalen Freistellung ab.
 
+
+## ADR-030 Kleidungs-Version baut auf der KI-Veredelung auf (2026-12-14)
+- Kontext: Der Auftraggeber: „Die normale KI-Veredelung soll immer zuerst geschehen; nur wenn es diese gibt, soll basierend auf
+  dieser die zweite Version mit der geänderten Kleidung erstellt werden.“ Bisher entstand die Kleidungs-Version direkt
+  aus dem Master (ein Aufruf mit Gruppen-Prompt + Kleidungsvorgabe).
+- Entscheidung: Veredelung = Master + Gruppen-Prompt; Kleidung = Veredelung (auf dem aktuellen Hintergrund, ggf. lokal
+  umgesetzt nach ADR-029) + NUR die Kleidungsvorgabe. Ohne Veredelung keine Kleidungs-Version (API 409, Knopf
+  deaktiviert). Upload mit Kleidungswechsel = zwei KI-Aufrufe (erst Veredelung, dann Kleidung). `basis.source` merkt
+  den Zeitstempel der Veredelung: neue/entfernte Veredelung -> Kleidung „veraltet“; „veraltete erneuern“ nimmt die
+  Kleidung nach einer erneuerten Veredelung automatisch mit (Reihenfolge Veredelung vor Kleidung).
+- Folgen: Kleidungswechsel kostet einen KI-Aufruf mehr; vor 1.6 erzeugte Kleidungs-Versionen gelten als veraltet
+  („noch aus dem Master erzeugt“) und können gezielt neu erzeugt werden – nichts wird automatisch neu berechnet.

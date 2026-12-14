@@ -15,9 +15,13 @@ def test_clothing_only_on_request(inv_env, astronaut_bytes, ai_on):  # noqa: F81
     r = c.post("/api/process", files={"file": ("a.png", astronaut_bytes)}, data={"enhance": "true"})
     assert r.status_code == 200 and r.json()["ai_options"] == []
     assert "jacket" not in ai_on[-1]["prompt"]
+    n = len(ai_on)
     r = c.post("/api/process", files={"file": ("a.png", astronaut_bytes)}, data={"enhance": "true", "clothing": "true"})
     assert r.status_code == 200 and r.json()["ai_options"] == ["clothing"]
+    # ADR-030: zwei Aufrufe – erst die normale Veredelung, dann die Kleidung auf deren Basis
+    assert len(ai_on) == n + 2 and "jacket" not in ai_on[-2]["prompt"]
     assert "jacket" in ai_on[-1]["prompt"] and "skin tone" in ai_on[-1]["prompt"]
+    assert sorted(r.json()["ai_versions"]) == ["ai", "clothing"]
     assert c.post("/api/process", files={"file": ("a.png", astronaut_bytes)},
                   data={"clothing": "true"}).status_code == 400          # nie ohne KI-Veredelung
 
@@ -26,7 +30,7 @@ def test_clothing_prompt_configurable(inv_env, astronaut_bytes, ai_on):  # noqa:
     c = login(inv_env, "admin")
     assert c.put("/api/admin/settings", json={"ai_clothing_prompt": "Grey sweater only."}).status_code == 200
     c.post("/api/process", files={"file": ("a.png", astronaut_bytes)}, data={"enhance": "true", "clothing": "true"})
-    assert ai_on[-1]["prompt"].endswith("Grey sweater only.")
+    assert ai_on[-1]["prompt"] == "Grey sweater only."  # Kleidungsschritt bekommt nur die Kleidungsvorgabe
 
 
 def test_invites_never_change_clothing(inv_env, astronaut_bytes, ai_on, no_blocking):  # noqa: F811

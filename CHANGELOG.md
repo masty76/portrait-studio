@@ -7,6 +7,16 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 ### Geplant
 - SP-56 Sichtbarkeit ohne Bereich, SP-57 Standard-Avatar, SP-69 AI-Act-Nachweis für alle Ausgabewege.
 
+## [1.6.0] – 2026-12-14
+### Geändert
+- **Kleidungs-Version baut auf der KI-Veredelung auf** (ADR-030): Zuerst entsteht immer die normale Veredelung; die
+  Kleidungs-Version wird nur erzeugt, wenn es sie gibt, und zwar aus ihr (KI-Anweisung = nur die Kleidungsvorgabe).
+  Upload mit „Kleidung vereinheitlichen“ macht deshalb zwei KI-Aufrufe. Ohne Veredelung ist „Kleidung erzeugen“
+  gesperrt. Wird die Veredelung neu erzeugt oder entfernt, gilt die Kleidungs-Version als veraltet; „veraltete
+  erneuern“ erneuert sie automatisch nach der Veredelung mit.
+- Bisherige Kleidungs-Versionen (direkt aus dem Master erzeugt) werden als „veraltet“ angezeigt und können in der
+  Galerie bzw. unter Verwaltung → KI-Versionen neu erzeugt werden (kostenpflichtig, nichts geschieht automatisch).
+
 ## [1.5.1] – 2026-12-14
 ### Behoben
 - Foto-Upload endete mit „Failed to fetch“: Während der Freistellung mit BiRefNet (~6 GB zusätzlich) war nicht genug

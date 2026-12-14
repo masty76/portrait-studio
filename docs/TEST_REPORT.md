@@ -1,18 +1,27 @@
-# Test-Report – 2026-12-14 16:52  (Commit 9a89f24)
+# Test-Report – 2026-12-14 17:00  (Commit b53dff9)
 
 ## Lint (ruff)
 ```
 All checks passed!
 ```
-## pytest (-m "not slow")
+## pytest 
 ```
-........................................................................ [ 23%]
-........................................................................ [ 47%]
-........................................................................ [ 71%]
-........................................................................ [ 94%]
-................                                                         [100%]
-Speicher pytest: Spitze 872 MB (Grenze 5500 MB, Freistellung isnet-general-use)
-304 passed, 51 deselected in 304.85s (0:05:04)
+........................................................................ [ 20%]
+................................................s....................... [ 40%]
+........................................................................ [ 60%]
+........................................................................ [ 80%]
+....................................................................     [100%]
+Speicher pytest: Spitze 1480 MB (Grenze 5500 MB, Freistellung isnet-general-use)
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_corpus.py:86: Profil wird abgelehnt – Ausrichtung nicht maßgeblich
+355 passed, 1 skipped in 383.47s (0:06:23)
 ```
+## Live-Smoke-Test (http://localhost:8000)
+{"ok":true,"version":"1.5.1","seg_model":"birefnet-general-lite","openai":true}
+POST /api/process ohne Login -> 401 (erwartet 401)
+POST /api/process mit Login -> 200 (erwartet 200)
+GET Vorschau 2:3 aus Vorlage -> 200 (erwartet 200)
+POST /api/export einzeln -> image/jpeg (erwartet image/jpeg)
+GET /api/invite mit Einladungs-Token (ohne Login) -> 200 (erwartet 200)
 
 **Ergebnis: GRÜN**

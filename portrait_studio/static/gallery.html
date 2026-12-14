@@ -267,7 +267,9 @@ async function loadVersions(p) {
     const make = () => {
       const what = variant === 'clothing' ? `Kleidungs-Version „${v.clothing_label}“` : 'KI-Veredelung';
       const extra = variant === 'clothing' && !st ? '\n\nNur mit Zustimmung der Person: die Kleidung wird durch KI ersetzt.' : '';
-      if (confirm(`${what} aus dem Master ${st ? 'neu ' : ''}erzeugen? (1 KI-Aufruf, kostenpflichtig)${extra}`))
+      // ADR-030: Veredelung aus dem Master, Kleidungs-Version aus der Veredelung
+      const from = variant === 'clothing' ? 'aus der KI-Veredelung' : 'aus dem Master';
+      if (confirm(`${what} ${from} ${st ? 'neu ' : ''}erzeugen? (1 KI-Aufruf, kostenpflichtig)${extra}`))
         regen({ ids: [p.id], variant }, msg, refresh);
     };
     const remove = async () => {
@@ -275,7 +277,9 @@ async function loadVersions(p) {
       await api(`/api/portraits/${p.id}/ai/remove?variant=${variant}`, { method: 'POST' }); refresh();
     };
     const acts = v.ai_available || st ? el('div', { className: 'act edit-only' },
-      v.ai_available ? el('button', { type: 'button', className: 'small secondary', textContent: st ? '↻ neu erzeugen' : '✨ erzeugen', onclick: make }) : null,
+      v.ai_available ? el('button', { type: 'button', className: 'small secondary', textContent: st ? '↻ neu erzeugen' : '✨ erzeugen', onclick: make,
+        // Kleidungs-Version nur, wenn es die Veredelung gibt (ADR-030)
+        disabled: variant === 'clothing' && !v.variants.ai, title: variant === 'clothing' && !v.variants.ai ? 'Zuerst die KI-Veredelung erzeugen' : '' }) : null,
       st ? el('button', { type: 'button', className: 'small secondary danger', textContent: 'entfernen', onclick: remove }) : null) : null;
     return el('figure', {}, st ? pic(st.url, title)
         : el('div', { className: 'muted empty', style: 'display:grid;place-items:center;border:1px dashed var(--line);border-radius:8px;font-size:.8rem', textContent: title }),

@@ -99,6 +99,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | VE-07 | Galerie zeigt alle Bilder einer Person mit Label aktuell / pendent / alt | ✔ 1.2 |
 | VE-08 | Kleidungs-Version mit eigenem, einstellbarem Label (z. B. „Sakko & Hemd“) | ✔ 1.2 |
 | VE-09 | Je Bild KI-Veredelung und Kleidungs-Version nebeneinander, einzeln erzeugen/entfernen; Standard-Ausgabe Kleidung > Veredelung > Master, Version beim Export wählbar | ✔ 1.3 (SP-67) |
+| VE-11 | Veredelung immer zuerst; Kleidungs-Version nur, wenn eine Veredelung existiert, und auf deren Basis erzeugt (neue Veredelung -> Kleidung veraltet) | ✔ 1.6 (ADR-030) |
 | VE-10 | Hintergrund im Galerie-Detail wechseln wirkt sofort auf Master, KI-Veredelung und Kleidung (lokale Freistellung der KI-Versionen); Standard-Hintergrund-Wechsel ohne KI-Neuerzeugung | ✔ 1.4 |
 | UI-10 | Menü: Export eigener Punkt; Verwaltung (Benutzer, Bestandsfotos, KI-Versionen, Protokoll); Einstellungen in Bereiche geteilt; Verzeichnis-Aktionen als Symbole mit Farbcode | ✔ 1.3 (SP-67) |
 

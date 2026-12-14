@@ -10,6 +10,10 @@ je Bild bis zu ZWEI, unabhängig voneinander (ADR-028):
 - ``ai``       – KI-Veredelung (Licht, Schärfe; Kleidung bleibt) -> ``enhanced.jpg``
 - ``clothing`` – zusätzlich vereinheitlichte Kleidung            -> ``clothing.jpg`` (nur ausdrücklich, ADR-022)
 
+Reihenfolge (2026-12-14, ADR-030): IMMER zuerst die Veredelung aus dem Master; die Kleidungs-Version entsteht
+nur, wenn es die Veredelung gibt, und zwar AUS ihr (Prompt nur noch die Kleidungsvorgabe). ``basis.source`` merkt sich,
+aus welcher Veredelung (Zeitstempel) sie stammt – wird die Veredelung neu erzeugt oder entfernt, ist sie veraltet.
+
 ``meta.json`` -> ``ai_versions`` = {variante: {basis, generated, label?}}. ``basis`` (Hintergrund, Prompt-Prüfsumme)
 zeigt, ob die Version veraltet ist. Ältere Ordner (eine KI-Version in ``enhanced.jpg`` + ``ai_basis``/``ai_options``)
 stellt ``migrate`` einmalig um (idempotent).
@@ -124,11 +128,26 @@ def state(job_dir: Path, variant: str, current: dict) -> dict | None:
         # Hintergrund zählt nur, solange die KI-Version noch nicht freigestellt ist (danach wird er beim Abruf getauscht)
         if old.get("background") != current["background"] and not (job_dir / CUTOUT_FILES[variant]).exists():
             reasons.append("Standard-Hintergrund geändert")
-        if old.get("prompt") != current["prompt"]:
+        if variant == "clothing":
+            ai = (meta.get("ai_versions") or {}).get("ai")
+            if ai is None or not (job_dir / VARIANT_FILES["ai"]).exists():
+                reasons.append("KI-Veredelung fehlt")
+            elif "source" not in old:
+                reasons.append("noch aus dem Master erzeugt – neu aus der KI-Veredelung erzeugen")
+            elif old["source"] != ai.get("generated"):
+                reasons.append("KI-Veredelung wurde neu erzeugt")
+        if old.get("prompt") != current["prompt"] and "noch aus dem Master erzeugt" not in " ".join(reasons):
             reasons.append("Kleidungsvorgabe bzw. KI-Anweisung geändert" if variant == "clothing"
                            else "KI-Anweisung geändert")
     return {"outdated": bool(reasons), "reasons": reasons, "created": entry.get("generated"),
             "label": entry.get("label")}
+
+
+class NeedsEnhancement(ValueError):
+    """Kleidungs-Version ohne vorhandene KI-Veredelung angefordert (ADR-030)."""
+
+
+NEEDS_AI = "Zuerst die KI-Veredelung erzeugen – die Kleidungs-Version baut darauf auf."
 
 
 def master_rgb(job_dir: Path, bg_name: str, backgrounds_dir: Path) -> np.ndarray:
@@ -142,6 +161,32 @@ def master_rgb(job_dir: Path, bg_name: str, backgrounds_dir: Path) -> np.ndarray
     return compose.composite(rgba[..., :3], rgba[..., 3], bg)
 
 
+def enhanced_rgb(job_dir: Path, bg_name: str, backgrounds_dir: Path) -> np.ndarray:
+    """Grundlage der Kleidungs-Version: die KI-Veredelung auf dem Hintergrund ``bg_name`` (ohne Nachjustierung).
+    Liegt sie auf einem anderen Hintergrund und ist freigestellt, wird die Person lokal umgesetzt (ADR-029)."""
+    import cv2
+    meta = read_meta(job_dir)
+    src = job_dir / VARIANT_FILES["ai"]
+    if "ai" not in (meta.get("ai_versions") or {}) or not src.exists():
+        raise NeedsEnhancement(NEEDS_AI)
+    baked = ((meta["ai_versions"]["ai"].get("basis") or {}).get("background")) or meta.get("background")
+    cut = job_dir / CUTOUT_FILES["ai"]
+    if baked != bg_name and cut.exists():
+        rgba = load_rgba(cut)
+        h, w = rgba.shape[:2]
+        bg = compose.render_background(bg_name, w, h, backgrounds_dir)
+        if bg is not None:
+            return compose.composite(rgba[..., :3], rgba[..., 3], bg)
+    return cv2.cvtColor(cv2.imread(str(src)), cv2.COLOR_BGR2RGB)
+
+
+def source_rgb(job_dir: Path, variant: str, bg_name: str, backgrounds_dir: Path) -> np.ndarray:
+    """Eingabebild für die KI: Master für die Veredelung, die Veredelung für die Kleidungs-Version (ADR-030)."""
+    if variant == "clothing":
+        return enhanced_rgb(job_dir, bg_name, backgrounds_dir)
+    return master_rgb(job_dir, bg_name, backgrounds_dir)
+
+
 def store(job_dir: Path, variant: str, image: np.ndarray, bg_name: str, prompt: str, label: str = "") -> None:
     """KI-Bild einer Variante atomar speichern und in meta.json vermerken (auch beim Hochladen benutzt)."""
     if variant not in VARIANTS:
@@ -152,20 +197,24 @@ def store(job_dir: Path, variant: str, image: np.ndarray, bg_name: str, prompt: 
     (job_dir / CUTOUT_FILES[variant]).unlink(missing_ok=True)  # alte Freistellung passt nicht mehr
     meta = read_meta(job_dir)
     entry: dict = {"basis": basis(bg_name, prompt), "generated": time.time()}
-    if variant == "clothing" and label:
-        entry["label"] = label
+    if variant == "clothing":
+        if label:
+            entry["label"] = label
+        # aus welcher Veredelung erzeugt (ADR-030)
+        entry["basis"]["source"] = ((meta.get("ai_versions") or {}).get("ai") or {}).get("generated")
     meta.setdefault("ai_versions", {})[variant] = entry
     _write_meta(job_dir, meta)
 
 
 def regenerate(job_dir: Path, variant: str, bg_name: str, backgrounds_dir: Path, cfg, prompt: str,
                enhance_fn=None, label: str = "") -> dict:
-    """Eine KI-Variante aus dem Master neu erzeugen. Rückgabe: usage-Dict für ai_usage (ok/error/Tokens).
-    Wirft bei KI-Fehlern NICHT – Master und bisherige Version bleiben (Aufrufer meldet den Fehler)."""
+    """Eine KI-Variante neu erzeugen – Veredelung aus dem Master, Kleidung aus der Veredelung (ADR-030).
+    Rückgabe: usage-Dict für ai_usage (ok/error/Tokens). Wirft bei KI-Fehlern NICHT – Master und bisherige Version
+    bleiben (Aufrufer meldet den Fehler). Ohne Veredelung wirft die Kleidungs-Variante ``NeedsEnhancement``."""
     if enhance_fn is None:
         from .pipeline import enhance_openai
         enhance_fn = enhance_openai.enhance
-    rgb = master_rgb(job_dir, bg_name, backgrounds_dir)
+    rgb = source_rgb(job_dir, variant, bg_name, backgrounds_dir)
     usage: dict = {"model": cfg.openai_image_model}
     try:
         out = enhance_fn(rgb, cfg.openai_api_key, cfg.openai_image_model, prompt, usage_out=usage)

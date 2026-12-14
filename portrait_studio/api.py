@@ -330,6 +330,19 @@ def _queue_cutout(pid: str, variant: str) -> None:
         t.start()
 
 
+def _clothing_from_ai(job_id: str, bg: str, user_id: int, group: str | None) -> bool:
+    """ADR-030: Kleidungs-Version aus der gerade gespeicherten Veredelung erzeugen (Upload mit Kleidungswechsel).
+    Fehler lassen Master und Veredelung unberührt; der Aufruf wird wie jeder KI-Aufruf gezählt."""
+    cfg = _ai_cfg()
+    con = _auth_con()
+    usage = versions.regenerate(JOBS / job_id, "clothing", bg or _default_bg(), BACKGROUNDS, cfg,
+                                _ai_prompt(group or "", True), label=appsettings.get(con, "ai_clothing_label"))
+    ai_usage.record(con, usage, user_id, job_id, group)
+    if usage.get("ok"):
+        _queue_cutout(job_id, "clothing")
+    return bool(usage.get("ok"))
+
+
 def _save_result(d: Path, res, meta: dict, variant: str = "ai", bg: str = "", prompt: str = "", label: str = "") -> None:
     """ADR-010: nur die Vorlage (cutout.png) + meta.json speichern; bei KI zusätzlich das KI-Bild der Variante
     (ADR-028: ``ai`` = Veredelung, ``clothing`` = mit Kleidungswechsel), weil es sich nicht neu erzeugen lässt."""
@@ -715,9 +728,9 @@ async def process_upload(file: UploadFile = File(...), background: str | None = 
     if clothing:
         # SP-29/CLAUDE.md: generative Veränderung (Kleidung) nur auf ausdrücklichen Wunsch pro Foto, nur mit KI an,
         # gekennzeichnet in meta (ai_options) und Galerie. Gesicht/Identität/Hautton bleiben laut Prompt unverändert.
+        # ADR-030: erst die normale Veredelung (unten), dann die Kleidungs-Version AUS der Veredelung
         if not enhance:
             raise HTTPException(400, "Kleidung vereinheitlichen geht nur zusammen mit der KI-Veredelung.")
-        prompt = f"{prompt} {appsettings.get(_auth_con(), 'ai_clothing_prompt')}".strip()
     block = _blocking()
     studio_block = appsettings.get(_auth_con(), "q_studio_block") == "1"
     res = await _run_pipeline(data, background, enhance, prompt, _ai_cfg() if enhance else None,
@@ -735,9 +748,11 @@ async def process_upload(file: UploadFile = File(...), background: str | None = 
         _audit("person.create", user, person, quelle="Aufnahme, Nummer folgt")
     meta = {"id": job_id, "filename": file.filename, "owner": user.id, "person": person.strip()[:100],
             "group": group, **res.meta}
-    # SP-67/ADR-028: mit Kleidungswechsel entsteht die Kleidungs-Version, sonst die Veredelung
-    _save_result(JOBS / job_id, res, meta, "clothing" if clothing else "ai", background, prompt,
-                 appsettings.get(_auth_con(), "ai_clothing_label"))
+    # ADR-030: zuerst immer die Veredelung speichern …
+    _save_result(JOBS / job_id, res, meta, "ai", background, prompt)
+    if clothing and "ai" in versions.present(JOBS / job_id):
+        # … und nur wenn es sie gibt, daraus die Kleidungs-Version (zweiter KI-Aufruf)
+        await run_in_threadpool(_clothing_from_ai, job_id, background, user.id, group)
     meta = versions.read_meta(JOBS / job_id)
     portraits.add(_auth_con(), job_id, user.id, meta, "studio", person, group, person_id)
     _person_changed(person_id, "portrait.approved", job_id)  # SP-43: Studio-Uploads sind sofort freigegeben
@@ -1090,11 +1105,11 @@ def _check_variant(v: str) -> str:
 
 
 def _ai_prompt(group: str, clothing: bool) -> str:
+    """Veredelung: Prompt der Gruppe. Kleidung (ADR-030): nur die Kleidungsvorgabe – das Bild ist schon veredelt."""
     con = _auth_con()
-    prompt = appsettings.get(con, f"prompt_{group or 'mitarbeitende'}")
     if clothing:
-        prompt = f"{prompt} {appsettings.get(con, 'ai_clothing_prompt')}".strip()
-    return prompt
+        return appsettings.get(con, "ai_clothing_prompt") or ""
+    return appsettings.get(con, f"prompt_{group or 'mitarbeitende'}")
 
 
 def _ai_state(p: dict, variant: str) -> dict | None:
@@ -1157,6 +1172,8 @@ def _regen_targets(body: RegenIn, user: User) -> list[tuple[dict, str]]:
         raise HTTPException(400, "Eine bestimmte Version kann nur für ausgewählte Bilder gewählt werden.")
     if body.variant == "clothing" and len(body.ids) != 1:
         raise HTTPException(400, "Kleidungswechsel kann nur für ein einzelnes Bild gewählt werden.")
+    if body.variant == "clothing" and "ai" not in versions.present(JOBS / _own_portrait(body.ids[0], user)["id"]):
+        raise HTTPException(409, versions.NEEDS_AI)
     con = _auth_con()
     if body.scope == "selected":
         if not body.ids or len(body.ids) > 500:
@@ -1167,7 +1184,10 @@ def _regen_targets(body: RegenIn, user: User) -> list[tuple[dict, str]]:
         rows = portraits.search(con, None, limit=10**6, visible=_vis(user))
         pairs = [(p, v) for p in rows for v in versions.present(JOBS / p["id"])]
         if body.scope == "outdated":
-            pairs = [(p, v) for p, v in pairs if (_ai_state(p, v) or {}).get("outdated")]
+            out = {(p["id"], v) for p, v in pairs if (_ai_state(p, v) or {}).get("outdated")}
+            # ADR-030: wird die Veredelung erneuert, ist danach auch die Kleidungs-Version veraltet -> gleich mit
+            out |= {(i, "clothing") for i, v in list(out) if v == "ai"}
+            pairs = [(p, v) for p, v in pairs if (p["id"], v) in out]  # Reihenfolge bleibt: ai vor clothing
     exited = persons.exited_ids(con)
     return [(p, v) for p, v in pairs if p.get("person_id") not in exited]
 
