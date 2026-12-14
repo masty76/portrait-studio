@@ -79,6 +79,38 @@ def _is_heavy(model_name: str) -> bool:
     return model_name.startswith("birefnet")
 
 
+FALLBACK_MODEL = "isnet-general-use"
+
+
+def mem_available_mb() -> int:
+    """Freier Arbeitsspeicher laut /proc/meminfo (im LXC via lxcfs = Container-Grenze). -1 wenn unbekannt."""
+    try:
+        for line in open("/proc/meminfo", encoding="ascii"):
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) // 1024
+    except OSError:
+        pass
+    return -1
+
+
+def choose_model(model_name: str, min_free_mb: int, free_mb: int | None = None) -> str:
+    """Speicherbremse (v1.5.1): Ein schweres Modell nur rechnen, wenn genug RAM frei ist, sonst das leichte isnet.
+
+    Warum: BiRefNet braucht ~6 GB zusätzlich. Ist der Speicher knapp (anderer Upload, RAM-tmpfs voll, Testlauf),
+    beendet der OOM-Killer sonst den ganzen Dienst – der Upload endet im Browser mit "Failed to fetch".
+    Ein etwas weniger feiner Haarsaum ist besser als ein Absturz.
+    """
+    if not _is_heavy(model_name):
+        return model_name
+    free = mem_available_mb() if free_mb is None else free_mb
+    if 0 <= free < min_free_mb:
+        import logging
+        logging.getLogger(__name__).warning("Nur %d MB frei (< %d) – Freistellung mit %s statt %s",
+                                            free, min_free_mb, FALLBACK_MODEL, model_name)
+        return FALLBACK_MODEL
+    return model_name
+
+
 def person_mask(rgb: np.ndarray, model_name: str) -> np.ndarray:
     from rembg import remove
     session = _session(model_name)

@@ -48,7 +48,9 @@ def process(data: bytes, cfg: Settings, background: str | None = None, enhance: 
     W, H = cfg.output_width, cfg.output_height
     rgb = io.load_image(data, cfg.max_input_side); lap("load")
     face = detect.detect_face(rgb, cfg.models_dir / cfg.yunet_model, cfg.face_score_threshold); lap("detect")
-    alpha_src = (seg_fn or segment.person_mask)(rgb, cfg.seg_model); lap("segment")
+    # Speicherbremse: bei knappem RAM leichtes Modell statt Dienst-Absturz (segment.choose_model)
+    seg_model = segment.choose_model(cfg.seg_model, cfg.heavy_min_free_mb)
+    alpha_src = (seg_fn or segment.person_mask)(rgb, seg_model); lap("segment")
     if cfg.alpha_refine:  # SP-07: Kante an Bildkanten (Haare) ausrichten, auf Originalauflösung
         alpha_src = matting.refine_alpha(rgb, alpha_src, eps=cfg.alpha_refine_eps); lap("refine")
 
@@ -111,6 +113,6 @@ def process(data: bytes, cfg: Settings, background: str | None = None, enhance: 
         "white_balance_gains": wb_gains, "white_balance": wb_info, "exposure_gain": gain, "ai_enhanced": enhanced,
         "ai_usage": ai_usage,
         "warnings": warnings, "metrics": metrics, "timings_s": timings,
-        "seg_model": cfg.seg_model,
+        "seg_model": seg_model, "seg_fallback": seg_model != cfg.seg_model,
     }
     return PortraitResult(image=final, cutout=np.dstack([fg, alpha]), meta=meta)

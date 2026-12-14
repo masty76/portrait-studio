@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     # ADR-029: Freistellung der KI-Versionen (Hintergrund tauschen) mit dem LEICHTEN Modell: KI-Bilder haben einen
     # ruhigen Hintergrund; BiRefNet (~6.7 GB) im Hintergrund-Thread hat den Dienst am 2026-12-14 in OOM getrieben.
     cutout_seg_model: str = "isnet-general-use"
+    # Speicherbremse (v1.5.1): schweres Modell (BiRefNet) nur, wenn so viel RAM frei ist; sonst isnet
+    heavy_min_free_mb: int = 6500
     # SP-07: Guided-Filter-Kantenverfeinerung. Default aus: auf dem Testbild (512 px) breitere Kante +
     # Löcher in blonden Glanzlichtern, kein Saum-Gewinn. Neu bewerten mit SP-08-Korpus (hochauflösend).
     alpha_refine: bool = False

@@ -42,6 +42,7 @@ def test_next_photo_uses_chosen_model(admin, astronaut_bytes, monkeypatch):
         return real(rgb, "isnet-general-use")  # nie das schwere Modell im Test rechnen
 
     monkeypatch.setattr(segment, "person_mask", spy)
+    monkeypatch.setattr(segment, "mem_available_mb", lambda: 8000)  # genug RAM -> keine Speicherbremse
     monkeypatch.setattr(segment, "release_except", lambda keep: [])  # echte Sitzungen hier nicht anfassen
     admin.put("/api/admin/settings", json={"seg_model": "birefnet-general-lite"})
     try:
@@ -58,5 +59,25 @@ def test_switch_releases_other_models(admin, monkeypatch):
     try:
         # Nur das gewählte Modell + das leichte der KI-Freistellung bleiben geladen
         assert segment.loaded_models() == ["isnet-general-use"]
+    finally:
+        admin.put("/api/admin/settings", json={"seg_model": ""})
+
+
+def test_memory_brake_falls_back_to_light_model(admin, astronaut_bytes, monkeypatch):
+    """v1.5.1: Bei knappem RAM rechnet die Pipeline mit isnet statt BiRefNet (sonst OOM-Kill des Dienstes)."""
+    assert segment.choose_model("birefnet-general-lite", 6500, free_mb=2000) == "isnet-general-use"
+    assert segment.choose_model("birefnet-general-lite", 6500, free_mb=7000) == "birefnet-general-lite"
+    assert segment.choose_model("isnet-general-use", 6500, free_mb=100) == "isnet-general-use"
+    assert segment.choose_model("birefnet-general-lite", 6500, free_mb=-1) == "birefnet-general-lite"  # unbekannt
+    used = []
+    real = segment.person_mask
+    monkeypatch.setattr(segment, "person_mask", lambda rgb, m: used.append(m) or real(rgb, "isnet-general-use"))
+    monkeypatch.setattr(segment, "mem_available_mb", lambda: 1000)
+    monkeypatch.setattr(segment, "release_except", lambda keep: [])
+    admin.put("/api/admin/settings", json={"seg_model": "birefnet-general-lite"})
+    try:
+        r = admin.post("/api/process", files={"file": ("a.png", astronaut_bytes)})
+        assert r.status_code == 200, r.text
+        assert used == ["isnet-general-use"]
     finally:
         admin.put("/api/admin/settings", json={"seg_model": ""})

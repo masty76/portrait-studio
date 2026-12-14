@@ -7,6 +7,13 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 ### Geplant
 - SP-56 Sichtbarkeit ohne Bereich, SP-57 Standard-Avatar, SP-69 AI-Act-Nachweis für alle Ausgabewege.
 
+## [1.5.1] – 2026-12-14
+### Behoben
+- Foto-Upload endete mit „Failed to fetch“: Während der Freistellung mit BiRefNet (~6 GB zusätzlich) war nicht genug
+  RAM frei (u. a. belegten Testdateien im RAM-Laufwerk /tmp ~2 GB), der OOM-Killer beendete den Dienst.
+  Neu: **Speicherbremse** – ist weniger als `PS_HEAVY_MIN_FREE_MB` (Standard 6500 MB) frei, rechnet die Freistellung
+  mit isnet statt abzustürzen (`meta.seg_fallback`, Log-Warnung).
+
 ## [1.5.0] – 2026-12-14
 ### Neu
 - **Freistellungsmodell wählbar** (Einstellungen → Fotoprüfung): „Qualität“ (BiRefNet-lite, feinste Haarkanten,
