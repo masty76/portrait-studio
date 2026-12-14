@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import os
 import threading
-from functools import lru_cache
 
 import cv2
 import numpy as np
@@ -36,10 +35,39 @@ def _session_options():
     return so
 
 
-@lru_cache(maxsize=2)
+# Geladene ONNX-Sitzungen je Modellname. Eigenes Dict statt lru_cache, damit beim Modellwechsel in den
+# Einstellungen (SP-54) gezielt das nicht mehr gebrauchte Modell freigegeben werden kann ("nur eins im Speicher").
+_SESSIONS: dict[str, object] = {}
+_SESSIONS_LOCK = threading.Lock()
+
+
 def _session(model_name: str):
-    from rembg import new_session  # Import hier: lädt ONNX Runtime erst bei Bedarf
-    return new_session(model_name, sess_opts=_session_options())
+    with _SESSIONS_LOCK:
+        sess = _SESSIONS.get(model_name)
+        if sess is None:
+            from rembg import new_session  # Import hier: lädt ONNX Runtime erst bei Bedarf
+            sess = _SESSIONS[model_name] = new_session(model_name, sess_opts=_session_options())
+        return sess
+
+
+def release_except(keep: set[str]) -> list[str]:
+    """Alle geladenen Modelle außer ``keep`` freigeben (SP-54). Gibt die freigegebenen Namen zurück.
+
+    Eine laufende Inferenz hält ihre eigene Referenz und läuft zu Ende; der Speicher wird danach frei.
+    """
+    with _SESSIONS_LOCK:
+        gone = [m for m in _SESSIONS if m not in keep]
+        for m in gone:
+            del _SESSIONS[m]
+    if gone:
+        import gc
+        gc.collect()  # ORT-Sitzung sofort zerstören statt auf die nächste GC-Runde zu warten
+    return gone
+
+
+def loaded_models() -> list[str]:
+    with _SESSIONS_LOCK:
+        return sorted(_SESSIONS)
 
 
 # Große Modelle (BiRefNet: ~7 GB Zwischenspeicher je Inferenz, SP-07b) nur einzeln rechnen, sonst

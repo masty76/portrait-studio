@@ -25,7 +25,14 @@ PROMPT_RESIDENTS = (
     "Keep the background exactly as is."
 )
 
+# SP-54 (Q17): Freistellungsmodell im Admin-Bereich wählbar. Nur diese beiden sind im Korpus geprüft (ADR-017).
+SEG_MODELS: dict[str, str] = {
+    "birefnet-general-lite": "Qualität (BiRefNet-lite, ca. 6 s, bis ~6.7 GB Spitze)",
+    "isnet-general-use": "Tempo (isnet, ca. 1 s, ~1.4 GB)",
+}
+
 DEFAULTS: dict[str, str] = {
+    "seg_model": "",               # SP-54: leer = config.seg_model (.env PS_SEG_MODEL)
     # SP-33 Bild-KI: leer = Werte aus .env (PS_OPENAI_ENABLED, OPENAI_API_KEY, PS_OPENAI_IMAGE_MODEL)
     "ai_enabled": "",              # "1" an | "0" aus | "" wie .env
     "require_2fa_admin": "0",      # SP-42c: Admin-Funktionen nur mit eingerichteter 2FA

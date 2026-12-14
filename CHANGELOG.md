@@ -5,7 +5,16 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 
 ## [Unveröffentlicht]
 ### Geplant
-- SP-54 Freistellungsmodell wählbar, SP-55 Freigabe je Gruppe, SP-56 Sichtbarkeit ohne Bereich, SP-57 Standard-Avatar.
+- SP-56 Sichtbarkeit ohne Bereich, SP-57 Standard-Avatar, SP-69 AI-Act-Nachweis für alle Ausgabewege.
+
+## [1.5.0] – 2026-12-14
+### Neu
+- **Freistellungsmodell wählbar** (Einstellungen → Fotoprüfung): „Qualität“ (BiRefNet-lite, feinste Haarkanten,
+  ca. 6 s) oder „Tempo“ (isnet, ca. 1 s, wenig Speicher); leer = Server-Standard (`PS_SEG_MODEL`). Wirkt ab dem
+  nächsten Foto ohne Neustart; beim Wechsel wird das nicht mehr gebrauchte Modell aus dem Speicher entfernt.
+  `/healthz` zeigt das wirksame Modell.
+### Geändert
+- SPEC GA-03 (Freigabe je Gruppe) als erfüllt markiert – war bereits mit SP-38 vorhanden.
 
 ## [1.4.1] – 2026-12-14
 ### Behoben

@@ -194,6 +194,15 @@
       <div><label for="q_max_yaw_ratio">Max. Kopfdrehung</label><input type="text" id="q_max_yaw_ratio" data-key="q_max_yaw_ratio" inputmode="decimal"></div>
       <div><label for="q_max_upscale">Max. Vergrößerung</label><input type="text" id="q_max_upscale" data-key="q_max_upscale" inputmode="decimal"></div>
     </div>
+    <h2 style="margin-top:18px">Freistellung (Person vom Hintergrund trennen)</h2>
+    <p class="muted">Gilt für neue Fotos sofort, ohne Neustart. Es bleibt immer nur ein großes Modell im Speicher.
+      Bestehende Portraits ändern sich nicht.</p>
+    <select id="seg_model" data-key="seg_model">
+      <option value="">Standard des Servers</option>
+      <option value="birefnet-general-lite">Qualität – feinste Haarkanten (BiRefNet-lite, ca. 6 s je Foto)</option>
+      <option value="isnet-general-use">Tempo – schnell und sparsam (isnet, ca. 1 s je Foto)</option>
+    </select>
+    <p class="muted" id="seg-effective"></p>
     <h2 style="margin-top:18px">Diese Befunde verhindern die Abgabe</h2>
     <p class="muted">Bei Einladungslinks muss die Person dann neu fotografieren (mit Tipp). Nicht angehakte Befunde
       werden nur als Hinweis gezeigt.</p>
@@ -375,6 +384,8 @@ const Q_LABEL = { multiple_faces: 'Mehrere Gesichter', low_resolution: 'Zu gerin
   backlit: 'Gegenlicht', head_cropped: 'Kopf angeschnitten', shoulders_cropped: 'Schultern fehlen' };
 function fillForms(j) {
   cfg = j;
+  // SP-54: welches Freistellungsmodell gerade wirkt (Einstellung oder Server-Standard)
+  if (j.seg_effective) $('#seg-effective').textContent = 'Aktiv: ' + (j.seg_models[j.seg_effective] || j.seg_effective);
   for (const f of document.querySelectorAll('[data-key]')) {
     if (f.dataset.secret) { f.value = ''; f.placeholder = j[f.dataset.key + '_set'] ? '•••••••• (gesetzt)' : 'nicht gesetzt'; }
     else f.value = j[f.dataset.key] ?? '';

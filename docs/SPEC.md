@@ -84,7 +84,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | BV-02 | Ergebnis wird als **Master** gespeichert (freigestellt, normalisiert); Anzeige mit aktuellem Standard-Hintergrund | ✔ 1.0 (ADR-010, ADR-027) |
 | BV-03 | Hautton wird **nie** angeglichen; nur Belichtung (begrenzt), Weißabgleich, Ausschnitt, Hintergrund | ✔ 1.0 (ADR-003) |
 | BV-04 | Master manuell nachjustieren (Zoom, Verschieben, Drehen) + Kommentar | ✔ 1.0 (SP-46) |
-| BV-05 | Freistellungsmodell in den Einstellungen wählbar (Qualität / Tempo) | ○ SP-54 |
+| BV-05 | Freistellungsmodell in den Einstellungen wählbar (Qualität / Tempo) | ✔ 1.5 (SP-54) |
 | BV-06 | Hinweis „Augen geschlossen?“ (fair über Hauttöne/Augenformen) | ○ SP-53 |
 
 ### 4.5 Versionen und Neu-Erzeugung
@@ -107,7 +107,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 |---|---|---|
 | GA-01 | Galerie mit Filtern (Person, Gruppe, Status, neu), Detailansicht, Vorschau je Hintergrund/Profil | ✔ 1.0 |
 | GA-02 | Freigabe-Workflow für Einladungsfotos (zu prüfen → freigegeben/abgelehnt mit Nachricht) | ✔ 1.0 (SP-38) |
-| GA-03 | Freigabe je Gruppe ein-/ausschaltbar (Standard: an) | ○ SP-55 |
+| GA-03 | Freigabe je Gruppe ein-/ausschaltbar (Standard: an) | ✔ 1.0 (SP-38) |
 | GA-04 | Export einzeln / ZIP (nur neue, alle), Dateinamen-Schema, Druckbogen-PDF mit Schnittmarken | ✔ 1.0 (SP-31, SP-35, SP-36) |
 | GA-05 | Zielsysteme (Größe, Format, DPI, Dateiname, Ablage) je Ziel konfigurierbar | ◐ Ausgabeprofile/Anbindungen; Lücken SP-60 |
 

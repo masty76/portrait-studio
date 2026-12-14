@@ -117,11 +117,8 @@ def test_session_without_memory_arena(monkeypatch):
     from portrait_studio.pipeline import segment
     seen = {}
     monkeypatch.setattr(rembg, "new_session", lambda name, sess_opts=None: seen.update(name=name, so=sess_opts))
-    segment._session.cache_clear()
-    try:
-        segment._session("isnet-general-use")
-    finally:
-        segment._session.cache_clear()
+    monkeypatch.setattr(segment, "_SESSIONS", {})  # echte geladene Sitzungen nicht anfassen
+    segment._session("isnet-general-use")
     so = seen["so"]
     assert seen["name"] == "isnet-general-use"
     assert so.enable_cpu_mem_arena is False and so.enable_mem_pattern is False

@@ -85,7 +85,7 @@ from . import (
 )
 from .auth import User, current_user, require_admin, require_editor
 from .config import settings
-from .pipeline import compose, enhance_openai, process, quality
+from .pipeline import compose, enhance_openai, process, quality, segment
 from .pipeline.detect import NoFaceError
 from .pipeline.io import InputError, encode_image, load_image
 from .proxy import ProxyHeaders
@@ -260,10 +260,19 @@ def _ai_cfg():
         "openai_image_model": appsettings.get(con, "ai_model") or settings.openai_image_model})
 
 
+def _seg_model() -> str:
+    """SP-54: wirksames Freistellungsmodell – Admin-Einstellung vor .env (PS_SEG_MODEL)."""
+    v = appsettings.get(_auth_con(), "seg_model") or ""
+    return v if v in appsettings.SEG_MODELS else settings.seg_model
+
+
 def _quality_cfg(base=None):
-    """SP-21: Prüf-Schwellen aus den Admin-Einstellungen (leer = config.py) in eine Kopie der Konfiguration."""
+    """SP-21: Prüf-Schwellen aus den Admin-Einstellungen (leer = config.py) in eine Kopie der Konfiguration.
+    SP-54: auch das gewählte Freistellungsmodell, damit ein Wechsel ohne Neustart wirkt."""
     con = _auth_con()
     upd = {}
+    if (sm := _seg_model()) != (base or settings).seg_model:
+        upd["seg_model"] = sm
     for key, (attr, _lo, _hi) in appsettings.QUALITY.items():
         v = appsettings.get(con, key) or ""
         if v:
@@ -360,7 +369,7 @@ def _check_bg(bg: str | None) -> str:
 
 @app.get("/healthz")
 def healthz():
-    return {"ok": True, "version": __version__, "seg_model": settings.seg_model,
+    return {"ok": True, "version": __version__, "seg_model": _seg_model(),
             "openai": enhance_openai.available(_ai_cfg())}
 
 
@@ -2433,6 +2442,7 @@ def get_settings(_admin: User = Depends(require_admin)):
     key_source = "einstellungen" if appsettings.get(con, "openai_api_key", "") else (
         ".env" if settings.openai_api_key else "keiner")
     return {**appsettings.all_public(con), "defaults": appsettings.DEFAULTS,
+            "seg_models": appsettings.SEG_MODELS, "seg_effective": _seg_model(), "seg_server_default": settings.seg_model,
             "trusted_proxies_effective": sorted(_trusted_proxies()),
             "proxies_seen": sorted(ip for ip in PROXY_SEEN if ip not in _trusted_proxies()),
             "openai_available": enhance_openai.available(cfg),
@@ -2509,6 +2519,8 @@ def put_settings(body: dict, _admin: User = Depends(require_admin)):
             raise HTTPException(400, "Self-Service: 0, manual oder auto.")
         if key == "q_studio_block" and value not in ("", "0", "1"):
             raise HTTPException(400, "1 oder 0.")
+        if key == "seg_model" and value and value not in appsettings.SEG_MODELS:
+            raise HTTPException(400, "Freistellung: " + " oder ".join(appsettings.SEG_MODELS) + ".")
         if key.startswith("approval_") and value not in ("", "0", "1"):
             raise HTTPException(400, "Freigabe: 1 oder 0.")
         if key in ("mail_body", "whatsapp_text", "reject_body", "reject_whatsapp") and value and "{link}" not in value:
@@ -2523,6 +2535,9 @@ def put_settings(body: dict, _admin: User = Depends(require_admin)):
         else:
             appsettings.put(con, key, value)
     _proxy_cache = (0.0, set())  # Proxy-Liste sofort neu laden
+    if "seg_model" in body:
+        # SP-54: nur das neue Hauptmodell + das leichte Modell der KI-Freistellung bleiben geladen (8-GB-Grenze)
+        segment.release_except({_seg_model(), settings.cutout_seg_model})
     return get_settings(_admin)
 
 
