@@ -230,7 +230,7 @@ def enqueue_all(con: sqlite3.Connection, tid: int) -> int:
 
 def _latest_approved(con: sqlite3.Connection, person_id: int) -> dict | None:
     r = con.execute("SELECT id, created FROM portraits WHERE person_id = ? AND status = 'approved' "
-                    "ORDER BY created DESC LIMIT 1", (person_id,)).fetchone()
+                    "ORDER BY MAX(created, COALESCE(pinned, 0)) DESC LIMIT 1", (person_id,)).fetchone()  # v1.7
     return {"id": r[0], "created": r[1]} if r else None
 
 

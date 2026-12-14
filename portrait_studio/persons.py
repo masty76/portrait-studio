@@ -175,7 +175,9 @@ def search(con: sqlite3.Connection, q: str | None = None, group: str | None = No
         args += [like] * 5
     sql = (f"SELECT {', '.join('p.' + c for c in _COLS)}, "
            "(SELECT COUNT(*) FROM portraits x WHERE x.person_id = p.id), "
-           "(SELECT x.id FROM portraits x WHERE x.person_id = p.id ORDER BY x.created DESC LIMIT 1), "
+           # v1.7: „aktuell“ = neuestes bzw. manuell gesetztes Bild (portraits.rank_sql), freigegebene zuerst
+           "(SELECT x.id FROM portraits x WHERE x.person_id = p.id "
+           "  ORDER BY x.status = 'approved' DESC, MAX(x.created, COALESCE(x.pinned, 0)) DESC LIMIT 1), "
            "(SELECT COUNT(*) FROM invites i WHERE i.person_id = p.id AND i.used IS NULL AND i.revoked IS NULL "
            "  AND i.expires > ?), "
            # SP-41: Datum des neuesten freigegebenen Portraits (für "Foto veraltet")

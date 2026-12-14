@@ -1044,11 +1044,14 @@ def _own_portrait(pid: str, user: User) -> dict:
 
 @app.get("/api/portraits")
 def list_portraits(group: str | None = None, q: str | None = None, source: str | None = None,
-                   mine: bool = False, new: bool = False, status: str | None = None,
+                   mine: bool = False, new: bool = False, status: str | None = None, person_id: int | None = None,
                    user: User = Depends(current_user)):
     owner = user.id if mine else None
     rows = portraits.search(_auth_con(), owner, group or None, (q or "").strip() or None, source or None,
-                            only_new=new, status=status or None, visible=_vis(user))
+                            only_new=new, status=status or None, visible=_vis(user), person_id=person_id)
+    # v1.7: Nummer + Vor-/Nachname aus dem Verzeichnis (Anzeige/Sortierung in der Galerie)
+    dir_ = {r[0]: r[1:] for r in _auth_con().execute(
+        "SELECT id, external_id, first_name, last_name FROM persons").fetchall()}
     # Gallery shows ALL photos of a person, labelled aktuell/pendent/alt plus the clothing version label
     states = portraits.version_states(_auth_con())
     fallback = appsettings.get(_auth_con(), "ai_clothing_label")
@@ -1056,11 +1059,26 @@ def list_portraits(group: str | None = None, q: str | None = None, source: str |
     for p in rows:
         d = _portrait_out(p)
         d["version"] = states.get(p["id"], "aktuell")
+        number, first, last = dir_.get(p.get("person_id"), (None, None, None))
+        d["number"], d["first_name"], d["last_name"] = number or "", first or "", last or ""
         meta = versions.read_meta(JOBS / p["id"])
         d["clothing_label"] = versions.clothing_label(meta, fallback)
         d["variants"] = [v for v in versions.VARIANTS if v in (meta.get("ai_versions") or {})]
         out.append(d)
     return {"portraits": out}
+
+
+@app.post("/api/portraits/{pid}/current")
+@audited("portrait.set_current", "pid")
+def set_current_portrait(pid: str, user: User = Depends(require_editor)):
+    """v1.7 (2026-12-14): ein älteres Bild der Person manuell auf „aktuell“ setzen. Gilt überall, wo das
+    aktuelle Bild zählt (Galerie-Label, Verzeichnis, Anbindungen/öffentliche URL, Druck), bis ein neueres dazukommt."""
+    p = _own_portrait(pid, user)
+    if p.get("status") != "approved":
+        raise HTTPException(409, "Nur freigegebene Bilder können aktuell sein.")
+    portraits.set_current(_auth_con(), pid)
+    _person_changed(p.get("person_id"), None, pid)  # Anbindungen erfahren vom neuen aktuellen Bild
+    return {"ok": True}
 
 
 class PortraitPatchIn(BaseModel):
@@ -2192,8 +2210,8 @@ def print_sheet(body: PrintIn, user: User = Depends(current_user)):
 
 def _latest(con, person_id: int, user: User) -> str | None:
     """Neuestes sichtbares, freigegebenes Portrait der Person."""
-    rows = con.execute("SELECT id FROM portraits WHERE person_id = ? AND status = 'approved' ORDER BY created DESC",
-                       (person_id,)).fetchall()
+    rows = con.execute("SELECT id FROM portraits WHERE person_id = ? AND status = 'approved' "
+                       f"ORDER BY {portraits.rank_sql()} DESC", (person_id,)).fetchall()
     return next((r[0] for r in rows if _visible_portrait(r[0], user)), None)
 
 

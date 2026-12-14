@@ -46,7 +46,8 @@ def init(con: sqlite3.Connection) -> None:
     for col, ddl in (("exported", "REAL"),                                   # DB von SP-23 Teil 1
                      ("status", "TEXT NOT NULL DEFAULT 'approved'"),        # SP-38: Bestand gilt als freigegeben
                      ("reviewed_by", "INTEGER"), ("reviewed_at", "REAL"),
-                     ("comment", "TEXT NOT NULL DEFAULT ''"), ("adjusted", "REAL")):  # SP-46
+                     ("comment", "TEXT NOT NULL DEFAULT ''"), ("adjusted", "REAL"),  # SP-46
+                     ("pinned", "REAL")):  # v1.7: manuell „aktuell“ gesetzt (Zeitpunkt)
         if col not in have:
             con.execute(f"ALTER TABLE portraits ADD COLUMN {col} {ddl}")
     con.commit()
@@ -112,7 +113,8 @@ def get(con: sqlite3.Connection, pid: str) -> dict | None:
 
 def search(con: sqlite3.Connection, owner: int | None, group: str | None = None, q: str | None = None,
            source: str | None = None, limit: int = 500, only_new: bool = False,
-           status: str | None = None, visible: tuple[int, list[str]] | None = None) -> list[dict]:
+           status: str | None = None, visible: tuple[int, list[str]] | None = None,
+           person_id: int | None = None) -> list[dict]:
     """owner=None -> alle (Admin). q sucht im Personennamen (Teilstring, ohne Groß/Klein).
     only_new: nur noch nie exportierte. status: approved | pending (None = alle).
     visible=(user_id, bereiche) (SP-42): eigene Uploads ODER Person in einem der Bereiche."""
@@ -124,6 +126,8 @@ def search(con: sqlite3.Connection, owner: int | None, group: str | None = None,
         args += [uid, *units]
     if status:
         where.append("p.status = ?"); args.append(status)
+    if person_id is not None:  # v1.7: Galerie aus dem Verzeichnis – alle Bilder einer Person
+        where.append("p.person_id = ?"); args.append(person_id)
     if only_new:
         where.append("p.exported IS NULL")
     if owner is not None:
@@ -142,12 +146,25 @@ def search(con: sqlite3.Connection, owner: int | None, group: str | None = None,
     return [dict(zip((*_COLS, "owner_name"), r, strict=True)) for r in rows]
 
 
+def rank_sql(alias: str = "") -> str:
+    """SQL-Ausdruck für „welches Bild ist aktuell“ (v1.7, 2026-12-14): das neueste – wobei „manuell auf aktuell
+    setzen“ (``pinned`` = Zeitpunkt) ein älteres Bild nach vorne holt, bis danach ein neueres Bild dazukommt."""
+    a = f"{alias}." if alias else ""
+    return f"MAX({a}created, COALESCE({a}pinned, 0))"
+
+
+def set_current(con: sqlite3.Connection, pid: str) -> None:
+    """Ein (freigegebenes) Bild manuell zum aktuellen Bild seiner Person machen."""
+    with con:
+        con.execute("UPDATE portraits SET pinned = ? WHERE id = ?", (time.time(), pid))
+
+
 def version_states(con: sqlite3.Connection) -> dict[str, str]:
     """Gallery labels for all photos of a person (2026-12-13): "aktuell" = newest approved photo of the person,
     "pendent" = not yet approved, "alt" = older approved photo. A person is identified by person_id, or by name for
     unlinked photos; photos without either count as their own person. Always computed over ALL photos, so filters
     in the gallery do not change the labels."""
-    rows = con.execute("SELECT id, person, person_id, status FROM portraits ORDER BY created DESC").fetchall()
+    rows = con.execute(f"SELECT id, person, person_id, status FROM portraits ORDER BY {rank_sql()} DESC").fetchall()
     seen: set = set()
     out: dict[str, str] = {}
     for pid, name, person_id, status in rows:

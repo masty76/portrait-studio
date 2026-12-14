@@ -110,6 +110,9 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | GA-02 | Freigabe-Workflow für Einladungsfotos (zu prüfen → freigegeben/abgelehnt mit Nachricht) | ✔ 1.0 (SP-38) |
 | GA-03 | Freigabe je Gruppe ein-/ausschaltbar (Standard: an) | ✔ 1.0 (SP-38) |
 | GA-04 | Export einzeln / ZIP (nur neue, alle), Dateinamen-Schema, Druckbogen-PDF mit Schnittmarken | ✔ 1.0 (SP-31, SP-35, SP-36) |
+| GA-06 | Galerie zeigt je Bild Master + KI-Versionen; Klick auf das Foto im Verzeichnis öffnet die Galerie mit allen Bildern der Person | ✔ 1.7 (SP-71) |
+| GA-07 | Älteres Bild manuell auf „aktuell“ setzen (wirkt in Galerie, Verzeichnis, Anbindungen, Druck), bis ein neueres dazukommt | ✔ 1.7 (SP-71) |
+| GA-08 | Galerie sortierbar (Nachname = Standard, Vorname, Nummer, Datum, Status), Personalnummer sichtbar und suchbar | ✔ 1.7 (SP-71) |
 | GA-05 | Zielsysteme (Größe, Format, DPI, Dateiname, Ablage) je Ziel konfigurierbar | ◐ Ausgabeprofile/Anbindungen; Lücken SP-60 |
 
 ### 4.7 Anbindungen und API

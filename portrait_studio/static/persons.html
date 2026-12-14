@@ -285,7 +285,7 @@ function render() {
     act.append(isAdmin ? iconBtn('edit', 'gray', 'Person bearbeiten', () => edit(p)) : ghost());
     act.append(msg);
     const tr = el('tr', {},
-      el('td', {}, p.thumb ? el('a', { href: '/gallery.html' }, el('img', { src: p.thumb, alt: '', loading: 'lazy' })) : el('div', { className: 'ph', textContent: '👤' })),
+      el('td', {}, p.thumb ? el('a', { href: '/gallery.html?person=' + p.id, title: 'Alle Fotos dieser Person in der Galerie' }, el('img', { src: p.thumb, alt: '', loading: 'lazy' })) : el('div', { className: 'ph', textContent: '👤' })),
       el('td', { className: 'mono' }, p.external_id ? document.createTextNode(p.external_id)
         : el('span', { className: 'badge pend', textContent: 'fehlt', title: 'bei der Aufnahme angelegt – Nummer nachtragen oder per Import verknüpfen' })),
       el('td', {}, el('b', { textContent: p.last_name || p.name })),

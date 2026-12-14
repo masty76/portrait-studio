@@ -43,6 +43,7 @@ LABELS = {
     "person.declined": "Verzicht auf Foto", "invite.declined": "Foto abgelehnt (Link)",
     "person.exit_undo": "Austritt rückgängig", "persons.import": "Import", "photos.import": "Fotos importiert",
     "versions.regenerate": "KI-Versionen neu erzeugt", "portrait.ai_remove": "KI-Version entfernt",
+    "portrait.set_current": "Bild als aktuell gesetzt",
     "settings.update": "Einstellungen geändert", "background.upload": "Hintergrund hochgeladen",
     "background.delete": "Hintergrund gelöscht", "background.default": "Standard-Hintergrund gesetzt",
     "preset.save": "Ausgabeprofil gespeichert", "preset.delete": "Ausgabeprofil gelöscht",

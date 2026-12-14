@@ -7,6 +7,16 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 ### Geplant
 - SP-56 Sichtbarkeit ohne Bereich, SP-57 Standard-Avatar, SP-69 AI-Act-Nachweis für alle Ausgabewege.
 
+## [1.7.0] – 2026-12-14
+### Neu
+- **Galerie zeigt auch den Master** als eigene Kachel neben KI-Veredelung und Kleidungs-Version.
+- **Verzeichnis → Galerie**: Klick auf das Foto öffnet die Galerie mit allen Bildern dieser Person (Filter „Person: …“,
+  mit ✕ aufheben).
+- **Älteres Bild „als aktuell setzen“** (Galerie-Detail, bei Bildern mit Label „alt“): gilt für Galerie-Label,
+  Verzeichnis-Foto, Anbindungen/öffentliche URL und Druck – bis ein neueres Bild dazukommt. Protokolliert.
+- **Sortierung in der Galerie**: Nachname (Standard), Vorname, Nummer, neueste/älteste zuerst, aktuell/pendent/alt;
+  die Wahl wird gemerkt. **Personalnummer** auf jeder Kachel, die Suche findet auch Nummern.
+
 ## [1.6.0] – 2026-12-14
 ### Geändert
 - **Kleidungs-Version baut auf der KI-Veredelung auf** (ADR-030): Zuerst entsteht immer die normale Veredelung; die

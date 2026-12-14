@@ -44,7 +44,11 @@
   <h1>Galerie</h1>
   <div class="card">
     <div class="bar">
-      <input type="search" id="q" placeholder="Name suchen …">
+      <input type="search" id="q" placeholder="Name oder Nummer suchen …">
+      <!-- v1.7: Sortierung (Standard Nachname) -->
+      <select id="sort" aria-label="Sortierung"><option value="last">Nachname A–Z</option><option value="first">Vorname A–Z</option>
+        <option value="number">Nummer</option><option value="new">neueste zuerst</option><option value="old">älteste zuerst</option>
+        <option value="version">aktuell / pendent / alt</option></select>
       <select id="group"><option value="">alle Gruppen</option><option value="mitarbeitende">Mitarbeitende</option><option value="bewohnende">Bewohnende</option></select>
       <select id="source"><option value="">alle Quellen</option><option value="studio">Studio</option><option value="invite">Einladung</option></select>
       <select id="status"><option value="">alle Status</option><option value="pending">zu prüfen</option><option value="approved">freigegeben</option></select>
@@ -52,6 +56,8 @@
       <label class="inline" id="mine-box" hidden><input type="checkbox" id="mine"> nur meine</label>
       <label class="inline"><input type="checkbox" id="all"> alle sichtbaren auswählen</label>
     </div>
+    <p id="person-filter" hidden><span class="badge">Person: <b id="pf-name"></b></span>
+      <button type="button" class="small secondary" id="pf-clear">✕ alle Personen</button></p>
     <p id="count" class="muted"></p>
   </div>
 
@@ -79,7 +85,7 @@
   </div>
   <div id="d-noai-box" hidden><label for="d-variant">Version für Vorschau und Export</label>
     <select id="d-variant"><option value="">Standard (Kleidung, sonst KI-Veredelung)</option>
-      <option value="ai">KI-Veredelung</option><option value="clothing">Kleidungs-Version</option>
+      <option value="ai">KI-Veredelung</option><option value="clothing">Kleidungs-Version</option><option value="master">Master (ohne KI)</option>
       <option value="master">Master (ohne KI)</option></select></div>
   <!-- SP-46: Ausschnitt nachjustieren (gilt für alle Exporte/Anbindungen) + Kommentar -->
   <details id="d-adj" class="edit-only">
@@ -119,6 +125,7 @@
     <button id="d-save" type="button" class="edit-only secondary">Speichern</button>
     <button id="d-close" type="button" class="secondary">Schließen</button>
   </div>
+  <button id="d-current" type="button" class="edit-only secondary" hidden title="Dieses ältere Bild wird wieder das aktuelle Bild der Person (Verzeichnis, Anbindungen, Druck), bis ein neueres dazukommt">★ als aktuell setzen</button>
   <button id="d-del" type="button" class="edit-only danger">Portrait löschen</button>
   <!-- Q10: Portraits bleiben bis zum Austritt; dann alle Bilder der Person löschen -->
   <button id="d-exit" type="button" class="edit-only danger">🚪 Person ausgetreten – alle Bilder löschen</button>
@@ -149,10 +156,19 @@ const exportOpts = (pfx) => $(`#${pfx}-preset`).value
   ? { preset: $(`#${pfx}-preset`).value }
   : { bg: $(`#${pfx}-bg`).value, fmt: $(`#${pfx}-fmt`).value, type: $(`#${pfx}-type`).value, retouch: $(`#${pfx}-rt`).value };
 
+// v1.7: aus dem Verzeichnis (?person=<id>) – alle Bilder dieser Person
+let personFilter = new URLSearchParams(location.search).get('person') || '';
+$('#pf-clear').onclick = () => { personFilter = ''; history.replaceState(null, '', 'gallery.html'); load(); };
 async function load() {
-  const p = new URLSearchParams({ q: $('#q').value, group: $('#group').value, source: $('#source').value, status: $('#status').value,
+  const p = new URLSearchParams({ group: $('#group').value, source: $('#source').value, status: $('#status').value,
                                   mine: $('#mine').checked, new: $('#onlynew').checked });
+  if (personFilter) p.set('person_id', personFilter);
   ({ portraits: items } = await api('/api/portraits?' + p));
+  // Suche lokal: Name ODER Personalnummer
+  const q = $('#q').value.trim().toLowerCase();
+  if (q) items = items.filter(i => (i.person || '').toLowerCase().includes(q) || (i.number || '').toLowerCase().includes(q));
+  $('#person-filter').hidden = !personFilter;
+  if (personFilter) $('#pf-name').textContent = items[0] ? (items[0].person + (items[0].number ? ' (Nr. ' + items[0].number + ')' : '')) : 'keine Bilder';
   selected = new Set([...selected].filter(id => items.some(i => i.id === id)));
   render();
 }
@@ -161,21 +177,34 @@ const VERSION_CLS = { aktuell: 'cur', pendent: 'pend', alt: 'old' };
 const VERSION_TIP = { aktuell: 'neuestes freigegebenes Bild der Person', pendent: 'noch nicht freigegeben',
                       alt: 'älteres Bild – es gibt ein neueres freigegebenes' };
 function render() {
-  // Je KI-Version eine Kachel (2026-12-13): KI-Veredelung und Kleidungs-Version nebeneinander, je mit Label;
-  // ohne KI-Version zeigt die Kachel den Master. Auswahl gilt für das Bild (beide Kacheln gemeinsam).
-  const tiles = items.flatMap(p => (p.variants && p.variants.length ? p.variants : ['master']).map(v => [p, v]));
+  // Je Version eine Kachel (2026-12-13/14): Master + KI-Veredelung + Kleidungs-Version nebeneinander, je mit
+  // Label. Auswahl gilt für das Bild (alle Kacheln gemeinsam). Sortierung v1.7, Standard Nachname.
+  const coll = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
+  const last = (p) => p.last_name || (p.person || '').split(' ').slice(-1)[0] || '';
+  const first = (p) => p.first_name || (p.person || '').split(' ')[0] || '';
+  const ORDER = { aktuell: 0, pendent: 1, alt: 2 };
+  const BY = {
+    last: (a, b) => coll.compare(last(a), last(b)) || coll.compare(first(a), first(b)) || b.created - a.created,
+    first: (a, b) => coll.compare(first(a), first(b)) || coll.compare(last(a), last(b)) || b.created - a.created,
+    number: (a, b) => (!a.number - !b.number) || coll.compare(a.number, b.number) || b.created - a.created,
+    new: (a, b) => b.created - a.created, old: (a, b) => a.created - b.created,
+    version: (a, b) => ORDER[a.version] - ORDER[b.version] || BY.last(a, b),
+  };
+  items.sort(BY[$('#sort').value] || BY.last);
+  const tiles = items.flatMap(p => ['master', ...(p.variants || [])].map(v => [p, v]));
   $('#grid').replaceChildren(...tiles.map(([p, v]) => {
     const cb = el('input', { type: 'checkbox', className: 'sel', checked: selected.has(p.id), title: 'Bild auswählen',
       onchange: () => { cb.checked ? selected.add(p.id) : selected.delete(p.id); render(); } });
     const vBadge = v === 'ai' ? el('span', { className: 'badge ai', textContent: '✨ KI-Veredelung' })
       : v === 'clothing' ? el('span', { className: 'badge cloth', textContent: '👔 ' + (p.clothing_label || 'Kleidung'),
           title: 'KI-Version mit vereinheitlichter Kleidung' })
-      : el('span', { className: 'badge', textContent: 'Master', title: 'keine KI-Version' });
+      : el('span', { className: 'badge', textContent: 'Master', title: 'bereinigtes Original ohne KI' });
     return el('div', { className: 'tile v-' + p.version }, cb,
       p.status !== 'pending' && !p.exported ? el('span', { className: 'badge new', textContent: 'neu' }) : null,
       el('img', { src: `${p.urls.thumb}&v=${v}`, loading: 'lazy', alt: p.person || 'Portrait', onclick: () => open(p, v) }),
       el('div', { className: 'cap' },
         el('b', { textContent: p.person || 'ohne Namen' }),
+        p.number ? el('span', { className: 'muted', textContent: 'Nr. ' + p.number }) : null,
         el('span', { className: 'muted', textContent: [GROUP[p.group], SRC[p.source], fmtDate(p.created, false)].filter(Boolean).join(' · ') }),
         el('div', { className: 'tags' },
           el('span', { className: 'badge ' + VERSION_CLS[p.version], textContent: p.version, title: VERSION_TIP[p.version] }), vBadge)));
@@ -302,7 +331,8 @@ async function loadVersions(p) {
 function open(p, v = '') {  // v: Version der angeklickten Kachel (Vorschau startet damit)
   current = p;
   loadVersions(p);
-  $('#d-noai-box').hidden = !p.ai_enhanced; $('#d-variant').value = v && v !== 'master' ? v : '';
+  $('#d-noai-box').hidden = !p.ai_enhanced; $('#d-variant').value = v || '';
+  $('#d-current').hidden = p.version !== 'alt';  // v1.7: älteres Bild manuell auf „aktuell“
   // SP-27: Einwilligungsnachweis
   $('#d-consent').textContent = '';
   api(`/api/portraits/${p.id}/consent`).then(c => {
@@ -370,6 +400,11 @@ $('#d-save').onclick = async () => {
     $('#dlg').close(); load();
   } catch (e) { say($('#d-msg'), 'err', e.message); }
 };
+$('#d-current').onclick = async () => {
+  if (!confirm('Dieses Bild als aktuelles Bild der Person verwenden? (Verzeichnis, Anbindungen und Druck nutzen dann dieses Bild)')) return;
+  try { await api(`/api/portraits/${current.id}/current`, { method: 'POST' }); $('#dlg').close(); load(); }
+  catch (e) { say($('#d-msg'), 'err', e.message); }
+};
 $('#d-del').onclick = async () => {
   if (!confirm('Portrait endgültig löschen?')) return;
   await api(`/api/portraits/${current.id}`, { method: 'DELETE' });
@@ -399,6 +434,9 @@ $('#del').onclick = async () => {
 let t;
 $('#q').addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 250); });
 for (const id of ['#group', '#source', '#mine', '#onlynew', '#status']) $(id).addEventListener('change', load);
+// v1.7: Sortierung merken (Standard Nachname), Umsortieren ohne neuen Abruf
+$('#sort').value = localStorage.getItem('gallerySort') || 'last';
+$('#sort').addEventListener('change', () => { localStorage.setItem('gallerySort', $('#sort').value); render(); });
 // Direktlink aus der Navigation/Übersicht: /gallery.html?status=pending
 const qs = new URLSearchParams(location.search);
 if (qs.get('status')) $('#status').value = qs.get('status');
