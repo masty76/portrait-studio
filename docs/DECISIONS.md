@@ -260,3 +260,14 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   Kleidung nach einer erneuerten Veredelung automatisch mit (Reihenfolge Veredelung vor Kleidung).
 - Folgen: Kleidungswechsel kostet einen KI-Aufruf mehr; vor 1.6 erzeugte Kleidungs-Versionen gelten als veraltet
   („noch aus dem Master erzeugt“) und können gezielt neu erzeugt werden – nichts wird automatisch neu berechnet.
+
+## ADR-031 Sichtbarkeit „deny by default“ und Datumsangaben aus dem Import (2026-12-15)
+- Kontext: Q13 (Auftraggeber): Konto ohne Bereich sieht nichts außer eigenen Uploads, „alles“ nur Admins. OWASP Authorization
+  Cheat Sheet: deny by default. Außerdem soll der HR-Import Eintritts-/Austrittsdaten übernehmen und „wirken“.
+- Entscheidung: `User.sees_all()` = nur Admin; leere Bereichsliste filtert auf eigene Uploads (Personen-/Anfragelisten
+  leer). Import: leere Datumszellen ändern nichts; Austritt ≤ heute -> sofort vermerkt wie im Verzeichnis (Löschung
+  nach Nachfrist ab Austrittsdatum – liegt sie schon zurück, löscht der nächste Lauf; Probelauf warnt davor);
+  Austritt in der Zukunft -> `planned_exit`, der Scheduler („austritte“) vermerkt ihn am Stichtag. So bleibt die
+  Bedeutung von `exit_date` („ist ausgetreten“) überall gleich. Eintritt wird gespeichert und angezeigt (Zukunft:
+  Hinweis „Eintritt am …“), ändert aber keine Abläufe – Fotos vor dem ersten Arbeitstag bleiben möglich.
+- Folgen: bestehende Nicht-Admin-Konten ohne Bereich sehen nach dem Update weniger (live: keine solchen Konten).

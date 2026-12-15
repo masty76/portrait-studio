@@ -39,9 +39,13 @@ const load = () => $('#pimp-msg').append(el('p', {}, el('a', { href: '/gallery.h
 // --- SP-47: Bestandsfotos (ZIP) ---
 let pimpFile = null;
 $('#pimp-file').addEventListener('change', async () => {
-  pimpFile = $('#pimp-file').files[0];
+  const picked = $('#pimp-file').files[0];
   $('#pimp-go').hidden = true; $('#pimp-msg').replaceChildren();
-  if (!pimpFile) return;
+  if (!picked) return;
+  // v1.8: einmal einlesen, nur die Kopie senden (sonst „Failed to fetch“, wenn die Datei zwischendurch geändert wird)
+  try { pimpFile = new File([await picked.arrayBuffer()], picked.name, { type: picked.type }); }
+  catch { return say($('#pimp-prev'), 'err', 'Datei konnte nicht gelesen werden – ist sie noch in einem anderen Programm geöffnet?'); }
+  $('#pimp-file').value = '';
   say($('#pimp-prev'), 'muted', '⏳ ZIP wird geprüft …');
   const fd = new FormData(); fd.append('file', pimpFile);
   try {

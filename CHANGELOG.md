@@ -5,7 +5,22 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 
 ## [Unveröffentlicht]
 ### Geplant
-- SP-56 Sichtbarkeit ohne Bereich, SP-57 Standard-Avatar, SP-69 AI-Act-Nachweis für alle Ausgabewege.
+- SP-57 Standard-Avatar, SP-69 AI-Act-Nachweis für alle Ausgabewege, SP-72 Barrierefreiheit Aufnahme.
+
+## [1.8.0] – 2026-12-15
+### Behoben
+- **Excel-Import „Failed to fetch“**: Die Datei wird beim Auswählen einmal eingelesen; Vorschau und Import nutzen diese
+  Kopie. Vorher brach der Browser ab, wenn die Datei zwischendurch (z. B. in Excel) gespeichert wurde. Gleiches für den
+  Bestandsfoto-Import (ZIP).
+### Neu
+- **Titelzeilen** über den Spaltenüberschriften werden erkannt und übersprungen (Excel und CSV); die Meldung nennt die
+  Zeile der Überschriften, Fehler nennen die echte Zeilennummer der Datei. Excel-Zahlen ohne „.0“.
+- **Eintritts- und Austrittsdatum** im Import (Spalten wie „Eintritt“, „Austrittsdatum“ werden erkannt). Austritt bis
+  heute wird sofort vermerkt (Löschung nach der Nachfrist); ein Austritt in der Zukunft ist „geplant“ und wird am
+  Stichtag automatisch wirksam. Der Probelauf zählt alles vorab und warnt, wenn die Nachfrist schon vorbei ist.
+### Geändert
+- **Sichtbarkeit (SP-56, Q13)**: Konten ohne Bereich sehen nur noch ihre eigenen Uploads; „alles“ sehen nur Admins.
+
 
 ## [1.7.0] – 2026-12-14
 ### Neu

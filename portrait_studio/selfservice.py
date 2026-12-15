@@ -96,12 +96,12 @@ def close_for_person(con: sqlite3.Connection, person_id: int, user_id: int | Non
 
 
 def list_open(con: sqlite3.Connection, units: list[str] | None = None) -> list[dict]:
-    """Offene Anfragen mit Personendaten; units (SP-42): nur diese Bereiche (None = alle)."""
+    """Offene Anfragen mit Personendaten; units (SP-42): nur diese Bereiche (None = alle, leere Liste = keine)."""
     sql = ("SELECT r.id, r.created, p.id, p.name, p.unit, p.grp, p.email, p.phone FROM self_requests r "
            "JOIN persons p ON p.id = r.person_id WHERE r.status = 'open' AND p.exit_date IS NULL")
     args: list = []
-    if units:
-        sql += f" AND p.unit IN ({', '.join('?' * len(units))})"
+    if units is not None:
+        sql += f" AND p.unit IN ({', '.join('?' * len(units)) or 'NULL'})"
         args += list(units)
     rows = con.execute(sql + " ORDER BY r.created", args).fetchall()
     return [{"id": r[0], "created": r[1], "person_id": r[2], "name": r[3], "unit": r[4], "group": r[5],

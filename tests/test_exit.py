@@ -48,8 +48,10 @@ def test_exit_with_grace_then_scheduler_deletes(admin, astronaut_bytes):
     assert admin.post("/api/print", json={"layout_id": lay, "person_ids": [pid]}).status_code == 404
     # Scheduler: vor Ablauf nichts, danach gelöscht
     con = auth.connect(api.AUTH_DB)
-    assert api._task_exits(con, p["delete_after"] - 1) == {"geloescht_personen": 0, "geloescht_portraits": 0}
-    assert api._task_exits(con, p["delete_after"] + 1) == {"geloescht_personen": 1, "geloescht_portraits": 1}
+    assert api._task_exits(con, p["delete_after"] - 1) == {"geloescht_personen": 0, "geloescht_portraits": 0,
+                                                         "austritte_wirksam": 0}
+    assert api._task_exits(con, p["delete_after"] + 1) == {"geloescht_personen": 1, "geloescht_portraits": 1,
+                                                         "austritte_wirksam": 0}
     assert admin.get("/api/persons").json()["persons"] == [] and not (api.JOBS / port).exists()
 
 

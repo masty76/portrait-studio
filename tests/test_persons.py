@@ -88,7 +88,8 @@ def test_crud_rights(admin, client):  # noqa: F811
                                          "phone": "079 000 00 00"})
     assert r.status_code == 200 and r.json()["name"] == "Eva Test"
     pid = r.json()["id"]
-    assert [p["name"] for p in client.get("/api/persons").json()["persons"]] == ["Eva Test"]  # lesen: alle
+    assert client.get("/api/persons").json()["persons"] == []  # SP-56: Konto ohne Bereich sieht keine Personen
+    assert [p["name"] for p in admin.get("/api/persons").json()["persons"]] == ["Eva Test"]
     assert admin.patch(f"/api/persons/{pid}", json={"email": "falsch"}).status_code == 400
     assert admin.patch(f"/api/persons/{pid}", json={"email": "eva@example.org"}).json()["email"] == "eva@example.org"
     assert client.delete(f"/api/persons/{pid}").status_code == 403
@@ -117,6 +118,7 @@ def test_studio_upload_with_person_and_exit(admin, astronaut_bytes):
 def test_send_link_and_whatsapp(admin, client):  # noqa: F811
     do_import(admin)
     ps = {p["name"]: p["id"] for p in admin.get("/api/persons").json()["persons"]}
+    client = admin  # SP-56: Konto ohne Bereich darf fremde Personen nicht anschreiben -> Admin sendet
     r = client.post("/api/persons/invite", json={"ids": [ps["Erika Muster"]], "channel": "link"}).json()
     first = r["results"][0]["link"]
     assert r["ok"] == 1 and "/e#" in first

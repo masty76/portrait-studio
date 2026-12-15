@@ -1655,16 +1655,16 @@ def photo_import_status(job: str, _admin: User = Depends(require_admin)):
 
 def _read_import(data: bytes, filename: str):
     try:
-        return persons.read_table(data, filename or "")
+        return persons.read_table_lines(data, filename or "")
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
 
 @app.post("/api/persons/import/preview")
 async def import_preview(file: UploadFile = File(...), _admin: User = Depends(require_admin)):
-    headers, rows = _read_import(await _read_upload(file), file.filename)
+    headers, rows, lines = _read_import(await _read_upload(file), file.filename)
     return {"headers": headers, "mapping": persons.suggest_mapping(headers), "rows": rows[:5], "total": len(rows),
-            "fields": list(persons.FIELDS)}
+            "fields": list(persons.IMPORT_FIELDS), "header_line": (lines[0] - 1) if lines else None}
 
 
 @app.post("/api/persons/import")
@@ -1674,13 +1674,15 @@ async def import_preview(file: UploadFile = File(...), _admin: User = Depends(re
 async def import_persons(file: UploadFile = File(...), mapping: str = Form(...), group: str = Form("mitarbeitende"),
                          dry_run: bool = Form(False), full_sync: bool = Form(False),
                          _admin: User = Depends(require_admin)):
-    headers, rows = _read_import(await _read_upload(file), file.filename)
+    headers, rows, lines = _read_import(await _read_upload(file), file.filename)
     try:
         raw = json.loads(mapping)
-        m = {f: (int(raw[f]) if raw.get(f) not in (None, "") else None) for f in persons.FIELDS}
+        m = {f: (int(raw[f]) if raw.get(f) not in (None, "") else None) for f in persons.IMPORT_FIELDS}
         if any(i is not None and not 0 <= i < len(headers) for i in m.values()):
             raise ValueError("Spaltenzuordnung passt nicht zur Datei")
-        return persons.import_rows(_auth_con(), rows, m, group, dry_run=dry_run, full_sync=full_sync)
+        grace = float(appsettings.get(_auth_con(), "exit_grace_days") or 30)
+        return persons.import_rows(_auth_con(), rows, m, group, dry_run=dry_run, full_sync=full_sync, lines=lines,
+                                   grace_days=grace)
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -2658,13 +2660,15 @@ def _scheduler_tasks() -> dict:
 
 
 def _task_exits(con, now: float) -> dict:
-    """SP-40: Personen nach Ablauf der Nachfrist samt Portraits löschen."""
+    """SP-40: Personen nach Ablauf der Nachfrist samt Portraits löschen. v1.8: vorher geplante Austritte (Import mit
+    Datum in der Zukunft) am Stichtag vermerken."""
+    planned = persons.apply_planned_exits(con, now, float(appsettings.get(con, "exit_grace_days") or 30))
     due = persons.due_deletions(con, now)
     names = [persons.get(con, pid)["name"] for pid in due]
     removed = sum(_delete_person(pid)["deleted_portraits"] for pid in due)
     for n in names:
         _audit("system.exit_delete", None, n)
-    return {"geloescht_personen": len(due), "geloescht_portraits": removed}
+    return {"geloescht_personen": len(due), "geloescht_portraits": removed, "austritte_wirksam": len(planned)}
 
 
 def _scheduler_tick() -> dict:

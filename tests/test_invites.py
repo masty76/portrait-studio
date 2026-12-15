@@ -11,7 +11,7 @@ import portrait_studio.api as api
 from portrait_studio import auth, invites
 
 from .conftest import dir_person
-from .test_api import PW, anon, client, login  # noqa: F401 – Fixtures
+from .test_api import PW, anon, client, login, restrict  # noqa: F401 – Fixtures
 
 
 @pytest.fixture
@@ -19,11 +19,12 @@ def inv_env(anon, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr(api, "INVITE_DRAFTS", tmp_path / "invites")
     monkeypatch.setattr(api, "INVITE_TRIES", auth.RateLimiter(100, 3600))
     monkeypatch.setattr(api, "INVITE_IP", auth.RateLimiter(1000, 3600))
+    restrict("anna", ("Testbereich",))  # SP-56: ohne Bereich dürfte anna niemanden einladen
     return anon
 
 
 def make_invite(c: TestClient, person="Erika Muster", group="mitarbeitende") -> tuple[str, dict]:
-    dir_person(person, group)
+    dir_person(person, group, unit="Testbereich")
     r = c.post("/api/invites", json={"person": person, "group": group, "background": "white"})
     assert r.status_code == 200, r.text
     j = r.json()
@@ -246,7 +247,7 @@ def test_tries_rate_limited(inv_env, astronaut_bytes, no_blocking, monkeypatch):
 
 def test_no_discards_draft_link_stays_valid(inv_env, astronaut_bytes, no_blocking):
     """'Nein, neue Aufnahme': Entwurf gelöscht, Link bleibt gültig; erst 'Ja' (confirm) verbraucht ihn."""
-    token, inv = make_invite(login(inv_env))
+    token, inv = make_invite(login(inv_env, "admin"))  # SP-56
     g = guest(token)
     upload(g, astronaut_bytes)
     assert (api.INVITE_DRAFTS / str(inv["id"]) / "cutout.png").exists()
@@ -277,7 +278,7 @@ def test_api_responses_not_cacheable(inv_env):
     Link meldete "bereits verwendet". Alle API-Antworten müssen no-store tragen, auch Fehlerantworten."""
     for r in (guest("falsch").get("/api/invite"), TestClient(api.app).get("/api/me")):
         assert r.headers.get("cache-control") == "no-store", r.headers
-    c = login(inv_env)
+    c = login(inv_env, "admin")  # SP-56: Konto ohne Bereich darf nicht einladen
     token, inv = make_invite(c)
     c.delete(f"/api/invites/{inv['id']}")
     r = guest(token).get("/api/invite")

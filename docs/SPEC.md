@@ -126,7 +126,9 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 |---|---|---|
 | AD-01 | Übersicht: Abdeckung je Gruppe/Bereich, offene Arbeit (zu prüfen, ohne Portrait, Links, Erinnerungen, veraltet, Nummer fehlt) | ✔ 1.0 (SP-39) |
 | AD-02 | Benutzer mit Rollen und Bereichen; 2FA (TOTP), für Admins Pflicht-Hinweis | ✔ 1.0 (SP-42) |
-| AD-03 | Konto ohne Bereich sieht nur eigene Uploads; „alles“ nur Admins | ○ SP-56 (heute: ohne Bereich = alles) |
+| AD-03 | Konto ohne Bereich sieht nur eigene Uploads; „alles“ nur Admins | ✔ 1.8 (SP-56, ADR-031) |
+| VZ-14 | Import erkennt Titelzeilen vor den Spaltenüberschriften (CSV/Excel) | ✔ 1.8 (SP-73) |
+| VZ-15 | Import übernimmt Eintritts-/Austrittsdatum: Austritt bis heute sofort vermerkt, künftiger Austritt wirkt am Stichtag | ✔ 1.8 (SP-73, ADR-031) |
 | AD-04 | Protokoll (Audit-Log) aller ändernden Aktionen | ✔ 1.0 |
 | AD-05 | Einstellungen: externe Adresse, Proxys, Hintergründe, Prüf-Schwellen, KI (Schalter, Modell, Key verschlüsselt, Prompts je Gruppe), E-Mail, Vorlagen, Erinnerungen, Aufbewahrung | ✔ 1.0 |
 | AD-06 | Navigation als Seitenleiste in der Reihenfolge des Ablaufs (Übersicht, Verzeichnis, Aufnehmen, Einladungen, Galerie; Verwaltung), professioneller heller Look, mobil per Menü | ✔ 1.0 (SP-63) |

@@ -21,6 +21,8 @@ import time
 
 GROUPS = ("mitarbeitende", "bewohnende")
 FIELDS = ("name", "first_name", "last_name", "group", "external_id", "unit", "email", "phone")
+# v1.8 (2026-12-15): Import kann zusätzlich Eintritts-/Austrittsdatum übernehmen
+IMPORT_FIELDS = (*FIELDS, "entry_date", "exit_date")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS persons (
@@ -44,7 +46,8 @@ CREATE TABLE IF NOT EXISTS persons (
 CREATE UNIQUE INDEX IF NOT EXISTS persons_extid ON persons(external_id) WHERE external_id IS NOT NULL AND external_id != '';
 """
 _COLS = ("id", "name", "first_name", "last_name", "grp", "external_id", "unit", "email", "phone", "created", "updated",
-         "last_invited", "last_invite_channel", "exit_date", "delete_after", "declined")
+         "last_invited", "last_invite_channel", "exit_date", "delete_after", "declined",
+         "entry_date", "planned_exit")  # v1.8: Eintritt; künftiger Austritt (wirkt am Stichtag, Scheduler)
 
 
 def init(con: sqlite3.Connection) -> None:
@@ -55,7 +58,7 @@ def init(con: sqlite3.Connection) -> None:
         if cols and "person_id" not in cols:
             con.execute(f"ALTER TABLE {table} ADD COLUMN person_id INTEGER REFERENCES persons(id) ON DELETE SET NULL")
     have = {r[1] for r in con.execute("PRAGMA table_info(persons)")}
-    for col in ("exit_date", "delete_after", "declined"):  # SP-40, SP-45
+    for col in ("exit_date", "delete_after", "declined", "entry_date", "planned_exit"):  # SP-40, SP-45, v1.8
         if col not in have:
             con.execute(f"ALTER TABLE persons ADD COLUMN {col} REAL")
     if "first_name" not in have:  # SP-62: Vor-/Nachname getrennt; Bestand aus dem Namen ableiten (letztes Wort = Nachname)
@@ -92,7 +95,8 @@ def set_exit(con: sqlite3.Connection, pid: int, exit_ts: float, grace_days: floa
 
 def undo_exit(con: sqlite3.Connection, pid: int) -> None:
     with con:
-        n = con.execute("UPDATE persons SET exit_date = NULL, delete_after = NULL, updated = ? WHERE id = ?",
+        n = con.execute("UPDATE persons SET exit_date = NULL, delete_after = NULL, planned_exit = NULL, updated = ? "
+                        "WHERE id = ?",
                         (time.time(), pid)).rowcount
     if not n:
         raise KeyError(pid)
@@ -107,6 +111,40 @@ def set_declined(con: sqlite3.Connection, pid: int, declined: bool, now: float |
         n = con.execute("UPDATE persons SET declined = ?, updated = ? WHERE id = ?", (ts, time.time(), pid)).rowcount
     if not n:
         raise KeyError(pid)
+
+
+def apply_planned_exits(con: sqlite3.Connection, now: float, grace_days: float) -> list[int]:
+    """v1.8: geplante Austritte (aus dem Import, Datum in der Zukunft) am Stichtag wirksam machen."""
+    due = [r[0] for r in con.execute("SELECT id, planned_exit FROM persons WHERE planned_exit IS NOT NULL "
+                                     "AND planned_exit <= ? AND exit_date IS NULL", (now,)).fetchall()]
+    for pid in due:
+        ts = con.execute("SELECT planned_exit FROM persons WHERE id = ?", (pid,)).fetchone()[0]
+        set_exit(con, pid, ts, grace_days)
+    with con:
+        con.execute("UPDATE persons SET planned_exit = NULL WHERE planned_exit IS NOT NULL AND exit_date IS NOT NULL")
+    return due
+
+
+def parse_date(raw: str) -> float | None:
+    """Datum aus Excel/CSV -> Zeitstempel (lokale Mitternacht). Leer -> None, unlesbar -> ValueError.
+    Erkennt 31.12.2026, 31.12.26, 2026-12-31, „2026-12-31 00:00:00“ (Excel-Datumszelle) und Excel-Seriennummern."""
+    import datetime as dt
+    s = (raw or "").strip()
+    if not s:
+        return None
+    if re.fullmatch(r"\d{4,5}(\.0+)?", s):  # Excel-Seriennummer (Zelle als Zahl formatiert)
+        d = dt.date(1899, 12, 30) + dt.timedelta(days=int(float(s)))
+    else:
+        s = s.split(" ")[0].split("T")[0]
+        for fmt in ("%d.%m.%Y", "%d.%m.%y", "%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"):
+            try:
+                d = dt.datetime.strptime(s, fmt).date()
+                break
+            except ValueError:
+                continue
+        else:
+            raise ValueError(f"Datum „{raw}“ nicht lesbar (z. B. 31.12.2026)")
+    return time.mktime(d.timetuple())
 
 
 def exited_ids(con: sqlite3.Connection) -> set[int]:
@@ -162,10 +200,10 @@ def get(con: sqlite3.Connection, pid: int) -> dict | None:
 def search(con: sqlite3.Connection, q: str | None = None, group: str | None = None,
            units: list[str] | tuple[str, ...] | None = None) -> list[dict]:
     """Personen + Portrait-/Einladungsstatus (Anzahl Portraits, neuestes Portrait, offene Einladung).
-    units (SP-42): nur Personen dieser Bereiche (None/leer = alle)."""
+    units (SP-42): nur Personen dieser Bereiche (None = alle; leere Liste = keine, SP-56)."""
     where, args = [], []
-    if units:
-        where.append(f"p.unit IN ({', '.join('?' * len(units))})"); args += list(units)
+    if units is not None:
+        where.append(f"p.unit IN ({', '.join('?' * len(units)) or 'NULL'})"); args += list(units)
     if group:
         where.append("p.grp = ?"); args.append(group)
     if q:
@@ -301,7 +339,12 @@ HEADER_HINTS = {
     "email": ("email", "mail", "emailadresse", "epost"),
     "phone": ("mobile", "mobil", "handy", "natel", "telefon", "phone", "tel", "mobilnummer", "handynummer",
               "whatsapp"),
+    "entry_date": ("eintritt", "eintrittsdatum", "eintrittdatum", "eintrittam", "startdatum", "beginn", "arbeitsbeginn",
+                   "entrydate", "startdate", "hiredate", "einzug", "einzugsdatum", "eintrittper"),
+    "exit_date": ("austritt", "austrittsdatum", "austrittdatum", "austrittam", "enddatum", "ende", "exitdate",
+                  "enddate", "terminationdate", "auszug", "auszugsdatum", "austrittper", "vertragsende"),
 }
+_ALL_HINTS = {h for hs in HEADER_HINTS.values() for h in hs}
 
 
 def _key(h: str) -> str:
@@ -310,7 +353,7 @@ def _key(h: str) -> str:
 
 def suggest_mapping(headers: list[str]) -> dict[str, int | None]:
     """Feld -> Spaltenindex (oder None) aus den Überschriften raten."""
-    mapping: dict[str, int | None] = dict.fromkeys(FIELDS)
+    mapping: dict[str, int | None] = dict.fromkeys(IMPORT_FIELDS)
     keys = [_key(h) for h in headers]
     for field, hints in HEADER_HINTS.items():
         for i, k in enumerate(keys):
@@ -321,14 +364,43 @@ def suggest_mapping(headers: list[str]) -> dict[str, int | None]:
 
 
 def read_table(data: bytes, filename: str) -> tuple[list[str], list[list[str]]]:
-    """CSV oder XLSX -> (Überschriften, Zeilen). Erste nicht-leere Zeile = Überschriften."""
+    """CSV oder XLSX -> (Überschriften, Zeilen); siehe ``read_table_lines``."""
+    headers, rows, _lines = read_table_lines(data, filename)
+    return headers, rows
+
+
+def _header_index(rows: list[list[str]]) -> int:
+    """v1.8: Titelzeilen vor den Spaltenüberschriften überspringen. Gesucht wird in den ersten 30 Zeilen die Zeile
+    mit den meisten bekannten Überschriften (mind. 2); sonst gilt wie bisher die erste Zeile."""
+    best, best_score = 0, 1
+    for i, r in enumerate(rows[:30]):
+        score = sum(1 for c in r if _key(c) in _ALL_HINTS)
+        if score > best_score:
+            best, best_score = i, score
+    return best
+
+
+def _cell(v) -> str:
+    import datetime as dt
+    if v is None:
+        return ""
+    if isinstance(v, dt.datetime | dt.date):  # Excel-Datumszelle -> ISO, parse_date versteht das
+        return v.strftime("%Y-%m-%d")
+    if isinstance(v, float) and v.is_integer():  # 4711.0 -> "4711" (Nummern aus Excel)
+        return str(int(v))
+    return str(v).strip()
+
+
+def read_table_lines(data: bytes, filename: str) -> tuple[list[str], list[list[str]], list[int]]:
+    """CSV oder XLSX -> (Überschriften, Datenzeilen, Zeilennummern in der Datei). Leere Zeilen fallen weg;
+    Titelzeilen oberhalb der Überschriften werden erkannt und übersprungen (``_header_index``)."""
     if filename.lower().endswith((".xlsx", ".xlsm")):
         from openpyxl import load_workbook
         try:
             ws = load_workbook(io.BytesIO(data), read_only=True, data_only=True).active
         except Exception as exc:  # noqa: BLE001 – kaputte/fremde Datei -> verständliche Meldung
             raise ValueError(f"Excel-Datei nicht lesbar: {exc}") from exc
-        rows = [["" if c is None else str(c).strip() for c in r] for r in ws.iter_rows(values_only=True)]
+        rows = [[_cell(c) for c in r] for r in ws.iter_rows(values_only=True)]
     else:
         for enc in ("utf-8-sig", "cp1252"):
             try:
@@ -341,12 +413,14 @@ def read_table(data: bytes, filename: str) -> tuple[list[str], list[list[str]]]:
         except csv.Error:  # z. B. nur eine Spalte -> Trennzeichen schätzen (eigene Klasse, csv.excel nicht ändern)
             dialect = type("Guess", (csv.excel,), {"delimiter": ";" if text.count(";") >= text.count(",") else ","})
         rows = [[c.strip() for c in r] for r in csv.reader(io.StringIO(text), dialect)]
-    rows = [r for r in rows if any(c for c in r)]
-    if not rows:
+    numbered = [(n, r) for n, r in enumerate(rows, start=1) if any(c for c in r)]
+    if not numbered:
         raise ValueError("Die Datei enthält keine Daten.")
-    width = max(len(r) for r in rows)
-    rows = [r + [""] * (width - len(r)) for r in rows]
-    return rows[0], rows[1:]
+    width = max(len(r) for _n, r in numbered)
+    lines = [n for n, _r in numbered]
+    rows = [r + [""] * (width - len(r)) for _n, r in numbered]
+    h = _header_index(rows)
+    return rows[h], rows[h + 1:], lines[h + 1:]
 
 
 def _group_value(raw: str, default: str) -> str:
@@ -358,11 +432,46 @@ def _group_value(raw: str, default: str) -> str:
     return default
 
 
+def _apply_dates(con: sqlite3.Connection, pid: int | None, current: dict, entry_ts: float | None,
+                 exit_ts: float | None, now: float, grace_days: float, dry_run: bool, stats: dict) -> bool:
+    """Eintritt/Austritt einer Importzeile übernehmen (v1.8). Gibt zurück, ob sich etwas ändert."""
+    changed = False
+    if entry_ts is not None and current.get("entry_date") != entry_ts:
+        changed = True
+        stats["entries"] += 1
+        if not dry_run:
+            with con:
+                con.execute("UPDATE persons SET entry_date = ?, updated = ? WHERE id = ?", (entry_ts, now, pid))
+    if exit_ts is not None:
+        if exit_ts <= now:
+            if current.get("exit_date") != exit_ts:
+                changed = True
+                stats["exits"] += 1
+                if exit_ts + grace_days * 86400 <= now:  # Nachfrist schon vorbei -> nächster Lauf löscht
+                    stats["exits_delete_now"] = stats.get("exits_delete_now", 0) + 1
+                if not dry_run:
+                    set_exit(con, pid, exit_ts, grace_days)
+                    with con:
+                        con.execute("UPDATE persons SET planned_exit = NULL WHERE id = ?", (pid,))
+        elif current.get("planned_exit") != exit_ts and not current.get("exit_date"):
+            changed = True
+            stats["planned_exits"] += 1
+            if not dry_run:
+                with con:
+                    con.execute("UPDATE persons SET planned_exit = ?, updated = ? WHERE id = ?", (exit_ts, now, pid))
+    return changed
+
+
 def import_rows(con: sqlite3.Connection, rows: list[list[str]], mapping: dict[str, int | None],
-                default_group: str, dry_run: bool = False, full_sync: bool = False) -> dict:
+                default_group: str, dry_run: bool = False, full_sync: bool = False,
+                lines: list[int] | None = None, grace_days: float = 30, now: float | None = None) -> dict:
     """Zeilen importieren (neu/aktualisieren). Rückgabe: Zähler + Fehler je Zeile (Zeilennummer wie in der Datei).
     full_sync (SP-40): Datei ist die vollständige Liste der betroffenen Gruppe(n) -> ``missing`` enthält aktive
-    Personen dieser Gruppen, die in der Datei fehlen – nur als VORSCHLAG für einen Austritt, nie automatisch."""
+    Personen dieser Gruppen, die in der Datei fehlen – nur als VORSCHLAG für einen Austritt, nie automatisch.
+    Eintritt/Austritt (v1.8): leere Zellen ändern nichts. Austritt in der Vergangenheit/heute -> sofort vermerkt
+    (Löschung nach ``grace_days`` ab Austrittsdatum, wie im Verzeichnis); in der Zukunft -> geplant, der Scheduler
+    vermerkt ihn am Stichtag (``apply_planned_exits``). ``lines`` = Zeilennummern in der Datei (Fehlermeldungen)."""
+    now = time.time() if now is None else now
     if default_group not in GROUPS:
         raise ValueError(f"Gruppe muss eine von {GROUPS} sein")
     if mapping.get("name") is None and mapping.get("last_name") is None:
@@ -384,11 +493,12 @@ def import_rows(con: sqlite3.Connection, rows: list[list[str]], mapping: dict[st
         if not p["external_id"]:
             k = (norm(p["name"]), p["group"])
             by_name[k] = None if k in by_name else p
-    stats = {"created": 0, "updated": 0, "unchanged": 0, "errors": []}
+    stats = {"created": 0, "updated": 0, "unchanged": 0, "errors": [], "exits": 0, "planned_exits": 0, "entries": 0}
     seen: set[str] = set()
     matched: set[int] = set()
     groups_in_file: set[str] = set()
-    for n, row in enumerate(rows, start=2):
+    for idx, row in enumerate(rows):
+        n = lines[idx] if lines else idx + 2
         first, last = col(row, "first_name"), col(row, "last_name")
         if not last:  # nur eine Namensspalte (ggf. + Vorname) -> aufteilen
             f2, last = split_name(col(row, "name"))
@@ -404,6 +514,7 @@ def import_rows(con: sqlite3.Connection, rows: list[list[str]], mapping: dict[st
             _validate(name, rec["group"], rec["email"], rec["phone"])
             if not clean_number(rec["external_id"]):
                 raise ValueError("Nummer fehlt")
+            entry_ts, exit_ts = parse_date(col(row, "entry_date")), parse_date(col(row, "exit_date"))
             key = rec["external_id"] or rec["email"].lower() or f"{norm(name)}|{group}"
             if key in seen:
                 raise ValueError("doppelt in der Datei")
@@ -415,16 +526,17 @@ def import_rows(con: sqlite3.Connection, rows: list[list[str]], mapping: dict[st
             if match is not None:
                 matched.add(match["id"])
             if match is None:
-                if not dry_run:
-                    create(con, **rec, require_number=True)
+                pid = create(con, **rec, require_number=True) if not dry_run else None
                 stats["created"] += 1
+                _apply_dates(con, pid, {}, entry_ts, exit_ts, now, grace_days, dry_run, stats)
             else:
                 # Leere Zellen überschreiben vorhandene Angaben nicht
                 changes = {k: v for k, v in rec.items() if v and str(match.get(k) or "") != v}
                 if match["external_id"] and changes.get("external_id"):
                     raise ValueError(f"Nummer passt nicht zur Person ({match['external_id']})")
-                if changes:
-                    if not dry_run:
+                changed_dates = _apply_dates(con, match["id"], match, entry_ts, exit_ts, now, grace_days, dry_run, stats)
+                if changes or changed_dates:
+                    if not dry_run and changes:
                         update(con, match["id"], **changes)
                     stats["updated"] += 1
                 else:

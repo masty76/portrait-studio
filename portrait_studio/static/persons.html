@@ -160,7 +160,8 @@
 <script src="/app.js?v=53"></script>
 <script>
 const FIELD_LABEL = { name: 'Name (ganz)', first_name: 'Vorname', last_name: 'Nachname', group: 'Gruppe',
-  external_id: 'Nummer (Pflicht)', unit: 'Abteilung / Bereich', email: 'E-Mail', phone: 'Mobil / WhatsApp' };
+  external_id: 'Nummer (Pflicht)', unit: 'Abteilung / Bereich', email: 'E-Mail', phone: 'Mobil / WhatsApp',
+  entry_date: 'Eintrittsdatum', exit_date: 'Austrittsdatum' };  // v1.8
 const CH = { mail: 'E-Mail', whatsapp: 'WhatsApp', link: 'Link' };
 let all = [], items = [], unitSel = new Set(), sortKey = 'last_name', sortDir = 1, isAdmin = false, canEdit = false, editing = null, impFile = null, impPrev = null;
 
@@ -261,6 +262,9 @@ function render() {
     if (p.open_invites) status.push(' ', el('span', { className: 'badge', textContent: 'Link offen' }));
     if (p.exit_date) status.push(el('div', {}, el('span', { className: 'badge off',
       textContent: `ausgetreten ${fmtDate(p.exit_date, false)} · Löschung ${fmtDate(p.delete_after, false)}` })));
+    // v1.8: Eintritt in der Zukunft / geplanter Austritt (aus dem Import)
+    if (p.entry_date && p.entry_date * 1000 > Date.now()) status.push(el('div', {}, el('span', { className: 'badge', textContent: 'Eintritt ' + fmtDate(p.entry_date, false) })));
+    if (p.planned_exit && !p.exit_date) status.push(el('div', {}, el('span', { className: 'badge pend', textContent: 'Austritt geplant ' + fmtDate(p.planned_exit, false) })));
     if (p.stale) status.push(' ', el('span', { className: 'badge pend', textContent: 'Foto veraltet',
       title: 'neuestes freigegebenes Foto vom ' + fmtDate(p.latest_approved, false) }));
     if (p.declined) status.push(el('div', {}, el('span', { className: 'badge off', textContent: 'verzichtet auf Foto',
@@ -413,8 +417,13 @@ $('#p-delete').onclick = async () => {
 
 // --- Import (Admin) ---
 $('#imp-file').addEventListener('change', async () => {
-  impFile = $('#imp-file').files[0];
-  if (!impFile) return;
+  const picked = $('#imp-file').files[0];
+  if (!picked) return;
+  // v1.8: Datei EINMAL einlesen und nur diese Kopie senden. Sonst bricht der Browser mit „Failed to fetch“ ab, wenn
+  // die Datei zwischen Vorschau und Import gespeichert wurde (z. B. noch in Excel offen).
+  try { impFile = new File([await picked.arrayBuffer()], picked.name, { type: picked.type }); }
+  catch { return say($('#imp-msg'), 'err', 'Datei konnte nicht gelesen werden – ist sie noch in einem anderen Programm geöffnet?'); }
+  $('#imp-file').value = '';  // dieselbe Datei kann erneut gewählt werden (nach dem Ändern in Excel)
   $('#imp-label').textContent = '📎 ' + impFile.name;
   const fd = new FormData(); fd.append('file', impFile);
   try {
@@ -428,7 +437,8 @@ $('#imp-file').addEventListener('change', async () => {
     $('#pv-head').replaceChildren(el('tr', {}, ...impPrev.headers.map(h => el('th', { textContent: h }))));
     $('#pv-body').replaceChildren(...impPrev.rows.map(r => el('tr', {}, ...r.map(c => el('td', { textContent: c })))));
     $('#imp-step2').hidden = false;
-    say($('#imp-msg'), 'muted', `${impPrev.total} Zeilen gefunden (Vorschau: erste ${impPrev.rows.length}). Zuordnung prüfen, dann Probelauf.`);
+    say($('#imp-msg'), 'muted', (impPrev.header_line > 1 ? `Überschriften in Zeile ${impPrev.header_line} erkannt (Titelzeilen darüber übersprungen). ` : '') +
+      `${impPrev.total} Zeilen gefunden (Vorschau: erste ${impPrev.rows.length}). Zuordnung prüfen, dann Probelauf.`);
   } catch (e) { say($('#imp-msg'), 'err', e.message); }
 });
 async function runImport(dry) {
@@ -440,7 +450,10 @@ async function runImport(dry) {
     const r = await api('/api/persons/import', { method: 'POST', body: fd });
     const box = [el('p', { className: r.errors.length ? 'warn' : 'ok',
       textContent: `${dry ? 'Probelauf: würde ' : ''}${r.created} neu, ${r.updated} aktualisiert, ${r.unchanged} unverändert, ${r.errors.length} Fehler` +
-                   (r.linked_portraits ? `, ${r.linked_portraits} vorhandene Portraits zugeordnet` : '') + '.' })];
+                   (r.linked_portraits ? `, ${r.linked_portraits} vorhandene Portraits zugeordnet` : '') +
+                   (r.entries ? `, ${r.entries} Eintrittsdaten` : '') + (r.exits ? `, ${r.exits} Austritte vermerkt` : '') +
+                   (r.planned_exits ? `, ${r.planned_exits} Austritte geplant (wirken am Stichtag)` : '') + '.' })];
+    if (r.exits_delete_now) box.push(el('p', { className: 'warn', textContent: `Achtung: Bei ${r.exits_delete_now} Person(en) liegt der Austritt länger als die Nachfrist zurück – sie werden samt Portraits beim nächsten Hintergrundlauf gelöscht.` }));
     if (r.errors.length) box.push(el('ul', { className: 'tips' }, ...r.errors.slice(0, 50).map(x =>
       el('li', { textContent: `Zeile ${x.row}${x.name ? ' (' + x.name + ')' : ''}: ${x.error}` }))));
     // SP-40: HR-Abgleich – nur Vorschlag, Admin bestätigt

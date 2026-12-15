@@ -32,7 +32,7 @@ def anon(tmp_path, monkeypatch, fake_seg):
 
 def restrict(name: str = "anna", units: tuple[str, ...] = ("Testbereich",)) -> None:
     """SP-42: Konto auf Bereiche einschränken -> sieht nur eigene Uploads + Personen dieser Bereiche.
-    (Ohne Bereiche sieht ein Konto alles – Q13.)"""
+    (Ohne Bereiche sieht ein Nicht-Admin-Konto nur eigene Uploads – SP-56/Q13.)"""
     con = auth.connect(api.AUTH_DB)
     uid = next(u["id"] for u in auth.list_users(con) if u["username"] == name)
     auth.admin_update(con, uid, units=list(units))

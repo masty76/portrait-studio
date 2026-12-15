@@ -364,7 +364,11 @@ def test_invite_lands_in_gallery(client, astronaut_bytes, monkeypatch, tmp_path)
     from portrait_studio import invites
     monkeypatch.setattr(invites, "BLOCKING", set())
     monkeypatch.setattr(api, "INVITE_DRAFTS", tmp_path / "invites")
-    dir_person("Eva Einladung")
+    # SP-56: einladendes Konto braucht den Bereich der Person
+    con = auth.connect(api.AUTH_DB)
+    anna = con.execute("SELECT id FROM users WHERE username = 'anna'").fetchone()[0]
+    auth.admin_update(con, anna, units=["Haus A"])
+    dir_person("Eva Einladung", unit="Haus A")
     link = client.post("/api/invites", json={"person": "Eva Einladung"}).json()["link"]
     g = TestClient(api.app, headers={"X-Invite-Token": link.split("#")[1]})
     g.post("/api/invite/photo", files={"file": ("a.png", astronaut_bytes, "image/png")})

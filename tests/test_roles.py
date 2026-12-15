@@ -30,7 +30,7 @@ def new_user(admin, name, role="editor", units=()):
 def test_role_matrix_viewer(admin, astronaut_bytes):
     pid = admin.post("/api/persons", json={"external_id": nr(), "name": "Erika", "unit": "Haus A"}).json()["id"]
     port = admin.post("/api/process", files={"file": ("a.png", astronaut_bytes)}, data={"person_id": pid}).json()["id"]
-    v = new_user(admin, "vera", "viewer")
+    v = new_user(admin, "vera", "viewer", ["Haus A"])  # SP-56: ohne Bereich sähe sie nichts
     assert v.get("/api/me").json()["role"] == "viewer"
     # erlaubt: ansehen, exportieren, drucken, Übersicht
     assert v.get("/api/portraits").json()["portraits"][0]["id"] == port
@@ -70,9 +70,17 @@ def test_units_visibility(admin, astronaut_bytes):
     assert [r["status"] for r in res] == ["ok", "error"]
     s = u.get("/api/stats").json()
     assert s["groups"]["mitarbeitende"]["total"] == 1 and s["portraits_total"] == 2
-    # Konto ohne Bereiche sieht alles (Q13)
-    alle = new_user(admin, "alle", "editor")
-    assert len(alle.get("/api/portraits").json()["portraits"]) == 3
+    # SP-56 (Q13): Konto ohne Bereiche sieht NUR die eigenen Uploads – keine Personen, keine fremden Bilder
+    leer = new_user(admin, "leer", "editor")
+    assert leer.get("/api/portraits").json()["portraits"] == []
+    assert leer.get("/api/persons").json()["persons"] == []
+    assert leer.get(f"/api/portraits/{pa}/image?w=100").status_code == 404
+    assert leer.post("/api/persons/invite", json={"ids": [a], "channel": "link"}).json()["results"][0]["status"] == "error"
+    mine = leer.post("/api/process", files={"file": ("a.png", astronaut_bytes)}, data={"person": "Eigen"}).json()["id"]
+    assert {p["id"] for p in leer.get("/api/portraits").json()["portraits"]} == {mine}
+    assert leer.get("/api/requests").json()["requests"] == []
+    # Admin sieht immer alles
+    assert len(admin.get("/api/portraits").json()["portraits"]) == 4
 
 
 def test_admin_sets_role_and_units(admin):

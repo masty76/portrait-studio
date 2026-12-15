@@ -11,7 +11,8 @@ Bausteine:
 - Profil (Anzeigename, E-Mail, Passwort ändern) und Admin-Funktionen per Benutzer-ID (SP-23); Schutz davor,
   dass der letzte aktive Admin entfernt/gesperrt/herabgestuft wird.
 - Rollen (SP-42): admin (alles), editor (aufnehmen, einladen, freigeben, exportieren), viewer (nur ansehen,
-  exportieren, drucken). Sichtbarkeit: ``users.units`` = Liste von Abteilungen/Wohnbereichen; leer = alles.
+  exportieren, drucken). Sichtbarkeit: ``users.units`` = Liste von Abteilungen/Wohnbereichen; leer = nur eigene
+  Uploads (SP-56); Admins sehen immer alles.
 Grenzen: Rate-Limits gehen bei Neustart verloren (bewusst einfach); keine Passwort-Reset-Mail (-> SP-24).
 """
 from __future__ import annotations
@@ -61,7 +62,7 @@ class User:
     id: int
     username: str
     role: str
-    units: tuple[str, ...] = ()   # SP-42: sichtbare Bereiche; leer = alle
+    units: tuple[str, ...] = ()   # SP-42: sichtbare Bereiche; leer = nur eigene Uploads (SP-56), Admin = alles
     totp: bool = False            # SP-42c: Zwei-Faktor-Anmeldung eingerichtet
 
     @property
@@ -74,7 +75,9 @@ class User:
         return self.role in ("admin", "editor")
 
     def sees_all(self) -> bool:
-        return self.is_admin or not self.units
+        """SP-56 (Q13, 2026-12-13): „alles“ nur für Admins. Konten ohne Bereich sehen NICHTS außer den eigenen
+        Uploads (deny by default, OWASP Authorization Cheat Sheet) – früher sahen sie alles."""
+        return self.is_admin
 
     def public(self) -> dict:
         return {"id": self.id, "username": self.username, "role": self.role, "units": list(self.units),
