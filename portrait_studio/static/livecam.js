@@ -7,7 +7,12 @@
 // Auslösen erzeugt ein JPEG in voller Kameraauflösung und übergibt es wie ein normales Foto (onCapture(file)).
 // Keine Bilder verlassen den Browser, bevor ausgelöst und bestätigt wurde.
 //
-// Reine Funktion framingHints() ist mit node getestet (tests/test_precheck_js.py).
+// Objektiv (v1.9.0): Handys mit mehreren Rückkameras liefern bei facingMode "environment" oft das Ultraweitwinkel
+// (verzerrt Gesichter). Nach der Kamera-Freigabe (erst dann kennt der Browser die Namen) wählt pickLens() die
+// Hauptkamera; „Objektiv wechseln“ schaltet durch alle Rückkameras, die Wahl merkt sich der Browser (localStorage).
+// Unterstützt die Kamera Zoom und steht sie unter 1×, wird 1× eingestellt.
+//
+// Reine Funktionen framingHints(), backCameras(), pickLens() sind mit node getestet (tests/test_livecam_js.py).
 (function () {
   // Zielbereich für das Gesicht im Bild (Anteile der Bildhöhe/-breite): Kopf + Schultern wie im Portrait
   const F = { cxMin: 0.38, cxMax: 0.62, cyMin: 0.25, cyMax: 0.50, hMin: 0.22, hMax: 0.45 };
@@ -29,13 +34,34 @@
     return out;
   }
 
+  // Rückkameras aus enumerateDevices(): Videoeingänge ohne Frontkamera-Namen. Ohne Namen (keine Freigabe) -> alle.
+  const FRONT = /front|user|vorder|facing front|selfie|facetime/i;
+  function backCameras(devices) {
+    return (devices || []).filter(d => d.kind === 'videoinput' && !FRONT.test(d.label || ''));
+  }
+
+  // Hauptkamera wählen: gemerkte Wahl > Name ohne Ultraweitwinkel/Tele/Makro/Tiefe, kleinste Kameranummer
+  // (Android "camera2 0, facing back" = Hauptkamera; iOS "Back Camera"/"Rückkamera"). Rückgabe: deviceId oder ''.
+  const AVOID = /ultra|0[.,]5|weitwinkel|wide angle|tele|zoom|macro|makro|depth|tiefe|infrared|ir camera/i;
+  const VIRTUAL = /dual|triple/i;   // iOS-Sammelkameras: können auf 0,5× starten -> nur, wenn nichts Besseres da ist
+  function pickLens(cams, saved) {
+    if (!cams || !cams.length) return '';
+    if (saved && cams.some(c => c.deviceId === saved)) return saved;
+    // letzte Zahl im Namen ("camera2 0, facing back" -> 0); ohne Zahl hinten anstellen
+    const num = (l) => { const m = /(\d+)(?!.*\d)/.exec(l || ''); return m ? +m[1] : 99; };
+    const score = (c) => (AVOID.test(c.label) ? 100 : 0) + (VIRTUAL.test(c.label) ? 50 : 0) + num(c.label);
+    return cams.slice().sort((a, b) => score(a) - score(b))[0].deviceId;
+  }
+
   function supported() {
     return typeof window !== 'undefined' && window.isSecureContext && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   }
 
   // container: leeres Element. onCapture(file) bekommt das Foto, onClose() beim Abbrechen.
   async function start(container, onCapture, onClose) {
-    let facing = 'environment', stream = null, timer = null, busy = false;
+    let facing = 'environment', stream = null, timer = null, busy = false, cams = [], lens = '';
+    const KEY = 'livecamLens';
+    const saved = () => { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
     const detector = ('FaceDetector' in window) ? new window.FaceDetector({ fastMode: true, maxDetectedFaces: 2 }) : null;
     const mk = (tag, props = {}) => Object.assign(document.createElement(tag), props);
     const wrap = mk('div', { className: 'livecam' });
@@ -45,10 +71,11 @@
     const hint = mk('p', { className: 'livecam-hint', textContent: 'Kamera wird gestartet …' });
     const shoot = mk('button', { type: 'button', textContent: '📸 Auslösen' });
     const flip = mk('button', { type: 'button', className: 'secondary', textContent: '🔄 Kamera wechseln' });
+    const lensBtn = mk('button', { type: 'button', className: 'secondary', textContent: '🔭 Objektiv wechseln', hidden: true });
     const cancel = mk('button', { type: 'button', className: 'secondary', textContent: 'Abbrechen' });
     const stage = mk('div', { className: 'livecam-stage' });
     stage.append(video, frame);
-    wrap.append(stage, hint, shoot, flip, cancel);
+    wrap.append(stage, hint, shoot, lensBtn, flip, cancel);
     container.replaceChildren(wrap);
 
     const small = mk('canvas');
@@ -59,10 +86,46 @@
       if (stream) stream.getTracks().forEach(t => t.stop());
       stream = null;
     }
+    const size = { width: { ideal: 1920 }, height: { ideal: 1440 } };
+    async function getStream() {
+      if (facing === 'environment' && lens) {
+        try { return await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: lens }, ...size }, audio: false }); }
+        catch (e) { lens = ''; }   // Kamera weg/gesperrt -> Standard
+      }
+      return navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, ...size }, audio: false });
+    }
+    // Nach der ersten Freigabe Rückkameras ermitteln und, falls der Browser nicht die Hauptkamera gewählt hat, wechseln.
+    async function chooseLens() {
+      if (facing !== 'environment' || !navigator.mediaDevices.enumerateDevices) return false;
+      try { cams = backCameras(await navigator.mediaDevices.enumerateDevices()); } catch (e) { cams = []; }
+      lensBtn.hidden = cams.length < 2;
+      if (lens || cams.length < 2) return false;
+      const want = pickLens(cams, saved());
+      const cur = stream && stream.getVideoTracks()[0] && stream.getVideoTracks()[0].getSettings().deviceId;
+      if (!want || want === cur) { lens = cur || want; return false; }
+      lens = want;
+      return true;
+    }
+    // Steht die Kamera auf < 1× Zoom (Weitwinkel), auf 1× stellen – wo der Browser Zoom kann.
+    async function zoomOne() {
+      const t = stream && stream.getVideoTracks()[0];
+      const cap = t && t.getCapabilities ? t.getCapabilities() : {};
+      const cur = t && t.getSettings ? t.getSettings().zoom : undefined;
+      if (cap.zoom && cap.zoom.min < 1 && cap.zoom.max >= 1 && cur !== undefined && cur < 1) {
+        try { await t.applyConstraints({ advanced: [{ zoom: 1 }] }); } catch (e) { /* optional */ }
+      }
+    }
+    function lensLabel() {
+      const i = cams.findIndex(c => c.deviceId === lens);
+      lensBtn.textContent = '🔭 Objektiv wechseln' + (i >= 0 ? ` (${i + 1}/${cams.length})` : '');
+    }
     async function open() {
       stop();
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+        stream = await getStream();
+        if (await chooseLens()) { stop(); stream = await getStream(); }
+        await zoomOne();
+        lensLabel();
       } catch (e) {
         hint.textContent = 'Kamera nicht verfügbar (' + (e.name || 'Fehler') + '). Bitte „Abbrechen“ und Foto normal aufnehmen.';
         hint.className = 'livecam-hint err';
@@ -108,11 +171,18 @@
         onCapture(new File([blob], 'kamera.jpg', { type: 'image/jpeg' }));
       }, 'image/jpeg', 0.92);
     };
-    flip.onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; open(); };
+    lensBtn.onclick = () => {
+      if (cams.length < 2) return;
+      const i = cams.findIndex(c => c.deviceId === lens);
+      lens = cams[(i + 1) % cams.length].deviceId;
+      try { localStorage.setItem(KEY, lens); } catch (e) { /* privat-Modus */ }
+      open();
+    };
+    flip.onclick = () => { lensBtn.hidden = true; facing = facing === 'environment' ? 'user' : 'environment'; open(); };
     cancel.onclick = () => { stop(); container.replaceChildren(); if (onClose) onClose(); };
     await open();
   }
 
-  if (typeof window !== 'undefined') window.livecam = { supported, start, framingHints };
-  if (typeof module !== 'undefined') module.exports = { framingHints, F };
+  if (typeof window !== 'undefined') window.livecam = { supported, start, framingHints, backCameras, pickLens };
+  if (typeof module !== 'undefined') module.exports = { framingHints, backCameras, pickLens, F };
 })();

@@ -62,7 +62,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 |---|---|---|
 | AU-01 | Person aus dem Verzeichnis wählen (Suche Name/Nummer, Tastatur) oder per Link `/?person=<id>` vorwählen | ✔ 1.0 (SP-62) |
 | AU-02 | **Ausnahme:** neue Person nur mit Vor-/Nachname erfassen → wird nach erfolgreicher Verarbeitung im Verzeichnis angelegt; Nummer wird später nachgetragen oder beim Import über den Namen verknüpft | ✔ 1.0 (SP-62) |
-| AU-03 | Kamera (Rückkamera), Datei/Galerie, Live-Kamera mit Führung (HTTPS) | ✔ 1.0 (SP-09) |
+| AU-03 | Kamera (Rückkamera), Datei/Galerie, Live-Kamera mit Führung (HTTPS); Live-Kamera startet auf der Hauptkamera (kein Ultraweitwinkel), Objektiv wählbar | ✔ 1.0 (SP-09), Objektiv 1.9.0 |
 | AU-04 | Vorprüfung im Browser (Schärfe, Helligkeit, Gesicht) vor dem Upload | ✔ 1.0 (SP-21) |
 | AU-05 | HEIC-Fotos (iPhone) | ✔ 1.0 |
 | AU-06 | Kiosk-/Fotobox-Modus (Tablet am Empfang) | ○ SP-59 |

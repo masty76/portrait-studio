@@ -7,6 +7,12 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 ### Geplant
 - SP-57 Standard-Avatar, SP-69 AI-Act-Nachweis für alle Ausgabewege, SP-72 Barrierefreiheit Aufnahme.
 
+## [1.9.0] – 2026-12-15
+### Neu
+- **Live-Kamera wählt die Hauptkamera**: Auf Handys mit mehreren Rückkameras startet sie nicht mehr im
+  Ultraweitwinkel (verzerrte Gesichter), sondern auf der normalen Kamera; ein auf 0,5× stehender Zoom wird auf 1×
+  gestellt. Neuer Knopf „🔭 Objektiv wechseln“ schaltet durch alle Rückkameras; die Wahl merkt sich der Browser.
+
 ## [1.8.0] – 2026-12-15
 ### Behoben
 - **Excel-Import „Failed to fetch“**: Die Datei wird beim Auswählen einmal eingelesen; Vorschau und Import nutzen diese
