@@ -47,7 +47,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS persons_extid ON persons(external_id) WHERE ex
 """
 _COLS = ("id", "name", "first_name", "last_name", "grp", "external_id", "unit", "email", "phone", "created", "updated",
          "last_invited", "last_invite_channel", "exit_date", "delete_after", "declined",
-         "entry_date", "planned_exit")  # v1.8: Eintritt; künftiger Austritt (wirkt am Stichtag, Scheduler)
+         "entry_date", "planned_exit",  # v1.8: Eintritt; künftiger Austritt (wirkt am Stichtag, Scheduler)
+         "avatar")  # SP-57: gewählter Standard-Avatar bei Verzicht ('' = keiner, sonst f/m/n, siehe avatar.KINDS)
 
 
 def init(con: sqlite3.Connection) -> None:
@@ -61,6 +62,8 @@ def init(con: sqlite3.Connection) -> None:
     for col in ("exit_date", "delete_after", "declined", "entry_date", "planned_exit"):  # SP-40, SP-45, v1.8
         if col not in have:
             con.execute(f"ALTER TABLE persons ADD COLUMN {col} REAL")
+    if "avatar" not in have:  # SP-57
+        con.execute("ALTER TABLE persons ADD COLUMN avatar TEXT NOT NULL DEFAULT ''")
     if "first_name" not in have:  # SP-62: Vor-/Nachname getrennt; Bestand aus dem Namen ableiten (letztes Wort = Nachname)
         con.execute("ALTER TABLE persons ADD COLUMN first_name TEXT NOT NULL DEFAULT ''")
         con.execute("ALTER TABLE persons ADD COLUMN last_name TEXT NOT NULL DEFAULT ''")
@@ -103,12 +106,23 @@ def undo_exit(con: sqlite3.Connection, pid: int) -> None:
 
 
 # --- "Kein Foto" (SP-45) ---------------------------------------------------------------------------
-def set_declined(con: sqlite3.Connection, pid: int, declined: bool, now: float | None = None) -> None:
+AVATARS = ("", "f", "m", "n")  # SP-57: kein Avatar / weiblich / männlich / neutral (Zeichnung in avatar.py)
+
+
+def set_declined(con: sqlite3.Connection, pid: int, declined: bool, now: float | None = None,
+                 avatar: str | None = None) -> None:
     """Verzicht vermerken/aufheben. Verzichtende werden nicht erinnert und nicht als "veraltet" eingeladen;
-    ein neuer Link durch die Verwaltung bleibt möglich (Person kann es sich anders überlegen)."""
+    ein neuer Link durch die Verwaltung bleibt möglich (Person kann es sich anders überlegen).
+    avatar (SP-57): beim Verzicht gewählter Standard-Avatar (None = unverändert). Aufheben löscht die Wahl."""
+    if avatar is not None and avatar not in AVATARS:
+        raise ValueError("Avatar muss f, m, n oder leer sein")
     ts = (time.time() if now is None else now) if declined else None
     with con:
-        n = con.execute("UPDATE persons SET declined = ?, updated = ? WHERE id = ?", (ts, time.time(), pid)).rowcount
+        # erneutes Vermerken (z. B. nur Avatar ändern) lässt das ursprüngliche Verzichtsdatum stehen
+        n = con.execute("UPDATE persons SET declined = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(declined, ?) END, "
+                        "updated = ? WHERE id = ?", (ts, ts, time.time(), pid)).rowcount
+        if n and (not declined or avatar is not None):
+            con.execute("UPDATE persons SET avatar = ? WHERE id = ?", (avatar if declined else "", pid))
     if not n:
         raise KeyError(pid)
 

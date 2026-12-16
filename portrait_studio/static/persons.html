@@ -17,6 +17,7 @@
   .bar > input, .bar > select { flex: 1 1 150px; width:auto; }
   .bar button { width:auto; margin:0; padding:10px 14px; }
   td img { width:44px; height:55px; object-fit:cover; border-radius:6px; display:block; background:var(--sunken); }
+  td img.avatar { outline: 2px dashed var(--muted, #94a3b8); outline-offset: -2px; } /* SP-57: Avatar ≠ Foto */
   td .ph { width:44px; height:55px; border-radius:6px; background:var(--sunken); display:flex; align-items:center;
     justify-content:center; color:var(--muted); font-size:1.2rem; }
   thead tr.filters th { background: var(--card); padding: 6px 4px; text-transform: none; letter-spacing: 0; }
@@ -269,7 +270,11 @@ function render() {
       title: 'neuestes freigegebenes Foto vom ' + fmtDate(p.latest_approved, false) }));
     if (p.declined) status.push(el('div', {}, el('span', { className: 'badge off', textContent: 'verzichtet auf Foto',
       title: 'seit ' + fmtDate(p.declined, false) + ' – keine Erinnerungen' }), ' ',
-      canEdit ? el('button', { type: 'button', className: 'small secondary', textContent: 'aufheben', onclick: () => setDeclined(p, false) }) : null));
+      canEdit ? el('button', { type: 'button', className: 'small secondary', textContent: 'aufheben', onclick: () => setDeclined(p, false) }) : null),
+      // SP-57: Avatar-Wahl (von der Person beim Verzicht gewählt oder hier nachgetragen)
+      el('div', {}, canEdit ? el('select', { className: 'small', 'aria-label': 'Avatar für ' + p.name, onchange: (e) => setAvatar(p, e.target.value) },
+        ...Object.entries(AVATAR_LABEL).map(([v, t]) => el('option', { value: v, textContent: t, selected: (p.avatar || '') === v })))
+        : el('span', { className: 'muted', textContent: AVATAR_LABEL[p.avatar || ''] })));
     else if (canEdit && !p.exit_date && !p.latest_approved) status.push(' ', el('button', { type: 'button', className: 'small secondary',
       textContent: 'kein Foto', title: 'Person verzichtet auf ein Foto (keine Erinnerungen, offene Links werden ungültig)',
       onclick: () => setDeclined(p, true) }));
@@ -289,7 +294,10 @@ function render() {
     act.append(isAdmin ? iconBtn('edit', 'gray', 'Person bearbeiten', () => edit(p)) : ghost());
     act.append(msg);
     const tr = el('tr', {},
-      el('td', {}, p.thumb ? el('a', { href: '/gallery.html?person=' + p.id, title: 'Alle Fotos dieser Person in der Galerie' }, el('img', { src: p.thumb, alt: '', loading: 'lazy' })) : el('div', { className: 'ph', textContent: '👤' })),
+      el('td', {}, p.thumb ? el('a', { href: '/gallery.html?person=' + p.id, title: 'Alle Fotos dieser Person in der Galerie' }, el('img', { src: p.thumb, alt: '', loading: 'lazy' }))
+        // SP-57: Standard-Avatar bei Verzicht – sichtbar als Avatar markiert (Rahmen gestrichelt, Titel)
+        : (p.declined && p.avatar) ? el('img', { src: `/api/persons/${p.id}/avatar?width=120`, alt: 'Avatar (kein Foto)', title: 'Standard-Avatar – kein Foto', loading: 'lazy', className: 'avatar' })
+        : el('div', { className: 'ph', textContent: '👤' })),
       el('td', { className: 'mono' }, p.external_id ? document.createTextNode(p.external_id)
         : el('span', { className: 'badge pend', textContent: 'fehlt', title: 'bei der Aufnahme angelegt – Nummer nachtragen oder per Import verknüpfen' })),
       el('td', {}, el('b', { textContent: p.last_name || p.name })),
@@ -331,6 +339,13 @@ async function sendOne(p, btn, msg) {
 async function deleteLatest(p) {
   if (!confirm(`Aktuelle Aufnahme von ${p.name} löschen?\nDas kann nicht rückgängig gemacht werden.`)) return;
   try { await api(`/api/portraits/${p.latest_portrait}`, { method: 'DELETE' }); load(); refreshPending(); }
+  catch (e) { alert(e.message); }
+}
+
+// SP-57: Standard-Avatar bei Verzicht
+const AVATAR_LABEL = { '': 'kein Avatar', f: 'Avatar weiblich', m: 'Avatar männlich', n: 'Avatar neutral' };
+async function setAvatar(p, av) {
+  try { await api(`/api/persons/${p.id}/declined`, { method: 'POST', json: { declined: true, avatar: av } }); load(); }
   catch (e) { alert(e.message); }
 }
 

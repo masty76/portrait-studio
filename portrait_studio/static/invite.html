@@ -40,6 +40,12 @@
   .consent label { display:block; margin:8px 0; }
   .tip { display:block; color:var(--muted); font-size:.9rem; margin-top:2px; }
   #pre button { width:100%; margin-top:8px; }
+  /* SP-57: Avatar-Wahl beim Verzicht */
+  .avatars { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; margin:10px 0; }
+  .avatars button { padding:6px; background:#0b1220; border:2px solid #334155; border-radius:10px; color:var(--fg);
+    min-height:44px; font-size:.85rem; }
+  .avatars button[aria-pressed=true] { border-color: var(--accent); }
+  .avatars img { width:100%; border-radius:6px; display:block; margin-bottom:4px; }
   .livecam-stage { position:relative; border-radius:12px; overflow:hidden; background:#000; }
   .livecam-stage video { width:100%; display:block; }
   .livecam-stage.mirror video { transform: scaleX(-1); }
@@ -74,6 +80,20 @@
     <!-- SP-45: Verzicht ist eine echte Wahl – dann keine Erinnerungen mehr -->
     <p class="muted" style="margin-top:18px">Du möchtest kein Foto abgeben?
       <button type="button" class="small secondary" id="decline">Ich möchte kein Foto</button></p>
+    <!-- SP-57: statt Foto optional ein neutraler Standard-Avatar (keine Gesichtszüge, klar als Avatar erkennbar) -->
+    <div id="decline-box" hidden>
+      <p>Statt eines Fotos kann ein neutraler Platzhalter (Avatar) angezeigt werden. Möchtest du einen wählen?</p>
+      <div class="avatars" role="group" aria-label="Avatar wählen">
+        <button type="button" data-av="f" aria-pressed="false"><img src="/api/avatar/f?width=160" alt="">weiblich</button>
+        <button type="button" data-av="m" aria-pressed="false"><img src="/api/avatar/m?width=160" alt="">männlich</button>
+        <button type="button" data-av="n" aria-pressed="false"><img src="/api/avatar/n?width=160" alt="">neutral</button>
+        <button type="button" data-av="" aria-pressed="true">kein Avatar</button>
+      </div>
+      <p class="muted">Der Link wird danach ungültig und du bekommst keine Erinnerungen mehr. Wenn du es dir anders
+        überlegst, melde dich bei der Verwaltung.</p>
+      <button type="button" id="decline-ok">Kein Foto abgeben</button>
+      <button type="button" class="secondary" id="decline-cancel">Zurück</button>
+    </div>
   </div>
   <!-- capture="environment": Rückkamera – das Foto macht eine zweite Person (bessere Qualität als Frontkamera) -->
   <input id="cam" type="file" accept="image/*" capture="environment">
@@ -269,12 +289,20 @@ $('#review').addEventListener('submit', async (e) => {
     if (err) { $('#msg').replaceChildren(para('err', 'Fehler: ' + err.message)); updateYes(); }
   }
 });
-$('#decline').addEventListener('click', async () => {
-  if (!confirm('Kein Foto abgeben?\nDer Link wird ungültig und du bekommst keine Erinnerungen mehr. ' +
-               'Wenn du es dir anders überlegst, melde dich bei der Verwaltung.')) return;
+// SP-45/SP-57: Verzicht mit optionalem Standard-Avatar
+let avatarChoice = '';
+$('#decline').addEventListener('click', () => { $('#decline-box').hidden = false; $('#decline-box').scrollIntoView({ behavior: 'smooth' }); });
+$('#decline-cancel').addEventListener('click', () => { $('#decline-box').hidden = true; });
+document.querySelectorAll('.avatars button').forEach(b => b.addEventListener('click', () => {
+  avatarChoice = b.dataset.av;
+  document.querySelectorAll('.avatars button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+}));
+$('#decline-ok').addEventListener('click', async () => {
   try {
-    await api('/api/invite/decline', { method: 'POST' });
-    finish('ok', 'In Ordnung – es wird kein Foto von dir verwendet und du bekommst keine Erinnerungen mehr. Dieser Link ist jetzt nicht mehr gültig.');
+    await api('/api/invite/decline', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                       body: JSON.stringify({ avatar: avatarChoice }) });
+    finish('ok', 'In Ordnung – es wird kein Foto von dir verwendet' + (avatarChoice ? ', sondern der gewählte Avatar' : '') +
+      '. Du bekommst keine Erinnerungen mehr. Dieser Link ist jetzt nicht mehr gültig.');
   } catch (err) { if (err) $('#msg').replaceChildren(para('err', 'Fehler: ' + err.message)); }
 });
 init();

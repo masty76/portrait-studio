@@ -54,7 +54,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | VZ-09 | Austritt mit Nachfrist (Standard 30 Tage), danach automatische Löschung von Person und Bildern; sofortiges Löschen möglich | ✔ 1.0 (SP-40) |
 | VZ-10 | Datenauskunft je Person als ZIP (DSGVO Art. 15) | ✔ 1.0 |
 | VZ-11 | „Kein Foto“: Person verzichtet → keine Erinnerungen, offene Links ungültig | ✔ 1.0 (SP-45) |
-| VZ-12 | Verzicht mit professionellem **Standard-Avatar** (männlich/weiblich/neutral, Person wählt) | ○ SP-57 |
+| VZ-12 | Verzicht mit professionellem **Standard-Avatar** (männlich/weiblich/neutral, Person wählt) | ✔ 1.10.0 (SP-57; Ausgabewege SP-74) |
 | VZ-13 | Bestandsfotos per ZIP importieren, Zuordnung über Nummer/Name im Dateinamen, Probelauf (seit 1.3 Verwaltung → Bestandsfotos) | ✔ 1.0 (SP-47) |
 
 ### 4.2 Aufnahme (Studio)

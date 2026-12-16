@@ -55,7 +55,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -68,6 +68,7 @@ from . import (
     appsettings,
     audit,
     auth,
+    avatar,
     invites,
     mailer,
     output_presets,
@@ -878,16 +879,24 @@ def _consent_required(group: str) -> bool:
     return group != "bewohnende"
 
 
+class InviteDeclineIn(BaseModel):
+    avatar: str = ""  # SP-57: gewählter Standard-Avatar (f/m/n) oder leer
+
+
 @app.post("/api/invite/decline")
-def invite_decline(g: _Guest = Depends(open_invite)):
+def invite_decline(body: InviteDeclineIn | None = None, g: _Guest = Depends(open_invite)):
     """SP-45: Person möchte kein Foto. Link wird ungültig, Entwurf gelöscht, Person als "verzichtet" vermerkt
-    (keine Erinnerungen mehr). Die Verwaltung sieht das im Verzeichnis und kann es rückgängig machen."""
+    (keine Erinnerungen mehr). Die Verwaltung sieht das im Verzeichnis und kann es rückgängig machen.
+    SP-57: optional wählt die Person einen Standard-Avatar, der statt eines Fotos verwendet werden darf."""
+    av = (body.avatar if body else "") or ""
+    if av not in persons.AVATARS:
+        raise HTTPException(422, "Unbekannter Avatar")
     con = _auth_con()
     shutil.rmtree(g.draft, ignore_errors=True)
     invites.revoke(con, g.invite.id)
     if g.invite.person_id is not None:
         try:
-            persons.set_declined(con, g.invite.person_id, True)
+            persons.set_declined(con, g.invite.person_id, True, avatar=av)
         except KeyError:
             pass
     _audit("invite.declined", None, g.invite.person, username="(Einladungslink)")
@@ -1518,20 +1527,59 @@ def exit_persons(body: ExitPersonsIn, _admin: User = Depends(require_admin)):
 
 class DeclinedIn(BaseModel):
     declined: bool
+    avatar: str | None = None  # SP-57: f/m/n/'' (None = unverändert)
 
 
 @app.post("/api/persons/{pid}/declined")
-@audited("person.declined", lambda k, r: r["name"], lambda k, r: {"verzichtet": k["body"].declined})
+@audited("person.declined", lambda k, r: r["name"], lambda k, r: {"verzichtet": k["body"].declined, "avatar": r["avatar"]})
 def set_person_declined(pid: int, body: DeclinedIn, user: User = Depends(require_editor)):
     """SP-45: "Kein Foto" vermerken (z. B. mündlich mitgeteilt) oder aufheben. Offene Links bleiben bestehen."""
     con = _auth_con()
     p = persons.get(con, pid)
     if p is None or not (user.sees_all() or p["unit"] in user.units):
         raise HTTPException(404)
-    persons.set_declined(con, pid, body.declined)
+    try:
+        persons.set_declined(con, pid, body.declined, avatar=body.avatar)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     if body.declined:
         invites.revoke_open_for_person_id(con, pid)  # konsequent: keine offene Einladung mehr
     return persons.get(con, pid)
+
+
+# --- SP-57: Standard-Avatar ------------------------------------------------------------------------------------------
+def _avatar_bytes(kind: str, bg: str | None, fmt: str, img_type: str, width: int | None) -> Response:
+    bg = bg or _default_bg()
+    if bg not in _presets():
+        raise HTTPException(422, "Unbekannter Hintergrund")
+    try:
+        data, mime = avatar.render(kind, bg, fmt, img_type, settings.backgrounds_dir, settings.output_width,
+                                   settings.output_height, settings.eye_center_y, settings.eye_distance, width=width)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=300"})
+
+
+@app.get("/api/avatar/{kind}")
+def avatar_preview(kind: str, bg: str | None = None, width: int | None = Query(None, ge=32, le=600)):
+    """Vorschau eines Standard-Avatars (ohne Personendaten) – auch für die Einladungsseite ohne Login."""
+    if kind not in avatar.KINDS:
+        raise HTTPException(404)
+    return _avatar_bytes(kind, bg, "4:5", "jpg", width or 240)
+
+
+@app.get("/api/persons/{pid}/avatar")
+def person_avatar(pid: int, bg: str | None = None, fmt: str = "4:5", type: str = "jpg",
+                  width: int | None = Query(None, ge=32, le=4000), user: User = Depends(current_user)):
+    """Avatar einer Person (nur wenn sie auf ein Foto verzichtet und einen Avatar gewählt hat), wie ein Portrait
+    in Format/Hintergrund wählbar. Dateiname mit „avatar“, damit er nirgends für ein Foto gehalten wird."""
+    p = persons.get(_auth_con(), pid)
+    if p is None or not (user.sees_all() or p["unit"] in user.units) or not (p["declined"] and p["avatar"]):
+        raise HTTPException(404)
+    r = _avatar_bytes(p["avatar"], bg, fmt, type, width)
+    ext = "jpg" if type == "jpg" else "png"
+    r.headers["Content-Disposition"] = f'inline; filename="avatar-{pid}.{ext}"'
+    return r
 
 
 @app.post("/api/persons/{pid}/exit/undo")

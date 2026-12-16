@@ -5,7 +5,16 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 
 ## [Unveröffentlicht]
 ### Geplant
-- SP-57 Standard-Avatar, SP-69 AI-Act-Nachweis für alle Ausgabewege, SP-72 Barrierefreiheit Aufnahme.
+- SP-74 Avatar in allen Ausgabewegen, SP-69 AI-Act-Nachweis für alle Ausgabewege, SP-72 Barrierefreiheit Aufnahme.
+
+## [1.10.0] – 2026-12-16
+### Neu
+- **Standard-Avatar statt Foto (SP-57)**: Wer über den Einladungslink „Ich möchte kein Foto“ wählt, kann einen neutralen
+  Avatar aussuchen (weiblich/männlich/neutral) oder keinen. Der Avatar ist eine schlichte graue Silhouette ohne
+  Gesichtszüge und ohne Hautfarbe, im gleichen Bildaufbau wie ein Portrait, auf dem Standard-Hintergrund. Im
+  Verzeichnis erscheint er gestrichelt umrandet als „Avatar“; die Verwaltung kann ihn dort wählen oder ändern.
+  Abruf je Person unter `/api/persons/{id}/avatar` (Format/Hintergrund wählbar). Ausgabewege folgen mit SP-74.
+- Erneutes Vermerken des Verzichts lässt das ursprüngliche Datum stehen.
 
 ## [1.9.0] – 2026-12-15
 ### Neu
