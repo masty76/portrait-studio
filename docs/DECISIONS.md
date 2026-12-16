@@ -271,3 +271,19 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   Bedeutung von `exit_date` („ist ausgetreten“) überall gleich. Eintritt wird gespeichert und angezeigt (Zukunft:
   Hinweis „Eintritt am …“), ändert aber keine Abläufe – Fotos vor dem ersten Arbeitstag bleiben möglich.
 - Folgen: bestehende Nicht-Admin-Konten ohne Bereich sehen nach dem Update weniger (live: keine solchen Konten).
+
+## ADR-032 Corporate Clothing per Vorgabebild (2026-12-16)
+- Kontext: Der Auftraggeber: Firmenkleidung (z. B. Corporate-T-Shirt) per Vorgabebild(ern) vorgeben und den anderen „anziehen“ –
+  als Alternative zur Beschreibung („Sakko & Hemd“). Vorgabebilder zeigen meist einen echten Menschen.
+- Entscheidung: Einstellung `ai_clothing_mode` = `text` (Standard, bisher) | `image`. Bis zu 4 Vorgabebilder in
+  `data/clothing_refs` (nicht im Git). **Beim Hochladen wird das Gesicht abgeschnitten** (YuNet, ab knapp unter dem
+  Kinn; mehrere Personen -> abgelehnt), neu kodiert ohne Metadaten. Die Kleidungs-Version (weiterhin aus der
+  Veredelung, ADR-030) geht mit dem Portrait als erstem Bild und den Vorgabebildern als Referenzen an `images.edit`
+  (erstes Bild = zu bearbeitendes, höchste Treue) mit eigener Anweisung `ai_clothing_ref_prompt`. Ohne hinterlegte
+  Bilder gilt die Beschreibung (Upload bricht nie ab). Der Stand für „veraltet“ enthält einen Fingerabdruck der Bilder.
+- Gründe: Gesicht der Vorlage-Person gelangt nie an die KI und kann nicht übertragen werden (Identität, Datenschutz);
+  Datensparsamkeit (nur Kleidung gespeichert). Globaler Modus statt Wahl pro Foto: einheitliches Erscheinungsbild,
+  einfachere Oberfläche (Q19).
+- Folgen: mehr Eingabe-Tokens je Kleidungs-Aufruf (zusätzliche Bilder); Wechsel des Modus oder neue Vorgabebilder
+  markieren bestehende Kleidungs-Versionen als veraltet (Neuerzeugung nur auf Knopfdruck).
+

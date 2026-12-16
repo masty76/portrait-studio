@@ -7,6 +7,16 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 ### Geplant
 - SP-74 Avatar in allen Ausgabewegen, SP-69 AI-Act-Nachweis für alle Ausgabewege, SP-72 Barrierefreiheit Aufnahme.
 
+## [1.11.0] – 2026-12-16
+### Neu
+- **Corporate Clothing per Vorgabebild (SP-76, ADR-032)**: In den Einstellungen (KI) kann die Kleidungsvorgabe statt
+  als Beschreibung auch per 1–4 Vorgabebild(ern) erfolgen, z. B. ein Foto einer Person im Firmen-T-Shirt. Die
+  Kleidungs-Version (aus der KI-Veredelung) zieht der Person dann genau diese Kleidung an. Das Gesicht auf dem
+  Vorgabebild wird beim Hochladen automatisch abgeschnitten – gespeichert und an die KI gesendet wird nur die Kleidung.
+  Neue Vorgabebilder oder ein Wechsel der Vorgabe markieren bestehende Kleidungs-Versionen als „veraltet“.
+### Behoben
+- Einstellungen: „Standard einsetzen“ für den Bewohnenden-Prompt stand unter dem Kleidungs-Label.
+
 ## [1.10.0] – 2026-12-16
 ### Neu
 - **Standard-Avatar statt Foto (SP-57)**: Wer über den Einladungslink „Ich möchte kein Foto“ wählt, kann einen neutralen

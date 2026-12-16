@@ -100,6 +100,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | VE-08 | Kleidungs-Version mit eigenem, einstellbarem Label (z. B. „Sakko & Hemd“) | ✔ 1.2 |
 | VE-09 | Je Bild KI-Veredelung und Kleidungs-Version nebeneinander, einzeln erzeugen/entfernen; Standard-Ausgabe Kleidung > Veredelung > Master, Version beim Export wählbar | ✔ 1.3 (SP-67) |
 | VE-11 | Veredelung immer zuerst; Kleidungs-Version nur, wenn eine Veredelung existiert, und auf deren Basis erzeugt (neue Veredelung -> Kleidung veraltet) | ✔ 1.6 (ADR-030) |
+| VE-12 | Kleidungsvorgabe wahlweise als Beschreibung oder per 1–4 Vorgabebild(ern) (Gesicht der Vorlage wird beim Hochladen entfernt) | ✔ 1.11.0 (SP-76, ADR-032) |
 | VE-10 | Hintergrund im Galerie-Detail wechseln wirkt sofort auf Master, KI-Veredelung und Kleidung (lokale Freistellung der KI-Versionen); Standard-Hintergrund-Wechsel ohne KI-Neuerzeugung | ✔ 1.4 |
 | UI-10 | Menü: Export eigener Punkt; Verwaltung (Benutzer, Bestandsfotos, KI-Versionen, Protokoll); Einstellungen in Bereiche geteilt; Verzeichnis-Aktionen als Symbole mit Farbcode | ✔ 1.3 (SP-67) |
 

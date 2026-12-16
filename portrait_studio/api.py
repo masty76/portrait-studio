@@ -69,6 +69,7 @@ from . import (
     audit,
     auth,
     avatar,
+    clothing_refs,
     invites,
     mailer,
     output_presets,
@@ -98,6 +99,7 @@ JOBS = settings.data_dir / "jobs"
 INVITE_DRAFTS = settings.data_dir / "invites"  # Entwürfe eingeladener Personen (je Einladung ein Ordner)
 AUTH_DB = settings.auth_db
 BACKGROUNDS = settings.backgrounds_dir          # hochgeladene Bild-Hintergründe (Tests ersetzen das)
+CLOTHING_REFS = settings.data_dir / "clothing_refs"  # SP-76: Kleidungs-Vorgabebilder (Gesicht entfernt; Tests ersetzen das)
 CACHE = settings.data_dir / "cache"             # Vorschaubilder (abgeleitet, jederzeit löschbar)
 ALLOWED_FILES = {"cutout.png", "meta.json"}
 
@@ -337,7 +339,7 @@ def _clothing_from_ai(job_id: str, bg: str, user_id: int, group: str | None) -> 
     cfg = _ai_cfg()
     con = _auth_con()
     usage = versions.regenerate(JOBS / job_id, "clothing", bg or _default_bg(), BACKGROUNDS, cfg,
-                                _ai_prompt(group or "", True), label=appsettings.get(con, "ai_clothing_label"))
+                                label=appsettings.get(con, "ai_clothing_label"), **_ai_call(group or "", True))
     ai_usage.record(con, usage, user_id, job_id, group)
     if usage.get("ok"):
         _queue_cutout(job_id, "clothing")
@@ -1131,12 +1133,35 @@ def _check_variant(v: str) -> str:
     return v
 
 
+def _clothing_request() -> tuple[str, str, list[bytes] | None]:
+    """SP-76: (Stand für „veraltet“, Text an die KI, Vorgabebilder|None). Modus „Vorgabebild“ gilt nur, wenn
+    Bilder hinterlegt sind – sonst die Beschreibung (so bricht ein Upload mit Kleidungswechsel nie ab)."""
+    con = _auth_con()
+    if appsettings.get(con, "ai_clothing_mode") == "image":
+        refs = clothing_refs.load_all(CLOTHING_REFS)
+        if refs:
+            text = appsettings.get(con, "ai_clothing_ref_prompt") or ""
+            # Fingerabdruck der Bilder in den Stand: neues/gelöschtes Vorgabebild -> Kleidungs-Versionen veraltet
+            return f"{text} [Vorgabebilder {clothing_refs.fingerprint(CLOTHING_REFS)}]", text, refs
+    text = appsettings.get(con, "ai_clothing_prompt") or ""
+    return text, text, None
+
+
 def _ai_prompt(group: str, clothing: bool) -> str:
-    """Veredelung: Prompt der Gruppe. Kleidung (ADR-030): nur die Kleidungsvorgabe – das Bild ist schon veredelt."""
+    """Veredelung: Prompt der Gruppe. Kleidung (ADR-030): nur die Kleidungsvorgabe – das Bild ist schon veredelt.
+    Bei Vorgabebildern (SP-76) der Stand inkl. Fingerabdruck (für die Veraltet-Prüfung)."""
     con = _auth_con()
     if clothing:
-        return appsettings.get(con, "ai_clothing_prompt") or ""
+        return _clothing_request()[0]
     return appsettings.get(con, f"prompt_{group or 'mitarbeitende'}")
+
+
+def _ai_call(group: str, clothing: bool) -> dict:
+    """Argumente für versions.regenerate: prompt (Stand), send_prompt, refs."""
+    if clothing:
+        basis, text, refs = _clothing_request()
+        return {"prompt": basis, "send_prompt": text, "refs": refs}
+    return {"prompt": _ai_prompt(group, False)}
 
 
 def _ai_state(p: dict, variant: str) -> dict | None:
@@ -1255,8 +1280,8 @@ def _run_regen(job: str, todo: list[tuple[dict, str]], cfg, user_id: int) -> Non
             for p, variant in todo:
                 d = JOBS / p["id"]
                 try:
-                    usage = versions.regenerate(d, variant, bg, BACKGROUNDS, cfg, _ai_prompt(p["grp"], variant == "clothing"),
-                                                label=label)
+                    usage = versions.regenerate(d, variant, bg, BACKGROUNDS, cfg, label=label,
+                                                **_ai_call(p["grp"], variant == "clothing"))
                 except (OSError, ValueError) as exc:
                     usage = {"ok": False, "error": str(exc), "model": cfg.openai_image_model, "local": True}
                 if not usage.get("local"):
@@ -2523,6 +2548,45 @@ def delete_background(key: str, _admin: User = Depends(require_admin)):
 EDITABLE = set(appsettings.DEFAULTS) | set(appsettings.SECRETS)
 
 
+# --- SP-76: Kleidungs-Vorgabebilder (Admin) -------------------------------------------------------------------------
+@app.get("/api/admin/clothing-refs")
+def list_clothing_refs(_admin: User = Depends(require_admin)):
+    return {"refs": clothing_refs.names(CLOTHING_REFS), "max": clothing_refs.MAX_REFS,
+            "mode": appsettings.get(_auth_con(), "ai_clothing_mode")}
+
+
+@app.post("/api/admin/clothing-refs")
+@audited("settings.clothing_ref_add", lambda k, r: r["name"])
+async def add_clothing_ref(file: UploadFile = File(...), _admin: User = Depends(require_admin)):
+    """Vorgabebild hochladen: Gesicht wird abgeschnitten, nur Kleidung bleibt (ADR-032)."""
+    data = await file.read(settings.max_upload_mb * 1024 * 1024 + 1)
+    if len(data) > settings.max_upload_mb * 1024 * 1024:
+        raise HTTPException(413, f"Bild größer als {settings.max_upload_mb} MB.")
+    try:
+        return await run_in_threadpool(clothing_refs.add, CLOTHING_REFS, data, settings.models_dir / settings.yunet_model)
+    except (clothing_refs.RefError, InputError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.get("/api/admin/clothing-refs/{name}")
+def get_clothing_ref(name: str, _admin: User = Depends(require_admin)):
+    try:
+        return FileResponse(clothing_refs.path(CLOTHING_REFS, name), media_type="image/png",
+                            headers={"Cache-Control": "private, max-age=3600"})
+    except KeyError as exc:
+        raise HTTPException(404) from exc
+
+
+@app.delete("/api/admin/clothing-refs/{name}")
+@audited("settings.clothing_ref_delete", lambda k, r: k["name"])
+def delete_clothing_ref(name: str, _admin: User = Depends(require_admin)):
+    try:
+        clothing_refs.delete(CLOTHING_REFS, name)
+    except KeyError as exc:
+        raise HTTPException(404) from exc
+    return {"ok": True}
+
+
 @app.get("/api/admin/settings")
 def get_settings(_admin: User = Depends(require_admin)):
     con = _auth_con()
@@ -2567,6 +2631,8 @@ def put_settings(body: dict, _admin: User = Depends(require_admin)):
             raise HTTPException(400, "SMTP-Port muss eine Zahl sein.")
         if key == "smtp_security" and value not in ("", "starttls", "ssl", "none"):
             raise HTTPException(400, "SMTP-Sicherheit: starttls, ssl oder none.")
+        if key == "ai_clothing_mode" and value not in ("", "text", "image"):
+            raise HTTPException(400, "Kleidungsvorgabe: text (Beschreibung) oder image (Vorgabebild).")
         if key == "ai_enabled" and value not in ("", "0", "1"):
             raise HTTPException(400, "ai_enabled: 1, 0 oder leer.")
         if key == "ai_provider" and value and value not in appsettings.PROVIDERS:

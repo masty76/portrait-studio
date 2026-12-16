@@ -85,6 +85,12 @@ DEFAULTS: dict[str, str] = {
     # SP-29 Generative Zusatzoption (nur Studio, ausdrücklich pro Foto ankreuzen): Kleidung vereinheitlichen
     "ai_clothing_prompt": ("Replace only the clothing with a plain dark navy business jacket over a white shirt. "
                            "Do not change the face, identity, skin tone, hair, glasses, expression or body shape."),
+    # SP-76: Kleidungsvorgabe als Beschreibung ("text", bisher) oder per Vorgabebild(ern) ("image", data/clothing_refs)
+    "ai_clothing_mode": "text",
+    "ai_clothing_ref_prompt": ("Dress the person from the first image in exactly the clothing shown in the other "
+                               "image(s): same garment, colour, cut, fabric and logo position. Keep the face, identity, "
+                               "skin tone, hair, glasses, expression, pose, body shape and background of the first "
+                               "image unchanged. Take nothing else from the other images."),
     # Gallery label for the clothing version (2026-12-13), e.g. "Sakko & Hemd"; display only
     "ai_clothing_label": "Sakko & Hemd",
     # SP-28 Self-Service (/neu): "0" aus | "manual" Anfrage-Liste | "auto" Link sofort an hinterlegte E-Mail

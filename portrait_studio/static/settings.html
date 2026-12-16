@@ -22,6 +22,8 @@
   .reset { background:none; border:0; color:var(--accent); padding:0; width:auto; display:inline; font-size:.85rem; margin:4px 0 0; cursor:pointer; }
   form.card button[type=submit] { width:auto; padding:10px 18px; }
   code { background: var(--input); padding: 1px 5px; border-radius: 4px; }
+  .refs { display:flex; gap:10px; flex-wrap:wrap; margin:8px 0; }
+  .refs figure { margin:0; width:120px; } .refs img { width:120px; height:120px; object-fit:contain; background:var(--sunken); border-radius:8px; display:block; }
 </style>
 </head>
 <body>
@@ -72,12 +74,34 @@
     <button type="button" class="reset" data-reset="prompt_mitarbeitende">↺ Standard einsetzen</button>
     <label for="prompt_bewohnende">Prompt für Bewohnende (Identifikation: Medikamente, Dokumentation)</label>
     <textarea id="prompt_bewohnende" data-key="prompt_bewohnende"></textarea>
-    <label for="ai_clothing_prompt">Zusatz „Kleidung vereinheitlichen“ (nur Studio, pro Foto ankreuzbar)</label>
-    <textarea id="ai_clothing_prompt" data-key="ai_clothing_prompt"></textarea>
-    <button type="button" class="reset" data-reset="ai_clothing_prompt">↺ Standard einsetzen</button>
-    <label for="ai_clothing_label">Label der Kleidungs-Version in der Galerie (z. B. „Sakko &amp; Hemd“)</label>
-    <input type="text" id="ai_clothing_label" data-key="ai_clothing_label" maxlength="40">
     <button type="button" class="reset" data-reset="prompt_bewohnende">↺ Standard einsetzen</button>
+    <!-- SP-76: Kleidungsvorgabe als Beschreibung oder per Vorgabebild(ern) -->
+    <label for="ai_clothing_mode">Kleidung vereinheitlichen (nur Studio, pro Foto ankreuzbar) – Vorgabe per</label>
+    <select id="ai_clothing_mode" data-key="ai_clothing_mode">
+      <option value="text">Beschreibung (Text an die KI, z. B. Sakko &amp; Hemd)</option>
+      <option value="image">Vorgabebild(er) – z. B. Foto einer Person im Firmen-T-Shirt</option>
+    </select>
+    <div id="clothing-text">
+      <label for="ai_clothing_prompt">Beschreibung der Kleidung</label>
+      <textarea id="ai_clothing_prompt" data-key="ai_clothing_prompt"></textarea>
+      <button type="button" class="reset" data-reset="ai_clothing_prompt">↺ Standard einsetzen</button>
+    </div>
+    <div id="clothing-image">
+      <p class="muted">Bis zu 4 Bilder der Firmenkleidung (getragen oder einzeln). <b>Das Gesicht wird beim Hochladen
+        automatisch abgeschnitten</b> – gespeichert und an die KI gesendet wird nur die Kleidung. Solange kein Bild
+        hinterlegt ist, gilt die Beschreibung.</p>
+      <div id="refs" class="refs"></div>
+      <label class="btn secondary" for="ref-file" style="width:auto;display:inline-block">＋ Vorgabebild hochladen</label>
+      <input type="file" id="ref-file" accept="image/*" hidden>
+      <div class="msg" id="ref-msg"></div>
+      <label for="ai_clothing_ref_prompt">Anweisung an die KI bei Vorgabebildern</label>
+      <textarea id="ai_clothing_ref_prompt" data-key="ai_clothing_ref_prompt"></textarea>
+      <button type="button" class="reset" data-reset="ai_clothing_ref_prompt">↺ Standard einsetzen</button>
+    </div>
+    <label for="ai_clothing_label">Label der Kleidungs-Version in der Galerie (z. B. „Sakko &amp; Hemd“, „Firmen-Shirt“)</label>
+    <input type="text" id="ai_clothing_label" data-key="ai_clothing_label" maxlength="40">
+    <p class="muted">Wechsel der Vorgabe oder neue Vorgabebilder markieren bestehende Kleidungs-Versionen als
+      „veraltet“; neu erzeugt wird nur auf Knopfdruck in der Galerie (kostet KI-Aufrufe).</p>
     <p class="muted">Tipp: Englische Prompts funktionieren am zuverlässigsten. Die Person soll immer unverändert
       erkennbar bleiben – generative Bearbeitung kann Gesichtszüge verändern (Ergebnis wird als „KI“ markiert).</p>
     <button type="submit">Speichern</button>
@@ -390,6 +414,7 @@ function fillForms(j) {
     if (f.dataset.secret) { f.value = ''; f.placeholder = j[f.dataset.key + '_set'] ? '•••••••• (gesetzt)' : 'nicht gesetzt'; }
     else f.value = j[f.dataset.key] ?? '';
   }
+  clothingMode(); loadRefs();  // SP-76
   $('#proxy-info').textContent = 'Aktuell vertrauenswürdig: ' + j.trusted_proxies_effective.join(', ') +
     '. Nur von diesen Adressen werden X-Forwarded-For/-Proto übernommen (echte Besucher-IP, HTTPS-Cookies).';
   $('#proxy-seen').replaceChildren(...j.proxies_seen.map(ip => el('p', { className: 'warn' },
@@ -726,6 +751,39 @@ $('#file').addEventListener('change', () => {
   $('#file-label').textContent = f ? `📎 ${f.name}` : 'Bild wählen …';
   if (f && !$('#name').value) $('#name').value = f.name.replace(/\.[^.]+$/, '').slice(0, 40);
 });
+// SP-76: Kleidungs-Vorgabebilder
+function clothingMode() {
+  const img = $('#ai_clothing_mode').value === 'image';
+  $('#clothing-text').hidden = img; $('#clothing-image').hidden = !img;
+}
+$('#ai_clothing_mode').addEventListener('change', clothingMode);
+async function loadRefs() {
+  try {
+    const j = await api('/api/admin/clothing-refs');
+    $('#refs').replaceChildren(...j.refs.map((n, i) => el('figure', {},
+      el('img', { src: '/api/admin/clothing-refs/' + n, alt: 'Kleidungs-Vorgabebild ' + (i + 1) }),
+      el('button', { type: 'button', className: 'small secondary', textContent: 'löschen', onclick: async () => {
+        if (!confirm('Vorgabebild löschen?')) return;
+        try { await api('/api/admin/clothing-refs/' + n, { method: 'DELETE' }); loadRefs(); } catch (err) { say($('#ref-msg'), 'err', err.message); }
+      } }))));
+    if (!j.refs.length) $('#refs').append(el('p', { className: 'muted', textContent: 'Noch kein Vorgabebild – es gilt die Beschreibung.' }));
+    $('label[for="ref-file"]').hidden = j.refs.length >= j.max;
+  } catch (err) { say($('#ref-msg'), 'err', err.message); }
+}
+$('#ref-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const fd = new FormData();
+  fd.append('file', new File([await f.arrayBuffer()], f.name, { type: f.type }));  // Kopie (vgl. „Failed to fetch“, v1.8.0)
+  e.target.value = '';
+  say($('#ref-msg'), '', 'Wird geprüft …');
+  try {
+    const r = await api('/api/admin/clothing-refs', { method: 'POST', body: fd });
+    say($('#ref-msg'), 'ok', r.face_removed ? '✔ Hochgeladen – Gesicht wurde abgeschnitten.' : '✔ Hochgeladen (kein Gesicht erkannt, Bild ganz übernommen).');
+    loadRefs();
+  } catch (err) { say($('#ref-msg'), 'err', err.message); }
+});
+
 $('#up').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!$('#file').files[0]) return say($('#up-msg'), 'err', 'Bitte ein Bild wählen.');

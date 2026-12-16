@@ -207,17 +207,21 @@ def store(job_dir: Path, variant: str, image: np.ndarray, bg_name: str, prompt: 
 
 
 def regenerate(job_dir: Path, variant: str, bg_name: str, backgrounds_dir: Path, cfg, prompt: str,
-               enhance_fn=None, label: str = "") -> dict:
+               enhance_fn=None, label: str = "", send_prompt: str | None = None,
+               refs: list[bytes] | None = None) -> dict:
     """Eine KI-Variante neu erzeugen – Veredelung aus dem Master, Kleidung aus der Veredelung (ADR-030).
     Rückgabe: usage-Dict für ai_usage (ok/error/Tokens). Wirft bei KI-Fehlern NICHT – Master und bisherige Version
-    bleiben (Aufrufer meldet den Fehler). Ohne Veredelung wirft die Kleidungs-Variante ``NeedsEnhancement``."""
+    bleiben (Aufrufer meldet den Fehler). Ohne Veredelung wirft die Kleidungs-Variante ``NeedsEnhancement``.
+    SP-76: ``prompt`` ist der Stand für „veraltet“ (bei Vorgabebildern inkl. Bild-Fingerabdruck), ``send_prompt``
+    der Text an die KI (Standard = prompt), ``refs`` die Vorgabebilder."""
     if enhance_fn is None:
         from .pipeline import enhance_openai
         enhance_fn = enhance_openai.enhance
     rgb = source_rgb(job_dir, variant, bg_name, backgrounds_dir)
     usage: dict = {"model": cfg.openai_image_model}
     try:
-        out = enhance_fn(rgb, cfg.openai_api_key, cfg.openai_image_model, prompt, usage_out=usage)
+        extra = {"refs": refs} if refs else {}   # Test-Attrappen ohne refs-Parameter bleiben gültig
+        out = enhance_fn(rgb, cfg.openai_api_key, cfg.openai_image_model, send_prompt or prompt, usage_out=usage, **extra)
     except Exception as exc:  # noqa: BLE001 – externer Dienst: jeder Fehler wird gemeldet, nichts überschrieben
         usage.update(ok=False, error=str(exc)[:300])
         return usage

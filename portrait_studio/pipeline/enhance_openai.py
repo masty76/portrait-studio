@@ -74,9 +74,11 @@ def _crop_back(out: np.ndarray, box: tuple[int, int, int, int], padded_shape: tu
 
 
 def enhance(rgb: np.ndarray, api_key: str, model: str, prompt: str | None = None,
-            usage_out: dict | None = None) -> np.ndarray:
+            usage_out: dict | None = None, refs: list[bytes] | None = None) -> np.ndarray:
     """Fertiges RGB-Portrait veredeln; Rückgabe gleiche Größe. Wirft bei API-Fehlern (Aufrufer fängt).
-    usage_out: wird mit dem Token-Verbrauch laut API gefüllt (input/output/total_tokens)."""
+    usage_out: wird mit dem Token-Verbrauch laut API gefüllt (input/output/total_tokens).
+    refs (SP-76): PNG-Bytes von Kleidungs-Vorgabebildern (Gesicht schon entfernt). Sie gehen NACH dem Portrait an
+    die API – das erste Bild ist das zu bearbeitende und wird mit der höchsten Treue erhalten."""
     from openai import OpenAI  # erst hier importieren – Pipeline läuft auch ohne Netz
 
     client = OpenAI(api_key=api_key, timeout=120)
@@ -87,7 +89,14 @@ def enhance(rgb: np.ndarray, api_key: str, model: str, prompt: str | None = None
     buf.seek(0)
     # input_fidelity gibt es nur bei gpt-image-1*; gpt-image-2 lehnt den Parameter ab (400)
     extra = {"input_fidelity": "high"} if model.startswith("gpt-image-1") else {}
-    res = client.images.edit(model=model, image=buf, prompt=safe_prompt(prompt), size=f"{API_W}x{API_H}", **extra)
+    image = buf
+    if refs:
+        image = [buf]
+        for i, data in enumerate(refs, 1):
+            r = io.BytesIO(data)
+            r.name = f"kleidung-{i}.png"   # neutraler Dateiname, keine Namen/Nummern
+            image.append(r)
+    res = client.images.edit(model=model, image=image, prompt=safe_prompt(prompt), size=f"{API_W}x{API_H}", **extra)
     if usage_out is not None and getattr(res, "usage", None) is not None:
         u = res.usage
         usage_out.update(input_tokens=u.input_tokens or 0, output_tokens=u.output_tokens or 0,
