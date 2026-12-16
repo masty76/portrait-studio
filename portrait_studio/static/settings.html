@@ -69,6 +69,30 @@
       (platform.openai.com → Organization → Admin keys) zeigt die App die tatsächlich berechneten Kosten des Monats.
       Keys werden verschlüsselt gespeichert und nie wieder angezeigt; leeres Feld = unverändert.</p>
     <button type="button" id="ai-check" class="secondary" style="width:auto;padding:10px 18px">🔑 Key prüfen + Modelle laden</button>
+    <!-- SP-77: lokale Bild-KI (ComfyUI) – vorbereitet; aktiv erst, wenn oben als Anbieter gewählt -->
+    <details id="local-ai"><summary>Lokale KI (ComfyUI: Qwen-Image-Edit / FLUX.1 Kontext) – vorbereitet</summary>
+      <p class="muted">Läuft auf einem <b>eigenen Rechner mit Grafikkarte</b> (≥ 16–24 GB VRAM) im lokalen Netz, nicht
+        auf diesem Server. Fotos verlassen dann das Netz nicht. Solange oben „OpenAI“ gewählt ist, wird hier nichts
+        benutzt. Prompts, Kleidungsvorgabe und Vorgabebilder gelten für beide Anbieter.</p>
+      <div class="row">
+        <div><label for="local_ai_url">Adresse des ComfyUI-Servers</label>
+          <input type="text" id="local_ai_url" data-key="local_ai_url" placeholder="http://192.0.2.50:8188"></div>
+        <div><label for="local_ai_timeout">Zeitlimit je Bild (Sekunden)</label>
+          <input type="text" id="local_ai_timeout" data-key="local_ai_timeout" inputmode="numeric" placeholder="600"></div>
+      </div>
+      <label for="local_ai_workflow_qwen">Workflow Qwen-Image-Edit (ComfyUI „Save (API Format)“; leer = mitgelieferte Vorlage)</label>
+      <textarea id="local_ai_workflow_qwen" data-key="local_ai_workflow_qwen" rows="3" spellcheck="false"></textarea>
+      <button type="button" class="small secondary" data-tpl="comfyui-qwen">Vorlage einsetzen</button>
+      <button type="button" class="small secondary" data-check="comfyui-qwen">🔌 Qwen testen</button>
+      <label for="local_ai_workflow_flux">Workflow FLUX.1 Kontext (leer = mitgelieferte Vorlage)</label>
+      <textarea id="local_ai_workflow_flux" data-key="local_ai_workflow_flux" rows="3" spellcheck="false"></textarea>
+      <button type="button" class="small secondary" data-tpl="comfyui-flux">Vorlage einsetzen</button>
+      <button type="button" class="small secondary" data-check="comfyui-flux">🔌 FLUX testen</button>
+      <p class="muted">Platzhalter im Workflow: <code>{{INPUT_IMAGE}}</code>, <code>{{PROMPT}}</code>,
+        <code>{{SEED}}</code>, optional <code>{{REF_IMAGE_1}}</code>–<code>{{REF_IMAGE_3}}</code> (Kleidungs-Vorgabebilder).
+        „Testen“ prüft Verbindung, Grafikkarte und ob die Modelldateien des Workflows auf dem Server liegen – ohne Bild.</p>
+      <div class="msg" id="local-msg"></div>
+    </details>
     <label for="prompt_mitarbeitende">Prompt für Mitarbeitende</label>
     <textarea id="prompt_mitarbeitende" data-key="prompt_mitarbeitende"></textarea>
     <button type="button" class="reset" data-reset="prompt_mitarbeitende">↺ Standard einsetzen</button>
@@ -692,6 +716,22 @@ $('#pl-form').addEventListener('submit', async (e) => {
 });
 
 // --- KI: Key prüfen, Modelle, Verbrauch, Kosten ---
+// SP-77: lokale KI – Vorlage einsetzen / Verbindung testen
+for (const b of document.querySelectorAll('[data-tpl]')) b.onclick = async () => {
+  const id = b.dataset.tpl === 'comfyui-qwen' ? '#local_ai_workflow_qwen' : '#local_ai_workflow_flux';
+  try { $(id).value = await (await authFetch('/api/admin/local-ai/template/' + b.dataset.tpl)).text(); }
+  catch (err) { say($('#local-msg'), 'err', err.message); }
+};
+for (const b of document.querySelectorAll('[data-check]')) b.onclick = async () => {
+  const id = b.dataset.check === 'comfyui-qwen' ? '#local_ai_workflow_qwen' : '#local_ai_workflow_flux';
+  say($('#local-msg'), 'muted', '⏳ Frage den lokalen KI-Server …');
+  try {
+    const r = await api('/api/admin/local-ai/check', { method: 'POST', json: { provider: b.dataset.check, url: $('#local_ai_url').value, workflow: $(id).value } });
+    const gpu = r.devices.map(d => `${d.name} (${d.vram_gb} GB)`).join(', ') || 'keine Angabe';
+    say($('#local-msg'), r.ok ? 'ok' : 'warn', (r.ok ? '✔ Erreichbar, alle Modelldateien vorhanden.' : '⚠ Erreichbar, aber es fehlen Modelldateien: ' + r.missing.join(', ')) +
+      ` ComfyUI ${r.version || '?'}, GPU: ${gpu}.`);
+  } catch (err) { say($('#local-msg'), 'err', err.message); }
+};
 $('#ai-check').onclick = async () => {
   const box = $('.msg', $('#ai'));
   say(box, 'muted', '⏳ Frage OpenAI …');

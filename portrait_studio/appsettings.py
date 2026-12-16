@@ -36,7 +36,12 @@ DEFAULTS: dict[str, str] = {
     # SP-33 Bild-KI: leer = Werte aus .env (PS_OPENAI_ENABLED, OPENAI_API_KEY, PS_OPENAI_IMAGE_MODEL)
     "ai_enabled": "",              # "1" an | "0" aus | "" wie .env
     "require_2fa_admin": "0",      # SP-42c: Admin-Funktionen nur mit eingerichteter 2FA
-    "ai_provider": "openai",       # bisher nur OpenAI implementiert
+    "ai_provider": "openai",       # aktiv: OpenAI; lokale KI (ComfyUI) vorbereitet (SP-77), siehe PROVIDERS
+    # SP-77 lokale Bild-KI (ComfyUI auf eigenem GPU-Rechner): Adresse, eigener Workflow je Modell (leer = Vorlage)
+    "local_ai_url": "",
+    "local_ai_workflow_qwen": "",
+    "local_ai_workflow_flux": "",
+    "local_ai_timeout": "",
     "ai_model": "",
     "external_url": "",            # z. B. https://portrait.example.org – für Links in Mails/WhatsApp
     "trusted_proxies": "",         # leer -> config.trusted_proxies
@@ -111,7 +116,10 @@ QUALITY = {
     "q_max_upscale": ("max_upscale", 1.0, 8.0),
 }
 SECRETS = ("smtp_password", "openai_api_key", "openai_admin_key")
-PROVIDERS = {"openai": "OpenAI (gpt-image)"}
+PROVIDERS = {"openai": "OpenAI (gpt-image)",
+             "comfyui-qwen": "Lokal: Qwen-Image-Edit (ComfyUI) – vorbereitet",
+             "comfyui-flux": "Lokal: FLUX.1 Kontext (ComfyUI) – vorbereitet"}
+LOCAL_WORKFLOW_KEY = {"comfyui-qwen": "local_ai_workflow_qwen", "comfyui-flux": "local_ai_workflow_flux"}
 
 
 def init(con: sqlite3.Connection) -> None:

@@ -85,28 +85,29 @@ def process(data: bytes, cfg: Settings, background: str | None = None, enhance: 
     if enhance and enhance_if is not None and not enhance_if(warnings):
         enhance = False
     if enhance:
-        from . import enhance_openai
+        from . import ai_provider
         if bg is None:
             warnings.append({"code": "enhance_unavailable",
                              "text": "KI-Veredelung ist für transparenten Hintergrund nicht verfügbar."})
-        elif enhance_openai.available(cfg):
+        elif ai_provider.available(cfg):
             # Externer Dienst: jeder Fehler (Netz, Modellname, Kontingent, Inhaltsfilter) darf das
             # Portrait nicht verhindern -> unveredeltes Ergebnis + Hinweis statt HTTP 500.
-            usage = {"model": cfg.openai_image_model}
+            usage = {"model": ai_provider.model_name(cfg)}
             ai_usage = usage  # SP-33: Token-Zähler (auch bei Fehlern protokollieren)
             try:
-                final = enhance_openai.enhance(final, cfg.openai_api_key, cfg.openai_image_model, enhance_prompt,
-                                               usage_out=usage)
+                # SP-77: aktiver Anbieter (OpenAI oder lokale KI) mit gleicher Signatur
+                final = ai_provider.enhance_fn(cfg)(final, cfg.openai_api_key, cfg.openai_image_model, enhance_prompt,
+                                                    usage_out=usage)
                 enhanced = True
                 usage["ok"] = True
             except Exception as exc:  # noqa: BLE001 – bewusst breit, siehe oben
                 usage.update(ok=False, error=str(exc)[:300])
-                log.warning("OpenAI-Veredelung fehlgeschlagen: %s", exc)
+                log.warning("KI-Veredelung fehlgeschlagen (%s): %s", ai_provider.model_name(cfg), exc)
                 warnings.append({"code": "enhance_failed",
                                  "text": "KI-Veredelung fehlgeschlagen – Portrait ohne Veredelung erstellt."})
             lap("enhance_openai")
         else:
-            warnings.append({"code": "enhance_unavailable", "text": enhance_openai.unavailable_reason(cfg)})
+            warnings.append({"code": "enhance_unavailable", "text": ai_provider.unavailable_reason(cfg)})
 
     meta = {
         "face": face.to_dict(), "background": bg_name, "size": [W, H],

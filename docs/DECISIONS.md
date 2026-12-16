@@ -287,3 +287,18 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
 - Folgen: mehr Eingabe-Tokens je Kleidungs-Aufruf (zusätzliche Bilder); Wechsel des Modus oder neue Vorgabebilder
   markieren bestehende Kleidungs-Versionen als veraltet (Neuerzeugung nur auf Knopfdruck).
 
+## ADR-033 Lokale Bild-KI über ComfyUI vorbereitet, OpenAI bleibt aktiv (2026-12-16)
+- Kontext: Der Auftraggeber: Anbindung lokaler KI zur Bildbearbeitung vorbereiten („Stable Diffusion mit Qwen und Flux“), aktiv
+  soll vorerst weiter ChatGPT/OpenAI arbeiten.
+- Entscheidung: Anbieter-Schicht `pipeline/ai_provider.py` (eine Signatur für alle Aufrufer); lokaler Client
+  `pipeline/enhance_local.py` für die **ComfyUI-HTTP-API** (Upload, /prompt, /history, /view) mit Workflow-Vorlagen
+  für **Qwen-Image-Edit 2509** und **FLUX.1 Kontext [dev]** (`portrait_studio/workflows/`, Platzhalter
+  INPUT_IMAGE/PROMPT/SEED/REF_IMAGE_1–3). Anbieter in den Einstellungen wählbar, Standard `openai`; lokal nur mit
+  Server-Adresse. „Testen“ prüft Verbindung, GPU und Modelldateien ohne Bildberechnung.
+- Gründe: ComfyUI ist der gängige Server für beide Edit-Modelle inkl. Mehrfach-Referenzbildern (A1111/Forge können
+  sie nicht zuverlässig); Workflows als austauschbare JSON-Dateien statt fest verdrahteter Parameter. Die Modelle
+  brauchen ≥ 16–24 GB VRAM -> eigener GPU-Rechner, nicht LXC (8 GB RAM).
+- Folgen: Daten bleiben bei lokaler KI im Netz, aber ComfyUI legt Ein-/Ausgabebilder ab -> dort regelmäßig löschen
+  (docs/LOKALE-KI.md). FLUX.1 Kontext [dev] ist nicht kommerziell lizenziert (Q20). Ergebnisqualität/Identitätstreue
+  der lokalen Modelle ist ungeprüft -> vor Umschalten mit dem Testkorpus vergleichen.
+

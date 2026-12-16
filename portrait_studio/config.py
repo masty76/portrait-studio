@@ -81,6 +81,11 @@ class Settings(BaseSettings):
     openai_api_key: str | None = Field(default=None, validation_alias=AliasChoices("PS_OPENAI_API_KEY", "OPENAI_API_KEY"))
     # gpt-image-1 ist für den Key nicht (mehr) verfügbar (400 "does not exist", 2026-11-10)
     openai_image_model: str = "gpt-image-2"
+    # SP-77 (vorbereitet): lokale Bild-KI über ComfyUI. Aktiv nur, wenn in den Einstellungen als Anbieter gewählt.
+    ai_provider: str = "openai"
+    local_ai_url: str = ""            # z. B. http://192.0.2.50:8188 (eigener GPU-Rechner, nicht dieser Container)
+    local_ai_workflow: str = ""       # leer = mitgelieferte Vorlage (portrait_studio/workflows/)
+    local_ai_timeout: int = 600       # Sekunden je Bild (lokale GPU kann deutlich langsamer sein als OpenAI)
 
     # --- Zugangsschutz (SP-16, ADR-007) ---------------------------------------------
     auth_db: Path = PROJECT_DIR / "data" / "portrait.db"  # Benutzer + Sessions (SQLite)

@@ -1,0 +1,44 @@
+# Lokale Bild-KI (ComfyUI) – Einrichtung (SP-77, vorbereitet)
+
+Portrait-Studio kann die KI-Veredelung und die Kleidungs-Version statt bei OpenAI auf einem **eigenen Rechner im
+lokalen Netz** rechnen lassen. Unterstützt sind **Qwen-Image-Edit (2509)** und **FLUX.1 Kontext [dev]** über einen
+**ComfyUI**-Server. Aktiv ist weiterhin **OpenAI** – umgeschaltet wird erst in *Einstellungen → KI → Anbieter*.
+
+## Warum ein eigener Rechner?
+Beide Modelle brauchen eine Grafikkarte mit **mind. 16 GB VRAM (fp8), besser 24 GB**. Der Portrait-Studio-Container
+(LXC, 8 GB RAM, ohne dedizierte GPU) kann sie nicht ausführen. Der GPU-Rechner muss nur von LXC per HTTP
+erreichbar sein (Standard-Port 8188) – **nicht** aus dem Internet.
+
+## 1. ComfyUI installieren (GPU-Rechner)
+- ComfyUI (aktuelle Version, mit Qwen-Image-Edit-Plus- und Flux-Kontext-Knoten) installieren und mit
+  `--listen 0.0.0.0 --port 8188` starten. Zugriff per Firewall auf die IP von LXC (192.0.2.10) beschränken.
+- Ergebnisse/Uploads liegen in `ComfyUI/input` und `ComfyUI/output` (Dateinamen `ps-…`). Das sind **Personenfotos** –
+  regelmäßig löschen (z. B. täglicher Cronjob `find input output -name 'ps-*' -mtime +1 -delete`).
+
+## 2. Modelldateien (Namen wie in den mitgelieferten Workflows)
+| Workflow | Ordner | Datei |
+|---|---|---|
+| Qwen | `models/diffusion_models` | `qwen_image_edit_2509_fp8_e4m3fn.safetensors` |
+| Qwen | `models/text_encoders` | `qwen_2.5_vl_7b_fp8_scaled.safetensors` |
+| Qwen | `models/vae` | `qwen_image_vae.safetensors` |
+| FLUX | `models/diffusion_models` | `flux1-dev-kontext_fp8_scaled.safetensors` |
+| FLUX | `models/text_encoders` | `clip_l.safetensors`, `t5xxl_fp8_e4m3fn_scaled.safetensors` |
+| FLUX | `models/vae` | `ae.safetensors` |
+
+**Lizenzen:** Qwen-Image-Edit: Apache 2.0. FLUX.1 Kontext [dev]: *FLUX.1 [dev] Non-Commercial License* – für den
+geschäftlichen Einsatz ist eine kommerzielle Lizenz von Black Forest Labs nötig (vor Produktivbetrieb klären, Q20).
+
+## 3. In Portrait-Studio verbinden
+*Einstellungen → KI → „Lokale KI (ComfyUI …) – vorbereitet“*: Adresse eintragen (z. B. `http://192.0.2.50:8188`),
+speichern, **„Qwen testen“ / „FLUX testen“** – prüft Verbindung, Grafikkarte und ob alle Modelldateien da sind
+(ohne ein Bild zu rechnen). Erst danach oben den Anbieter umstellen. Zurück auf OpenAI geht jederzeit.
+
+## Eigene Workflows
+In ComfyUI anpassen (Schritte, Sampler, LoRA …), mit **„Export (API)“** speichern und in das Feld des Modells
+kopieren. Platzhalter als ganze Werte: `{{INPUT_IMAGE}}` (Portrait), `{{PROMPT}}`, `{{SEED}}`, optional
+`{{REF_IMAGE_1}}`–`{{REF_IMAGE_3}}` (Kleidungs-Vorgabebilder; fehlen sie, wird das Portrait eingesetzt).
+Der Workflow muss genau ein Bild mit `SaveImage` ausgeben.
+
+## Was gleich bleibt
+Prompts je Gruppe, Kleidungsvorgabe (Text oder Vorgabebild, Gesicht der Vorlage abgeschnitten), Kennzeichnung als
+KI-Bild (XMP), Zählung im KI-Verbrauch (lokal ohne Tokens, Modell „lokal:…“), keine Namen an die KI (ADR-014).

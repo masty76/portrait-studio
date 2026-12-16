@@ -214,11 +214,11 @@ def regenerate(job_dir: Path, variant: str, bg_name: str, backgrounds_dir: Path,
     bleiben (Aufrufer meldet den Fehler). Ohne Veredelung wirft die Kleidungs-Variante ``NeedsEnhancement``.
     SP-76: ``prompt`` ist der Stand für „veraltet“ (bei Vorgabebildern inkl. Bild-Fingerabdruck), ``send_prompt``
     der Text an die KI (Standard = prompt), ``refs`` die Vorgabebilder."""
+    from .pipeline import ai_provider
     if enhance_fn is None:
-        from .pipeline import enhance_openai
-        enhance_fn = enhance_openai.enhance
+        enhance_fn = ai_provider.enhance_fn(cfg)   # SP-77: OpenAI oder lokale KI
     rgb = source_rgb(job_dir, variant, bg_name, backgrounds_dir)
-    usage: dict = {"model": cfg.openai_image_model}
+    usage: dict = {"model": ai_provider.model_name(cfg)}
     try:
         extra = {"refs": refs} if refs else {}   # Test-Attrappen ohne refs-Parameter bleiben gültig
         out = enhance_fn(rgb, cfg.openai_api_key, cfg.openai_image_model, send_prompt or prompt, usage_out=usage, **extra)

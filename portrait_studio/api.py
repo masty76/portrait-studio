@@ -87,7 +87,7 @@ from . import (
 )
 from .auth import User, current_user, require_admin, require_editor
 from .config import settings
-from .pipeline import compose, enhance_openai, process, quality, segment
+from .pipeline import ai_provider, compose, enhance_local, enhance_openai, process, quality, segment
 from .pipeline.detect import NoFaceError
 from .pipeline.io import InputError, encode_image, load_image
 from .proxy import ProxyHeaders
@@ -257,10 +257,20 @@ def _ai_cfg():
         key = appsettings.get_secret(con, "openai_api_key", settings.secret_key)
     except Exception:  # noqa: BLE001 – falscher/fehlender PS_SECRET_KEY: auf .env zurückfallen statt 500
         key = ""
+    provider = appsettings.get(con, "ai_provider") or "openai"
+    if provider not in appsettings.PROVIDERS:
+        provider = "openai"
+    timeout = appsettings.get(con, "local_ai_timeout")
     return settings.model_copy(update={
         "openai_enabled": settings.openai_enabled if flag == "" else flag == "1",
         "openai_api_key": key or settings.openai_api_key,
-        "openai_image_model": appsettings.get(con, "ai_model") or settings.openai_image_model})
+        "openai_image_model": appsettings.get(con, "ai_model") or settings.openai_image_model,
+        # SP-77: Anbieter + lokale KI (ComfyUI)
+        "ai_provider": provider,
+        "local_ai_url": appsettings.get(con, "local_ai_url") or settings.local_ai_url,
+        "local_ai_workflow": appsettings.get(con, appsettings.LOCAL_WORKFLOW_KEY[provider]) if provider in
+        appsettings.LOCAL_WORKFLOW_KEY else "",
+        "local_ai_timeout": int(timeout) if timeout.isdigit() else settings.local_ai_timeout})
 
 
 def _seg_model() -> str:
@@ -386,7 +396,7 @@ def _check_bg(bg: str | None) -> str:
 @app.get("/healthz")
 def healthz():
     return {"ok": True, "version": __version__, "seg_model": _seg_model(),
-            "openai": enhance_openai.available(_ai_cfg())}
+            "openai": ai_provider.available(_ai_cfg())}
 
 
 class LoginIn(BaseModel):
@@ -691,7 +701,7 @@ def admin_delete_user(user_id: int, admin: User = Depends(require_admin)):
 @app.get("/api/presets")
 def presets(_user: User = Depends(current_user)):
     p = _presets()
-    return {"default": _default_bg(), "enhance_available": enhance_openai.available(_ai_cfg()),
+    return {"default": _default_bg(), "enhance_available": ai_provider.available(_ai_cfg()),
             "presets": {k: v.get("label", k) for k, v in p.items()},
             "kinds": {k: v["type"] for k, v in p.items()}, "formats": list(render.FORMATS)}
 
@@ -864,7 +874,7 @@ def invite_info(g: _Guest = Depends(open_invite)):
     return {"person": g.invite.person, "group": g.invite.group, "expires": g.invite.expires,
             "has_draft": (g.draft / "meta.json").exists(), "consent_required": _consent_required(g.invite.group),
             "consent_text": CONSENT_TEXT,
-            "ai": enhance_openai.available(_ai_cfg()),  # ADR-014: Hinweis auf KI-Bearbeitung anzeigen
+            "ai": ai_provider.available(_ai_cfg()),  # ADR-014: Hinweis auf KI-Bearbeitung anzeigen
             "styling": [ln.strip() for ln in (appsettings.get(_auth_con(), "styling_hints") or "").splitlines()
                         if ln.strip() not in ("", "-")][:12]}  # SP-24 ("-" = keine)
 
@@ -916,7 +926,7 @@ async def invite_photo(file: UploadFile = File(...), g: _Guest = Depends(open_in
     # aber erst, wenn die lokale Prüfung bestanden ist (keine Kosten für Fotos, die neu aufgenommen werden müssen).
     # An OpenAI gehen nur Bildpunkte + Gruppen-Prompt, kein Name (enhance_openai.safe_prompt).
     cfg = _ai_cfg()
-    enh = enhance_openai.available(cfg)
+    enh = ai_provider.available(cfg)
     bg = g.invite.background if g.invite.background in _presets() else _default_bg()
     prompt = appsettings.get(_auth_con(), f"prompt_{g.invite.group or 'mitarbeitende'}")
     block = _blocking()
@@ -1187,7 +1197,7 @@ def portrait_versions(pid: str, user: User = Depends(current_user)):
                 st["label"] = st["label"] or appsettings.get(_auth_con(), "ai_clothing_label")
         var[v] = st
     return {"master": {"url": f"{img}?w=600&v=master", "background": _default_bg()},
-            "variants": var, "ai_available": enhance_openai.available(_ai_cfg()),
+            "variants": var, "ai_available": ai_provider.available(_ai_cfg()),
             "clothing_label": appsettings.get(_auth_con(), "ai_clothing_label"), "presets": out_presets}
 
 
@@ -1252,14 +1262,14 @@ def regen_preview(scope: str = "outdated", user: User = Depends(require_editor))
     avg = round(tot["total_tokens"] / tot["calls"]) if tot["calls"] else None
     return {"count": len(pairs), "images": len({p["id"] for p, _ in pairs}),
             "by_variant": {v: sum(1 for _, x in pairs if x == v) for v in versions.VARIANTS},
-            "avg_tokens": avg, "ai_available": enhance_openai.available(_ai_cfg())}
+            "avg_tokens": avg, "ai_available": ai_provider.available(_ai_cfg())}
 
 
 @app.post("/api/versions/regenerate")
 @audited("versions.regenerate", lambda k, r: k["body"].scope, lambda k, r: {"aufrufe": r["total"]})
 def regen_start(body: RegenIn, user: User = Depends(require_editor)):
     cfg = _ai_cfg()
-    if not enhance_openai.available(cfg):
+    if not ai_provider.available(cfg):
         raise HTTPException(400, "Die Bild-KI ist nicht eingeschaltet (Einstellungen → KI).")
     todo = _regen_targets(body, user)
     if _REGEN_LOCK.locked():
@@ -2548,6 +2558,34 @@ def delete_background(key: str, _admin: User = Depends(require_admin)):
 EDITABLE = set(appsettings.DEFAULTS) | set(appsettings.SECRETS)
 
 
+# --- SP-77: lokale Bild-KI (ComfyUI) prüfen ------------------------------------------------------------------------
+@app.post("/api/admin/local-ai/check")
+def check_local_ai(body: dict, _admin: User = Depends(require_admin)):
+    """Verbindung + GPU + fehlende Modelldateien für einen lokalen Anbieter prüfen (ändert nichts).
+    body: provider (comfyui-qwen|comfyui-flux), optional url/workflow (sonst gespeicherte Werte/Vorlage)."""
+    provider = body.get("provider") or ""
+    if provider not in appsettings.LOCAL_WORKFLOW_KEY:
+        raise HTTPException(400, "Unbekannter lokaler Anbieter.")
+    con = _auth_con()
+    url = (body.get("url") or appsettings.get(con, "local_ai_url") or "").strip()
+    if not url:
+        raise HTTPException(400, "Bitte die Adresse des ComfyUI-Servers eintragen.")
+    wf = (body.get("workflow") or appsettings.get(con, appsettings.LOCAL_WORKFLOW_KEY[provider]) or "").strip() \
+        or enhance_local.default_workflow(provider)
+    try:
+        return enhance_local.check(url, wf)
+    except enhance_local.LocalAIError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
+@app.get("/api/admin/local-ai/template/{provider}")
+def local_ai_template(provider: str, _admin: User = Depends(require_admin)):
+    """Mitgelieferte Workflow-Vorlage (zum Ansehen/Anpassen in ComfyUI)."""
+    if provider not in appsettings.LOCAL_WORKFLOW_KEY:
+        raise HTTPException(404)
+    return Response(enhance_local.default_workflow(provider), media_type="application/json")
+
+
 # --- SP-76: Kleidungs-Vorgabebilder (Admin) -------------------------------------------------------------------------
 @app.get("/api/admin/clothing-refs")
 def list_clothing_refs(_admin: User = Depends(require_admin)):
@@ -2597,9 +2635,9 @@ def get_settings(_admin: User = Depends(require_admin)):
             "seg_models": appsettings.SEG_MODELS, "seg_effective": _seg_model(), "seg_server_default": settings.seg_model,
             "trusted_proxies_effective": sorted(_trusted_proxies()),
             "proxies_seen": sorted(ip for ip in PROXY_SEEN if ip not in _trusted_proxies()),
-            "openai_available": enhance_openai.available(cfg),
-            "openai_reason": None if enhance_openai.available(cfg) else enhance_openai.unavailable_reason(cfg),
-            "ai_effective": {"enabled": cfg.openai_enabled, "model": cfg.openai_image_model,
+            "openai_available": ai_provider.available(cfg),
+            "openai_reason": None if ai_provider.available(cfg) else ai_provider.unavailable_reason(cfg),
+            "ai_effective": {"enabled": cfg.openai_enabled, "model": ai_provider.model_name(cfg),
                              "key_source": key_source, "env_enabled": settings.openai_enabled},
             "ai_providers": appsettings.PROVIDERS,
             "mail_configured": mailer.configured(con),
@@ -2637,6 +2675,18 @@ def put_settings(body: dict, _admin: User = Depends(require_admin)):
             raise HTTPException(400, "ai_enabled: 1, 0 oder leer.")
         if key == "ai_provider" and value and value not in appsettings.PROVIDERS:
             raise HTTPException(400, f"Unbekannter KI-Anbieter: {value}")
+        if key == "ai_provider" and value in appsettings.LOCAL_WORKFLOW_KEY and not (
+                body.get("local_ai_url") or appsettings.get(con, "local_ai_url")):
+            raise HTTPException(400, "Lokale KI: zuerst die Server-Adresse (ComfyUI) eintragen und testen.")
+        if key == "local_ai_url" and value and not re.fullmatch(r"https?://[\w.-]+(:\d+)?/?", value):
+            raise HTTPException(400, "Lokale KI: Adresse wie http://192.168.1.20:8188 angeben.")
+        if key == "local_ai_timeout" and value and not (value.isdigit() and 30 <= int(value) <= 3600):
+            raise HTTPException(400, "Lokale KI: Zeitlimit 30–3600 Sekunden.")
+        if key in ("local_ai_workflow_qwen", "local_ai_workflow_flux") and value:
+            try:
+                enhance_local.parse_workflow(value)
+            except enhance_local.LocalAIError as exc:
+                raise HTTPException(400, str(exc)) from exc
         if key == "ai_model" and value and not re.fullmatch(r"[\w.:-]{1,80}", value):
             raise HTTPException(400, "Ungültiger Modellname.")
         if key in ("openai_api_key", "openai_admin_key") and value and (not value.startswith("sk-") or " " in value):

@@ -7,6 +7,14 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 ### Geplant
 - SP-74 Avatar in allen Ausgabewegen, SP-69 AI-Act-Nachweis für alle Ausgabewege, SP-72 Barrierefreiheit Aufnahme.
 
+## [1.12.0] – 2026-12-16
+### Neu (vorbereitet)
+- **Lokale Bild-KI über ComfyUI (SP-77, ADR-033)**: Anbindung für **Qwen-Image-Edit** und **FLUX.1 Kontext** auf einem
+  eigenen GPU-Rechner im lokalen Netz (Fotos verlassen das Netz nicht). Einstellungen → KI → „Lokale KI“: Adresse,
+  Zeitlimit, eigener Workflow je Modell (oder mitgelieferte Vorlage) und **„testen“** (Verbindung, Grafikkarte,
+  fehlende Modelldateien). **Aktiv bleibt OpenAI**; der Anbieter wird erst umgestellt, wenn man ihn oben wählt.
+  Prompts, Kleidungsvorgabe und Vorgabebilder gelten für beide. Anleitung: docs/LOKALE-KI.md.
+
 ## [1.11.0] – 2026-12-16
 ### Neu
 - **Corporate Clothing per Vorgabebild (SP-76, ADR-032)**: In den Einstellungen (KI) kann die Kleidungsvorgabe statt
