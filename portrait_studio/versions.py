@@ -9,6 +9,7 @@ je Bild bis zu ZWEI, unabhängig voneinander (ADR-028):
 
 - ``ai``       – KI-Veredelung (Licht, Schärfe; Kleidung bleibt) -> ``enhanced.jpg``
 - ``clothing`` – zusätzlich vereinheitlichte Kleidung            -> ``clothing.jpg`` (nur ausdrücklich, ADR-022)
+- SP-79 (ADR-034): je weiterem Kleidungsstil ``clothing-<id>`` -> ``clothing-<id>.jpg`` (clothing_styles.py)
 
 Reihenfolge (2026-12-14, ADR-030): IMMER zuerst die Veredelung aus dem Master; die Kleidungs-Version entsteht
 nur, wenn es die Veredelung gibt, und zwar AUS ihr (Prompt nur noch die Kleidungsvorgabe). ``basis.source`` merkt sich,
@@ -37,10 +38,20 @@ import numpy as np
 
 from .pipeline import compose
 from .pipeline.io import encode_image
-from .render import CUTOUT_FILES, VARIANT_FILES, load_rgba
+from .render import VARIANT_FILES, cutout_file, is_variant, load_rgba, variant_file
 
-VARIANTS = tuple(VARIANT_FILES)          # ("ai", "clothing")
+VARIANTS = tuple(VARIANT_FILES)          # ("ai", "clothing") – feste Grundvarianten; SP-79: dazu clothing-<stil>
 LABELS = {"ai": "KI-Veredelung", "clothing": "Kleidung"}
+
+
+def is_clothing(variant: str) -> bool:
+    """Kleidungs-Version (clothing = Stil „standard“, clothing-<id> = weitere Stile, SP-79)."""
+    return variant != "ai" and is_variant(variant)
+
+
+def _ordered(keys) -> list[str]:
+    """Gültige Varianten, Veredelung zuerst (Kleidung baut darauf auf, ADR-030), dann Kleidung alphabetisch."""
+    return sorted((k for k in keys if is_variant(k)), key=lambda v: (v != "ai", v != "clothing", v))
 
 
 def prompt_hash(prompt: str) -> str:
@@ -54,7 +65,7 @@ def basis(background: str, prompt: str) -> dict:
 
 def _write_meta(job_dir: Path, meta: dict) -> None:
     meta["ai_enhanced"] = bool(meta.get("ai_versions"))
-    meta["ai_options"] = ["clothing"] if "clothing" in (meta.get("ai_versions") or {}) else []
+    meta["ai_options"] = [v for v in _ordered(meta.get("ai_versions") or {}) if v != "ai"]
     (job_dir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
 
 
@@ -96,9 +107,20 @@ def read_meta(job_dir: Path) -> dict:
 
 
 def present(job_dir: Path) -> list[str]:
-    """Vorhandene KI-Varianten (Datei existiert)."""
+    """Vorhandene KI-Varianten (Datei existiert), Veredelung zuerst."""
     meta = read_meta(job_dir)
-    return [v for v in VARIANTS if v in (meta.get("ai_versions") or {}) and (job_dir / VARIANT_FILES[v]).exists()]
+    return [v for v in _ordered(meta.get("ai_versions") or {}) if (job_dir / variant_file(v)).exists()]
+
+
+def clothing_labels(meta: dict, labels: dict[str, str]) -> list[dict]:
+    """SP-79: alle Kleidungs-Versionen eines Bildes mit Galerie-Label (gemerktes Label, sonst Stil-Bezeichnung)."""
+    out = []
+    for v in _ordered(meta.get("ai_versions") or {}):
+        if v == "ai":
+            continue
+        entry = meta["ai_versions"][v] or {}
+        out.append({"variant": v, "label": entry.get("label") or labels.get(v) or "Kleidung"})
+    return out
 
 
 def clothing_label(meta: dict, fallback: str) -> str | None:
@@ -114,7 +136,7 @@ def state(job_dir: Path, variant: str, current: dict) -> dict | None:
     Stand (Hintergrund, Prompt der Gruppe [+ Kleidungsvorgabe bei ``clothing``])."""
     meta = read_meta(job_dir)
     entry = (meta.get("ai_versions") or {}).get(variant)
-    if entry is None or not (job_dir / VARIANT_FILES[variant]).exists():
+    if entry is None or not is_variant(variant) or not (job_dir / variant_file(variant)).exists():
         return None
     old = entry.get("basis")
     reasons = []
@@ -126,9 +148,9 @@ def state(job_dir: Path, variant: str, current: dict) -> dict | None:
             reasons.append("Grundlage unbekannt (vor Version 1.1 erzeugt)")
     else:
         # Hintergrund zählt nur, solange die KI-Version noch nicht freigestellt ist (danach wird er beim Abruf getauscht)
-        if old.get("background") != current["background"] and not (job_dir / CUTOUT_FILES[variant]).exists():
+        if old.get("background") != current["background"] and not (job_dir / cutout_file(variant)).exists():
             reasons.append("Standard-Hintergrund geändert")
-        if variant == "clothing":
+        if is_clothing(variant):
             ai = (meta.get("ai_versions") or {}).get("ai")
             if ai is None or not (job_dir / VARIANT_FILES["ai"]).exists():
                 reasons.append("KI-Veredelung fehlt")
@@ -137,7 +159,7 @@ def state(job_dir: Path, variant: str, current: dict) -> dict | None:
             elif old["source"] != ai.get("generated"):
                 reasons.append("KI-Veredelung wurde neu erzeugt")
         if old.get("prompt") != current["prompt"] and "noch aus dem Master erzeugt" not in " ".join(reasons):
-            reasons.append("Kleidungsvorgabe bzw. KI-Anweisung geändert" if variant == "clothing"
+            reasons.append("Kleidungsvorgabe bzw. KI-Anweisung geändert" if is_clothing(variant)
                            else "KI-Anweisung geändert")
     return {"outdated": bool(reasons), "reasons": reasons, "created": entry.get("generated"),
             "label": entry.get("label")}
@@ -170,7 +192,7 @@ def enhanced_rgb(job_dir: Path, bg_name: str, backgrounds_dir: Path) -> np.ndarr
     if "ai" not in (meta.get("ai_versions") or {}) or not src.exists():
         raise NeedsEnhancement(NEEDS_AI)
     baked = ((meta["ai_versions"]["ai"].get("basis") or {}).get("background")) or meta.get("background")
-    cut = job_dir / CUTOUT_FILES["ai"]
+    cut = job_dir / cutout_file("ai")
     if baked != bg_name and cut.exists():
         rgba = load_rgba(cut)
         h, w = rgba.shape[:2]
@@ -182,22 +204,22 @@ def enhanced_rgb(job_dir: Path, bg_name: str, backgrounds_dir: Path) -> np.ndarr
 
 def source_rgb(job_dir: Path, variant: str, bg_name: str, backgrounds_dir: Path) -> np.ndarray:
     """Eingabebild für die KI: Master für die Veredelung, die Veredelung für die Kleidungs-Version (ADR-030)."""
-    if variant == "clothing":
+    if is_clothing(variant):
         return enhanced_rgb(job_dir, bg_name, backgrounds_dir)
     return master_rgb(job_dir, bg_name, backgrounds_dir)
 
 
 def store(job_dir: Path, variant: str, image: np.ndarray, bg_name: str, prompt: str, label: str = "") -> None:
     """KI-Bild einer Variante atomar speichern und in meta.json vermerken (auch beim Hochladen benutzt)."""
-    if variant not in VARIANTS:
-        raise ValueError(f"Variante muss eine von {VARIANTS} sein")
-    tmp = job_dir / (VARIANT_FILES[variant] + ".tmp")
+    if not is_variant(variant):
+        raise ValueError("Variante muss ai, clothing oder clothing-<stil> sein")
+    tmp = job_dir / (variant_file(variant) + ".tmp")
     tmp.write_bytes(encode_image(np.ascontiguousarray(image), "JPEG", quality=95, ai_edited=True))
-    tmp.replace(job_dir / VARIANT_FILES[variant])  # atomar: Abrufe sehen nie eine halbe Datei
-    (job_dir / CUTOUT_FILES[variant]).unlink(missing_ok=True)  # alte Freistellung passt nicht mehr
+    tmp.replace(job_dir / variant_file(variant))  # atomar: Abrufe sehen nie eine halbe Datei
+    (job_dir / cutout_file(variant)).unlink(missing_ok=True)  # alte Freistellung passt nicht mehr
     meta = read_meta(job_dir)
     entry: dict = {"basis": basis(bg_name, prompt), "generated": time.time()}
-    if variant == "clothing":
+    if is_clothing(variant):
         if label:
             entry["label"] = label
         # aus welcher Veredelung erzeugt (ADR-030)
@@ -231,9 +253,9 @@ def regenerate(job_dir: Path, variant: str, bg_name: str, backgrounds_dir: Path,
 
 
 def remove(job_dir: Path, variant: str) -> None:
-    """Eine KI-Variante verwerfen – die andere bleibt; ohne KI-Version gilt wieder der Master."""
-    (job_dir / VARIANT_FILES[variant]).unlink(missing_ok=True)
-    (job_dir / CUTOUT_FILES[variant]).unlink(missing_ok=True)
+    """Eine KI-Variante verwerfen – die anderen bleiben; ohne KI-Version gilt wieder der Master."""
+    (job_dir / variant_file(variant)).unlink(missing_ok=True)
+    (job_dir / cutout_file(variant)).unlink(missing_ok=True)
     meta = read_meta(job_dir)
     (meta.get("ai_versions") or {}).pop(variant, None)
     _write_meta(job_dir, meta)
@@ -246,7 +268,7 @@ def make_cutout(job_dir: Path, variant: str, seg_model: str, refine_eps: float |
     import cv2
 
     from .pipeline import matting, segment
-    src = job_dir / VARIANT_FILES[variant]
+    src = job_dir / variant_file(variant)
     if not src.exists():
         return False
     rgb = cv2.cvtColor(cv2.imread(str(src)), cv2.COLOR_BGR2RGB)
@@ -254,12 +276,12 @@ def make_cutout(job_dir: Path, variant: str, seg_model: str, refine_eps: float |
     if refine_eps:
         alpha = matting.refine_alpha(rgb, alpha, eps=refine_eps)
     fg = matting.estimate_foreground(rgb, alpha)
-    tmp = job_dir / (CUTOUT_FILES[variant] + ".tmp")
+    tmp = job_dir / (cutout_file(variant) + ".tmp")
     tmp.write_bytes(encode_image(np.dstack([fg, alpha]).astype(np.uint8), "PNG"))
     if not src.exists():          # währenddessen entfernt -> verwerfen
         tmp.unlink(missing_ok=True)
         return False
-    tmp.replace(job_dir / CUTOUT_FILES[variant])
+    tmp.replace(job_dir / cutout_file(variant))
     return True
 
 
@@ -268,4 +290,4 @@ def missing_cutouts(jobs_dir: Path) -> list[tuple[Path, str]]:
     if not jobs_dir.is_dir():
         return []
     return [(d, v) for d in sorted(jobs_dir.iterdir()) if (d / "meta.json").exists()
-            for v in present(d) if not (d / CUTOUT_FILES[v]).exists()]
+            for v in present(d) if not (d / cutout_file(v)).exists()]

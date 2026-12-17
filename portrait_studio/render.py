@@ -18,6 +18,7 @@ Ein-/Ausgabe: reine Funktionen auf Arrays/Pfaden -> (Bytes, MIME-Typ). Keine DB,
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import cv2
@@ -34,13 +35,43 @@ TYPES = {"jpg": "image/jpeg", "png": "image/png", "cutout": "image/png"}
 # damit über dem Kopf Luft bleibt und die Schultern nicht ganz verschwinden.
 EYE_Y_SQUARE = 0.42
 MAX_THUMB = 600
-# SP-67 (ADR-028): gespeicherte KI-Versionen je Bild. Ohne ausdrückliche Wahl gilt die Kleidungs-Version (sie wurde
-# bewusst bestellt), sonst die Veredelung, sonst der Master.
-VARIANT_FILES = {"ai": "enhanced.jpg", "clothing": "clothing.jpg"}
+# SP-67 (ADR-028): gespeicherte KI-Versionen je Bild. Ohne ausdrückliche Wahl gilt eine Kleidungs-Version (sie wurde
+# bewusst bestellt), sonst die Veredelung, sonst der Master. SP-79: je Kleidungsstil eine Version (``clothing`` =
+# Stil „standard“, ``clothing-<id>`` = weitere Stile, clothing_styles.py).
+VARIANT_FILES = {"ai": "enhanced.jpg", "clothing": "clothing.jpg"}   # feste Namen (ältere Aufrufer/Tests)
 VARIANT_ORDER = ("clothing", "ai")
 # Freigestellte KI-Versionen (RGBA, lokal aus der KI-Version berechnet, versions.make_cutout): damit wirkt ein anderer
 # Hintergrund sofort auch auf KI-Bilder, ohne neuen KI-Aufruf (2026-12-13).
 CUTOUT_FILES = {"ai": "enhanced_cutout.png", "clothing": "clothing_cutout.png"}
+_CLOTHING = re.compile(r"^clothing(?:-[a-z0-9]{1,20})?$")
+
+
+def is_variant(variant: str) -> bool:
+    """Gültiger Schlüssel einer KI-Version (ai, clothing, clothing-<stil>) – schützt auch vor Pfad-Tricks."""
+    return variant == "ai" or bool(_CLOTHING.match(variant or ""))
+
+
+def variant_file(variant: str) -> str:
+    if not is_variant(variant):
+        raise ValueError(f"Unbekannte Version: {variant}")
+    return VARIANT_FILES["ai"] if variant == "ai" else f"{variant}.jpg"
+
+
+def cutout_file(variant: str) -> str:
+    if not is_variant(variant):
+        raise ValueError(f"Unbekannte Version: {variant}")
+    return CUTOUT_FILES["ai"] if variant == "ai" else f"{variant}_cutout.png"
+
+
+def variant_of(path: Path) -> str:
+    """Datei einer KI-Version -> Varianten-Schlüssel."""
+    return "ai" if path.name == VARIANT_FILES["ai"] else path.stem
+
+
+def clothing_present(job_dir: Path) -> list[str]:
+    """Kleidungs-Versionen mit Datei (``clothing`` zuerst, dann alphabetisch)."""
+    found = [f.stem for f in job_dir.glob("clothing*.jpg") if _CLOTHING.match(f.stem)]
+    return sorted(found, key=lambda v: (v != "clothing", v))
 
 
 def baked_background(job_dir: Path, variant: str) -> str | None:
@@ -53,14 +84,21 @@ def baked_background(job_dir: Path, variant: str) -> str | None:
     return (entry.get("basis") or {}).get("background") or meta.get("background")
 
 
-def ai_file(job_dir: Path, variant: str = "") -> Path | None:
-    """Datei der zu verwendenden KI-Version. variant: "" = Standard (Kleidung > Veredelung), "ai"/"clothing" =
-    genau diese (fehlt sie: Master), "master" = keine KI."""
+def ai_file(job_dir: Path, variant: str = "", prefer: list[str] | None = None) -> Path | None:
+    """Datei der zu verwendenden KI-Version. variant: "" = Standard (Kleidung > Veredelung), "ai"/"clothing[-x]" =
+    genau diese (fehlt sie: Master), "master" = keine KI. ``prefer`` (SP-79): Reihenfolge der Kleidungsstile laut
+    Einstellungen – die erste vorhandene ist die Standard-Version; ohne Angabe ``clothing`` zuerst, dann alphabetisch."""
     if variant == "master":
         return None
-    order = (variant,) if variant in VARIANT_FILES else VARIANT_ORDER
+    if variant:
+        if not is_variant(variant):
+            return None
+        order = [variant]
+    else:
+        have = clothing_present(job_dir)
+        order = [v for v in (prefer or []) if v in have] + [v for v in have if v not in (prefer or [])] + ["ai"]
     for v in order:
-        f = job_dir / VARIANT_FILES[v]
+        f = job_dir / variant_file(v)
         if f.exists():
             return f
     return None
@@ -178,7 +216,7 @@ def render(job_dir: Path, bg_name: str, fmt: str, kind: str, backgrounds_dir: Pa
            width: int | None = None, preview: bool = False, out_width: int | None = None,
            dpi: int | None = None, quality: int | None = None, retouch: str = "none",
            face_model: Path | None = None, ai: bool = True, adjust: dict | None = None,
-           variant: str = "") -> tuple[bytes, str]:
+           variant: str = "", prefer: list[str] | None = None) -> tuple[bytes, str]:
     """Portrait aus job_dir erzeugen.
 
     kind: jpg (mit Hintergrund) | png (mit Hintergrund; bei 'transparent' mit Alpha) | cutout (immer RGBA, ohne
@@ -186,6 +224,7 @@ def render(job_dir: Path, bg_name: str, fmt: str, kind: str, backgrounds_dir: Pa
     out_width/dpi/quality: Ausgabeprofil (SP-35) – exakte Zielbreite (auch Vergrößern), DPI-Metadaten, JPEG-Qualität.
     retouch: Retusche-Typ des Profils (SP-22), ``none`` | ``light``. ai: KI-Bild verwenden, falls vorhanden (SP-11).
     adjust: Nachjustierung (SP-46) für die Vorschau im Editor; ohne Angabe gilt die gespeicherte ``adjust.json``.
+    variant/prefer: KI-Version bzw. Reihenfolge der Kleidungsstile für die Standard-Version (siehe ``ai_file``).
     """
     if fmt not in FORMATS or kind not in TYPES:
         raise ValueError("Unbekanntes Format oder unbekannter Dateityp")
@@ -196,12 +235,12 @@ def render(job_dir: Path, bg_name: str, fmt: str, kind: str, backgrounds_dir: Pa
     h, w = rgba.shape[:2]
     x0, y0, cw, ch = crop_box(w, h, fmt, eye_y)
 
-    enhanced = ai_file(job_dir, variant) if ai and kind != "cutout" else None
+    enhanced = ai_file(job_dir, variant, prefer) if ai and kind != "cutout" else None
     used_ai = enhanced is not None
     swap = None
     if used_ai:
-        v = next(k for k, f in VARIANT_FILES.items() if f == enhanced.name)
-        cut_file = job_dir / CUTOUT_FILES[v]
+        v = variant_of(enhanced)
+        cut_file = job_dir / cutout_file(v)
         if bg_name != baked_background(job_dir, v) and cut_file.exists():
             swap = apply_adjust(load_rgba(cut_file), adj, eye_y)  # KI-Person auf anderen Hintergrund setzen
     if used_ai and swap is None:

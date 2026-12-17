@@ -22,6 +22,10 @@
   .reset { background:none; border:0; color:var(--accent); padding:0; width:auto; display:inline; font-size:.85rem; margin:4px 0 0; cursor:pointer; }
   form.card button[type=submit] { width:auto; padding:10px 18px; }
   code { background: var(--input); padding: 1px 5px; border-radius: 4px; }
+  .style-box { border:1px solid var(--line, #ddd); border-radius:10px; padding:10px 12px; margin:10px 0; }
+  .style-box .row { display:flex; gap:8px; align-items:end; flex-wrap:wrap; } .style-box .row > div { flex:1; min-width:140px; }
+  .units-tbl { border-collapse:collapse; margin:8px 0; } .units-tbl th, .units-tbl td { padding:4px 8px; text-align:center; border-bottom:1px solid var(--line, #ddd); }
+  .units-tbl th:first-child, .units-tbl td:first-child { text-align:left; }
   .refs { display:flex; gap:10px; flex-wrap:wrap; margin:8px 0; }
   .refs figure { margin:0; width:120px; } .refs img { width:120px; height:120px; object-fit:contain; background:var(--sunken); border-radius:8px; display:block; }
 </style>
@@ -99,33 +103,27 @@
     <label for="prompt_bewohnende">Prompt für Bewohnende (Identifikation: Medikamente, Dokumentation)</label>
     <textarea id="prompt_bewohnende" data-key="prompt_bewohnende"></textarea>
     <button type="button" class="reset" data-reset="prompt_bewohnende">↺ Standard einsetzen</button>
-    <!-- SP-76: Kleidungsvorgabe als Beschreibung oder per Vorgabebild(ern) -->
-    <label for="ai_clothing_mode">Kleidung vereinheitlichen (nur Studio, pro Foto ankreuzbar) – Vorgabe per</label>
-    <select id="ai_clothing_mode" data-key="ai_clothing_mode">
-      <option value="text">Beschreibung (Text an die KI, z. B. Sakko &amp; Hemd)</option>
-      <option value="image">Vorgabebild(er) – z. B. Foto einer Person im Firmen-T-Shirt</option>
-    </select>
-    <div id="clothing-text">
-      <label for="ai_clothing_prompt">Beschreibung der Kleidung</label>
-      <textarea id="ai_clothing_prompt" data-key="ai_clothing_prompt"></textarea>
-      <button type="button" class="reset" data-reset="ai_clothing_prompt">↺ Standard einsetzen</button>
-    </div>
-    <div id="clothing-image">
-      <p class="muted">Bis zu 4 Bilder der Firmenkleidung (getragen oder einzeln). <b>Das Gesicht wird beim Hochladen
-        automatisch abgeschnitten</b> – gespeichert und an die KI gesendet wird nur die Kleidung. Solange kein Bild
-        hinterlegt ist, gilt die Beschreibung.</p>
-      <div id="refs" class="refs"></div>
-      <label class="btn secondary" for="ref-file" style="width:auto;display:inline-block">＋ Vorgabebild hochladen</label>
-      <input type="file" id="ref-file" accept="image/*" hidden>
-      <div class="msg" id="ref-msg"></div>
-      <label for="ai_clothing_ref_prompt">Anweisung an die KI bei Vorgabebildern</label>
-      <textarea id="ai_clothing_ref_prompt" data-key="ai_clothing_ref_prompt"></textarea>
-      <button type="button" class="reset" data-reset="ai_clothing_ref_prompt">↺ Standard einsetzen</button>
-    </div>
-    <label for="ai_clothing_label">Label der Kleidungs-Version in der Galerie (z. B. „Sakko &amp; Hemd“, „Firmen-Shirt“)</label>
-    <input type="text" id="ai_clothing_label" data-key="ai_clothing_label" maxlength="40">
-    <p class="muted">Wechsel der Vorgabe oder neue Vorgabebilder markieren bestehende Kleidungs-Versionen als
-      „veraltet“; neu erzeugt wird nur auf Knopfdruck in der Galerie (kostet KI-Aufrufe).</p>
+    <!-- SP-79 (Q19): mehrere Kleidungsstile (Unterversionen), je Stil Beschreibung oder Vorgabebild(er) (SP-76),
+         Vorauswahl je Bereich. Eigene Speichern-Knöpfe (nicht Teil der Schlüssel/Wert-Einstellungen). -->
+    <h3>Kleidungsstile (Unterversionen)</h3>
+    <p class="muted">Jeder Stil ergibt am Bild eine eigene Kleidungs-Version (z. B. „Sakko &amp; Hemd“, „Firmen-Shirt“),
+      erzeugt aus der KI-Veredelung. Vorgabe per Beschreibung oder per Vorgabebild(ern) – <b>das Gesicht auf
+      Vorgabebildern wird beim Hochladen automatisch abgeschnitten</b>. Ohne Vorgabebild gilt die Beschreibung.
+      Der erste Stil in der Liste ist die Standard-Version eines Bildes, wenn es mehrere gibt.</p>
+    <div id="styles"></div>
+    <button type="button" class="secondary" id="style-add" style="width:auto">＋ Stil hinzufügen</button>
+    <button type="button" id="styles-save" style="width:auto">Kleidungsstile speichern</button>
+    <div class="msg" id="styles-msg"></div>
+    <input type="file" id="ref-file" accept="image/*" hidden>
+    <h3>Vorauswahl je Bereich</h3>
+    <p class="muted">Welche Stile für neue Fotos automatisch erzeugt werden (Einladungen sofort nach der Abgabe, im
+      Studio vorangekreuzt). Mehrere oder keiner möglich; jeder KI-Aufruf kostet. Pro Foto lässt sich jeder Stil
+      jederzeit einzeln unter „Versionen“ erzeugen oder entfernen.</p>
+    <div style="overflow-x:auto"><table class="units-tbl" id="units-tbl"></table></div>
+    <button type="button" id="units-save" style="width:auto">Vorauswahl speichern</button>
+    <div class="msg" id="units-msg"></div>
+    <p class="muted">Neue Vorgabe oder neue Vorgabebilder markieren bestehende Kleidungs-Versionen als „veraltet“;
+      neu erzeugt wird nur auf Knopfdruck (kostet KI-Aufrufe).</p>
     <p class="muted">Tipp: Englische Prompts funktionieren am zuverlässigsten. Die Person soll immer unverändert
       erkennbar bleiben – generative Bearbeitung kann Gesichtszüge verändern (Ergebnis wird als „KI“ markiert).</p>
     <button type="submit">Speichern</button>
@@ -396,7 +394,7 @@
     <div id="up-msg"></div>
   </form>
 </main>
-<script src="/app.js?v=53"></script>
+<script src="/app.js?v=54"></script>
 <script>
 // 1.3: Einstellungen in Bereiche geteilt – jeder Bereich ist ein eigener Menüpunkt (settings.html?s=<bereich>)
 const SECTIONS = {
@@ -438,7 +436,7 @@ function fillForms(j) {
     if (f.dataset.secret) { f.value = ''; f.placeholder = j[f.dataset.key + '_set'] ? '•••••••• (gesetzt)' : 'nicht gesetzt'; }
     else f.value = j[f.dataset.key] ?? '';
   }
-  clothingMode(); loadRefs();  // SP-76
+  loadStyles();  // SP-79
   $('#proxy-info').textContent = 'Aktuell vertrauenswürdig: ' + j.trusted_proxies_effective.join(', ') +
     '. Nur von diesen Adressen werden X-Forwarded-For/-Proto übernommen (echte Besucher-IP, HTTPS-Cookies).';
   $('#proxy-seen').replaceChildren(...j.proxies_seen.map(ip => el('p', { className: 'warn' },
@@ -791,37 +789,119 @@ $('#file').addEventListener('change', () => {
   $('#file-label').textContent = f ? `📎 ${f.name}` : 'Bild wählen …';
   if (f && !$('#name').value) $('#name').value = f.name.replace(/\.[^.]+$/, '').slice(0, 40);
 });
-// SP-76: Kleidungs-Vorgabebilder
-function clothingMode() {
-  const img = $('#ai_clothing_mode').value === 'image';
-  $('#clothing-text').hidden = img; $('#clothing-image').hidden = !img;
-}
-$('#ai_clothing_mode').addEventListener('change', clothingMode);
-async function loadRefs() {
+// SP-79 (Q19): Kleidungsstile + Vorauswahl je Bereich; Vorgabebilder je Stil (SP-76)
+let styles = [], styleUnits = {}, unitList = [], ALL_UNITS = '*', refTarget = null;
+async function loadStyles() {
   try {
-    const j = await api('/api/admin/clothing-refs');
-    $('#refs').replaceChildren(...j.refs.map((n, i) => el('figure', {},
-      el('img', { src: '/api/admin/clothing-refs/' + n, alt: 'Kleidungs-Vorgabebild ' + (i + 1) }),
+    const j = await api('/api/admin/clothing-styles');
+    styles = j.styles; styleUnits = j.by_unit; unitList = j.units; ALL_UNITS = j.all_units;
+    renderStyles(); renderUnits();
+  } catch (err) { say($('#styles-msg'), 'err', err.message); }
+}
+function renderStyles() {
+  $('#styles').replaceChildren(...styles.map((st, i) => {
+    const saved = !st._new;
+    const txt = el('textarea', { value: st.prompt, rows: 3, ariaLabel: 'Beschreibung der Kleidung', oninput: e => { st.prompt = e.target.value; } });
+    const refTxt = el('textarea', { value: st.ref_prompt, rows: 3, ariaLabel: 'Anweisung bei Vorgabebildern', oninput: e => { st.ref_prompt = e.target.value; } });
+    const refs = el('div', { className: 'refs' });
+    const img = el('div', {}, el('p', { className: 'muted', textContent: 'Vorgabebilder (max. 4):' }), refs,
+      saved ? el('button', { type: 'button', className: 'small secondary', textContent: '＋ Vorgabebild hochladen',
+        onclick: () => { refTarget = st.id; $('#ref-file').click(); } })
+        : el('p', { className: 'muted', textContent: 'Erst speichern, dann Vorgabebilder hochladen.' }),
+      el('label', { textContent: 'Anweisung an die KI bei Vorgabebildern' }), refTxt);
+    const desc = el('div', {}, el('label', { textContent: 'Beschreibung der Kleidung (Englisch empfohlen)' }), txt);
+    const mode = el('select', { ariaLabel: 'Art der Vorgabe', onchange: e => { st.mode = e.target.value; show(); } },
+      el('option', { value: 'text', textContent: 'Beschreibung (Text an die KI)' }),
+      el('option', { value: 'image', textContent: 'Vorgabebild(er)' }));
+    mode.value = st.mode;
+    function show() { img.hidden = st.mode !== 'image'; }
+    show();
+    if (saved) loadRefs(st.id, refs);
+    return el('div', { className: 'style-box' },
+      el('div', { className: 'row' },
+        el('div', {}, el('label', { textContent: 'Bezeichnung (Galerie, Export)' }),
+          el('input', { type: 'text', value: st.label, maxLength: 40, oninput: e => { st.label = e.target.value; } })),
+        el('div', {}, el('label', { textContent: 'Kürzel' }),
+          el('input', { type: 'text', value: st.id, maxLength: 20, pattern: '[a-z0-9]{1,20}', disabled: saved,
+            title: 'Kleinbuchstaben/Ziffern; nach dem Speichern fest', oninput: e => { st.id = e.target.value.toLowerCase(); } })),
+        el('div', {}, el('label', { textContent: 'Vorgabe per' }), mode)),
+      desc, img,
+      el('p', {},
+        el('button', { type: 'button', className: 'small secondary', textContent: '↑', title: 'nach oben', disabled: i === 0,
+          onclick: () => { [styles[i - 1], styles[i]] = [styles[i], styles[i - 1]]; renderStyles(); } }), ' ',
+        el('button', { type: 'button', className: 'small secondary', textContent: 'Stil löschen', disabled: styles.length < 2,
+          onclick: () => { if (confirm(`Stil „${st.label}“ löschen? Seine Vorgabebilder werden beim Speichern gelöscht; vorhandene Versionen bleiben an den Bildern.`)) { styles.splice(i, 1); renderStyles(); } } })));
+  }));
+  $('#style-add').hidden = styles.length >= 8;
+}
+$('#style-add').onclick = () => {
+  styles.push({ id: 'stil' + (styles.length + 1), label: '', mode: 'text', _new: true,
+    prompt: (cfg.defaults || {}).ai_clothing_prompt || '', ref_prompt: (cfg.defaults || {}).ai_clothing_ref_prompt || '' });
+  renderStyles();
+};
+$('#styles-save').onclick = async () => {
+  try {
+    const body = { styles: styles.map(({ _new, ...st }) => st) };
+    await api('/api/admin/clothing-styles', { method: 'PUT', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
+    say($('#styles-msg'), 'ok', '✔ Kleidungsstile gespeichert.');
+    loadStyles();
+  } catch (err) { say($('#styles-msg'), 'err', err.message); }
+};
+function renderUnits() {
+  const saved = styles.filter(st => !st._new);
+  const rows = [[ALL_UNITS, 'Alle übrigen Bereiche'], ['', 'Ohne Bereich'], ...unitList.map(u => [u, u])];
+  $('#units-tbl').replaceChildren(
+    el('tr', {}, el('th', { textContent: 'Bereich' }), ...saved.map(st => el('th', { textContent: st.label })),
+      el('th', { textContent: 'eigene Wahl' })),
+    ...rows.map(([key, label]) => {
+      const own = Object.prototype.hasOwnProperty.call(styleUnits, key);
+      const eff = own ? styleUnits[key] : (key === ALL_UNITS ? [] : (styleUnits[ALL_UNITS] || []));
+      const boxes = saved.map(st => el('input', { type: 'checkbox', checked: eff.includes(st.id), disabled: !own && key !== ALL_UNITS,
+        ariaLabel: `${label}: ${st.label}`, onchange: e => {
+          const cur = new Set(styleUnits[key] || []);
+          e.target.checked ? cur.add(st.id) : cur.delete(st.id);
+          styleUnits[key] = [...cur];
+        } }));
+      const ownBox = key === ALL_UNITS ? el('span', { className: 'muted', textContent: '–' })
+        : el('input', { type: 'checkbox', checked: own, ariaLabel: `${label}: eigene Wahl`, onchange: e => {
+          if (e.target.checked) styleUnits[key] = [...(styleUnits[ALL_UNITS] || [])]; else delete styleUnits[key];
+          renderUnits();
+        } });
+      return el('tr', {}, el('td', { textContent: label }), ...boxes.map(b => el('td', {}, b)), el('td', {}, ownBox));
+    }));
+}
+$('#units-save').onclick = async () => {
+  try {
+    await api('/api/admin/clothing-units', { method: 'PUT', body: JSON.stringify({ by_unit: styleUnits }), headers: { 'Content-Type': 'application/json' } });
+    say($('#units-msg'), 'ok', '✔ Vorauswahl gespeichert.');
+  } catch (err) { say($('#units-msg'), 'err', err.message); }
+};
+async function loadRefs(style, box) {
+  const q = '?style=' + encodeURIComponent(style);
+  try {
+    const j = await api('/api/admin/clothing-refs' + q);
+    box.replaceChildren(...j.refs.map((n, i) => el('figure', {},
+      el('img', { src: '/api/admin/clothing-refs/' + n + q, alt: 'Kleidungs-Vorgabebild ' + (i + 1) }),
       el('button', { type: 'button', className: 'small secondary', textContent: 'löschen', onclick: async () => {
         if (!confirm('Vorgabebild löschen?')) return;
-        try { await api('/api/admin/clothing-refs/' + n, { method: 'DELETE' }); loadRefs(); } catch (err) { say($('#ref-msg'), 'err', err.message); }
+        try { await api('/api/admin/clothing-refs/' + n + q, { method: 'DELETE' }); loadRefs(style, box); } catch (err) { say($('#styles-msg'), 'err', err.message); }
       } }))));
-    if (!j.refs.length) $('#refs').append(el('p', { className: 'muted', textContent: 'Noch kein Vorgabebild – es gilt die Beschreibung.' }));
-    $('label[for="ref-file"]').hidden = j.refs.length >= j.max;
-  } catch (err) { say($('#ref-msg'), 'err', err.message); }
+    if (!j.refs.length) box.append(el('p', { className: 'muted', textContent: 'Noch kein Vorgabebild – es gilt die Beschreibung.' }));
+  } catch (err) { say($('#styles-msg'), 'err', err.message); }
 }
 $('#ref-file').addEventListener('change', async (e) => {
   const f = e.target.files[0];
-  if (!f) return;
+  if (!f || !refTarget) return;
   const fd = new FormData();
   fd.append('file', new File([await f.arrayBuffer()], f.name, { type: f.type }));  // Kopie (vgl. „Failed to fetch“, v1.8.0)
+  fd.append('style', refTarget);
   e.target.value = '';
-  say($('#ref-msg'), '', 'Wird geprüft …');
+  say($('#styles-msg'), '', 'Vorgabebild wird geprüft …');
   try {
     const r = await api('/api/admin/clothing-refs', { method: 'POST', body: fd });
-    say($('#ref-msg'), 'ok', r.face_removed ? '✔ Hochgeladen – Gesicht wurde abgeschnitten.' : '✔ Hochgeladen (kein Gesicht erkannt, Bild ganz übernommen).');
-    loadRefs();
-  } catch (err) { say($('#ref-msg'), 'err', err.message); }
+    say($('#styles-msg'), 'ok', r.face_removed ? '✔ Hochgeladen – Gesicht wurde abgeschnitten.' : '✔ Hochgeladen (kein Gesicht erkannt, Bild ganz übernommen).');
+    renderStyles();
+  } catch (err) { say($('#styles-msg'), 'err', err.message); }
 });
 
 $('#up').addEventListener('submit', async (e) => {

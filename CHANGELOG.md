@@ -5,7 +5,23 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 
 ## [Unveröffentlicht]
 ### Geplant
-- SP-74 Avatar in allen Ausgabewegen, SP-69 AI-Act-Nachweis für alle Ausgabewege, SP-72 Barrierefreiheit Aufnahme.
+- SP-74 Rest (Avatar in Anbindungen, öffentlichen URLs, Druckbogen), SP-69 AI-Act-Nachweis, SP-72 Barrierefreiheit Aufnahme.
+
+## [1.13.0] – 2026-12-17
+### Neu
+- **Mehrere Kleidungsstile (SP-79, Q19, ADR-034)**: Einstellungen → KI → „Kleidungsstile“ – beliebig viele
+  Unterversionen (z. B. „Sakko & Hemd“, „Firmen-Shirt“, max. 8), jede mit eigener Beschreibung oder eigenen
+  Vorgabebildern. Der bisherige Stil wird als „standard“ übernommen; vorhandene Kleidungs-Versionen bleiben gültig.
+- **Vorauswahl je Bereich**: Tabelle Bereich × Stil (mehrere oder keiner; Zeile „alle übrigen Bereiche“). Einladungen
+  erzeugen die vorgewählten Stile nach der Abgabe automatisch im Hintergrund; im Studio sind sie vorangekreuzt.
+  Standard: keine Vorauswahl (wie bisher).
+- **Pro Foto bei Bedarf**: Galerie → Bild → „Master & Versionen“ zeigt jeden Stil mit erzeugen / neu erzeugen /
+  entfernen. Versionen gelöschter Stile bleiben am Bild, bis sie entfernt werden.
+- **Export-Filter nach Version**: Haken für Standard, KI-Veredelung, jeden Kleidungsstil, Master. Bilder ohne die
+  gewählte Version werden ausgelassen; mehrere Versionen -> je Bild eine Datei mit Namenszusatz.
+- **Avatare im Export (Teil von SP-74)**: Bei „nur neue“/„alle“ wird für Personen mit Avatar statt Foto immer der
+  Avatar mitgeliefert (Ausgabeprofil wie bei Portraits, Dateiname mit „_avatar“, „neu“ bis zum ersten Export bzw.
+  bis zur Wahl eines anderen Avatars).
 
 ## [1.12.0] – 2026-12-16
 ### Neu (vorbereitet)

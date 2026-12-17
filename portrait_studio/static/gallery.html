@@ -22,7 +22,7 @@
   .selbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; position:sticky; top:8px; z-index:5; }
   .selbar .sp { flex:1; } .selbar button, .selbar a.btn { width:auto; margin:0; padding:8px 14px; }
   /* gleich breite Spalten (minmax 0: lange Beschriftungen dürfen eine Spalte nicht verbreitern) */
-  .ver .trio { display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:10px; }
+  .ver .trio { display:grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap:10px; }
   .ver .trio img, .ver .trio .empty { width:100%; aspect-ratio:4/5; object-fit:cover; display:block; }
   .ver .bgsel { display:flex; align-items:center; gap:8px; margin-top:8px; }
   .ver .bgsel select { width:auto; margin:0; }
@@ -84,9 +84,7 @@
     <div><label for="d-rt">Retusche</label><select id="d-rt" title="leicht: Haut glätten, Glanz mindern, Augenweiß/Zähne dezent – der Hautton bleibt unverändert"><option value="none">keine</option><option value="light">leicht</option></select></div>
   </div>
   <div id="d-noai-box" hidden><label for="d-variant">Version für Vorschau und Export</label>
-    <select id="d-variant"><option value="">Standard (Kleidung, sonst KI-Veredelung)</option>
-      <option value="ai">KI-Veredelung</option><option value="clothing">Kleidungs-Version</option><option value="master">Master (ohne KI)</option>
-      <option value="master">Master (ohne KI)</option></select></div>
+    <select id="d-variant"></select></div>
   <!-- SP-46: Ausschnitt nachjustieren (gilt für alle Exporte/Anbindungen) + Kommentar -->
   <details id="d-adj" class="edit-only">
     <summary>✂ Ausschnitt anpassen</summary>
@@ -131,7 +129,7 @@
   <button id="d-exit" type="button" class="edit-only danger">🚪 Person ausgetreten – alle Bilder löschen</button>
 </dialog>
 
-<script src="/app.js?v=53"></script>
+<script src="/app.js?v=54"></script>
 <script>
 let items = [], selected = new Set(), current = null, isAdmin = false;
 const SRC = { studio: 'Studio', invite: 'Einladung', import: 'Bestandsfoto (Import)' };
@@ -196,8 +194,8 @@ function render() {
     const cb = el('input', { type: 'checkbox', className: 'sel', checked: selected.has(p.id), title: 'Bild auswählen',
       onchange: () => { cb.checked ? selected.add(p.id) : selected.delete(p.id); render(); } });
     const vBadge = v === 'ai' ? el('span', { className: 'badge ai', textContent: '✨ KI-Veredelung' })
-      : v === 'clothing' ? el('span', { className: 'badge cloth', textContent: '👔 ' + (p.clothing_label || 'Kleidung'),
-          title: 'KI-Version mit vereinheitlichter Kleidung' })
+      : v.startsWith('clothing') ? el('span', { className: 'badge cloth', title: 'KI-Version mit vereinheitlichter Kleidung',
+          textContent: '👔 ' + (((p.clothing || []).find(c => c.variant === v) || {}).label || 'Kleidung') })
       : el('span', { className: 'badge', textContent: 'Master', title: 'bereinigtes Original ohne KI' });
     return el('div', { className: 'tile v-' + p.version }, cb,
       p.status !== 'pending' && !p.exported ? el('span', { className: 'badge new', textContent: 'neu' }) : null,
@@ -289,15 +287,16 @@ async function loadVersions(p) {
   const msg = el('div');
   const status = (st) => el('span', { className: 'badge ' + (st.outdated ? 'pend' : 'cur'), textContent: st.outdated ? 'veraltet' : 'aktuell',
     title: st.reasons.join(', ') });
-  const fig = (variant, title, badge) => {
+  const fig = (variant, title, badge, deleted = false) => {  // deleted: Stil gibt es nicht mehr (nur entfernen)
     const st = v.variants[variant];
     const caption = el('figcaption', {}, badge, ' ', st ? status(st) : el('span', { className: 'muted', textContent: 'nicht vorhanden' }),
       st?.outdated ? el('div', { className: 'muted', textContent: st.reasons.join(' · ') }) : null);
     const make = () => {
-      const what = variant === 'clothing' ? `Kleidungs-Version „${v.clothing_label}“` : 'KI-Veredelung';
-      const extra = variant === 'clothing' && !st ? '\n\nNur mit Zustimmung der Person: die Kleidung wird durch KI ersetzt.' : '';
+      const cloth = variant !== 'ai';
+      const what = cloth ? `Kleidungs-Version „${title}“` : 'KI-Veredelung';
+      const extra = cloth && !st ? '\n\nNur mit Zustimmung der Person: die Kleidung wird durch KI ersetzt.' : '';
       // ADR-030: Veredelung aus dem Master, Kleidungs-Version aus der Veredelung
-      const from = variant === 'clothing' ? 'aus der KI-Veredelung' : 'aus dem Master';
+      const from = cloth ? 'aus der KI-Veredelung' : 'aus dem Master';
       if (confirm(`${what} ${from} ${st ? 'neu ' : ''}erzeugen? (1 KI-Aufruf, kostenpflichtig)${extra}`))
         regen({ ids: [p.id], variant }, msg, refresh);
     };
@@ -306,9 +305,9 @@ async function loadVersions(p) {
       await api(`/api/portraits/${p.id}/ai/remove?variant=${variant}`, { method: 'POST' }); refresh();
     };
     const acts = v.ai_available || st ? el('div', { className: 'act edit-only' },
-      v.ai_available ? el('button', { type: 'button', className: 'small secondary', textContent: st ? '↻ neu erzeugen' : '✨ erzeugen', onclick: make,
+      v.ai_available && !deleted ? el('button', { type: 'button', className: 'small secondary', textContent: st ? '↻ neu erzeugen' : '✨ erzeugen', onclick: make,
         // Kleidungs-Version nur, wenn es die Veredelung gibt (ADR-030)
-        disabled: variant === 'clothing' && !v.variants.ai, title: variant === 'clothing' && !v.variants.ai ? 'Zuerst die KI-Veredelung erzeugen' : '' }) : null,
+        disabled: variant !== 'ai' && !v.variants.ai, title: variant !== 'ai' && !v.variants.ai ? 'Zuerst die KI-Veredelung erzeugen' : '' }) : null,
       st ? el('button', { type: 'button', className: 'small secondary danger', textContent: 'entfernen', onclick: remove }) : null) : null;
     return el('figure', {}, st ? pic(st.url, title)
         : el('div', { className: 'muted empty', style: 'display:grid;place-items:center;border:1px dashed var(--line);border-radius:8px;font-size:.8rem', textContent: title }),
@@ -321,7 +320,9 @@ async function loadVersions(p) {
       el('figure', {}, pic(v.master.url, 'Master'),
         el('figcaption', {}, el('span', { className: 'badge', textContent: 'Master' }), ' bereinigt')),
       fig('ai', 'KI-Veredelung', el('span', { className: 'badge ai', textContent: 'KI' })),
-      fig('clothing', 'Kleidungs-Version', el('span', { className: 'badge cloth', textContent: '👔 ' + ((v.variants.clothing || {}).label || v.clothing_label) }))),
+      // SP-79: je Kleidungsstil eine Version (erzeugen/erneuern/entfernen bei Bedarf)
+      ...(v.styles || []).map(s => fig(s.variant, s.label, el('span', { className: 'badge cloth',
+        textContent: '👔 ' + ((v.variants[s.variant] || {}).label || s.label) + (s.deleted ? ' (Stil gelöscht)' : '') }), s.deleted))),
     v.ai_available ? null : el('p', { className: 'muted', textContent: 'KI ist ausgeschaltet – neue KI-Versionen sind nicht möglich.' }),
     msg,
     v.presets.length ? el('details', {}, el('summary', { textContent: `Versionen aus Ausgabeprofilen (${v.presets.length}) – nutzen die Standard-Version` }),
@@ -331,7 +332,12 @@ async function loadVersions(p) {
 function open(p, v = '') {  // v: Version der angeklickten Kachel (Vorschau startet damit)
   current = p;
   loadVersions(p);
-  $('#d-noai-box').hidden = !p.ai_enhanced; $('#d-variant').value = v || '';
+  // SP-79: Versionen dieses Bildes (Standard, Veredelung, jeder vorhandene Kleidungsstil, Master)
+  $('#d-variant').replaceChildren(el('option', { value: '', textContent: 'Standard (Kleidung, sonst KI-Veredelung)' }),
+    ...((p.variants || []).includes('ai') ? [el('option', { value: 'ai', textContent: 'KI-Veredelung' })] : []),
+    ...(p.clothing || []).map(c => el('option', { value: c.variant, textContent: '👔 ' + c.label })),
+    el('option', { value: 'master', textContent: 'Master (ohne KI)' }));
+  $('#d-noai-box').hidden = !p.ai_enhanced; $('#d-variant').value = v === 'master' ? 'master' : (v || '');
   $('#d-current').hidden = p.version !== 'alt';  // v1.7: älteres Bild manuell auf „aktuell“
   // SP-27: Einwilligungsnachweis
   $('#d-consent').textContent = '';

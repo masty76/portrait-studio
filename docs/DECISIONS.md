@@ -302,3 +302,17 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   (docs/LOKALE-KI.md). FLUX.1 Kontext [dev] ist nicht kommerziell lizenziert (Q20). Ergebnisqualität/Identitätstreue
   der lokalen Modelle ist ungeprüft -> vor Umschalten mit dem Testkorpus vergleichen.
 
+## ADR-034 Mehrere Kleidungsstile mit Vorauswahl je Bereich (2026-12-17)
+- Kontext: Q19 – Auftraggeber: pro Bereich vorwählen, welche Unterversionen (Sakko, T-Shirt …) erstellt werden, auch mehrere
+  oder keine; pro Foto bei Bedarf einzeln auslösen; beim Export danach filtern; bei Avataren immer den Avatar abgeben.
+- Entscheidung: Stile als JSON-Einstellung `clothing_styles` (id, Bezeichnung, Beschreibung/Vorgabebilder), Vorauswahl
+  `clothing_units` ({Bereich: [Stile]}, `*` = übrige Bereiche, Standard leer). Varianten-Schlüssel `clothing` (Stil
+  „standard“, bisherige Dateien) bzw. `clothing-<id>` -> `<schlüssel>.jpg`; Schlüssel per Regex geprüft (kein
+  Pfad-Trick). Standard-Version eines Bildes = erster vorhandener Stil in der eingestellten Reihenfolge.
+  Einladungen: vorgewählte Stile nach der Abgabe im Hintergrund (Abgabe wartet nicht auf die KI); Studio: vorangekreuzt,
+  synchron wie bisher. Export: `variants` als strikter Filter, `variant` (alt) bleibt mit Rückfall auf den Master.
+- Ethik: Die Vorauswahl je Bereich durch die Administration ist die „ausdrückliche Option“ für generative Kleidung
+  (CLAUDE.md); ADR-022 („nur pro Foto“) wird dadurch erweitert. Prompts verbieten weiterhin Änderungen an Gesicht,
+  Identität und Hautton; jede Kleidungs-Version ist als KI gekennzeichnet.
+- Folgen: Je vorgewähltem Stil ein zusätzlicher KI-Aufruf pro Foto (Kosten); gelöschte Stile hinterlassen Versionen, die
+  nur noch entfernt werden können. Avatare in Anbindungen/öffentlichen URLs/Druckbogen bleiben SP-74.

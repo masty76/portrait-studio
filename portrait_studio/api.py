@@ -70,6 +70,7 @@ from . import (
     auth,
     avatar,
     clothing_refs,
+    clothing_styles,
     invites,
     mailer,
     output_presets,
@@ -343,17 +344,63 @@ def _queue_cutout(pid: str, variant: str) -> None:
         t.start()
 
 
-def _clothing_from_ai(job_id: str, bg: str, user_id: int, group: str | None) -> bool:
-    """ADR-030: Kleidungs-Version aus der gerade gespeicherten Veredelung erzeugen (Upload mit Kleidungswechsel).
+def _clothing_from_ai(job_id: str, bg: str, user_id: int, group: str | None, variant: str = "clothing") -> bool:
+    """ADR-030: Kleidungs-Version (SP-79: eines Stils) aus der gespeicherten Veredelung erzeugen.
     Fehler lassen Master und Veredelung unberührt; der Aufruf wird wie jeder KI-Aufruf gezählt."""
     cfg = _ai_cfg()
     con = _auth_con()
-    usage = versions.regenerate(JOBS / job_id, "clothing", bg or _default_bg(), BACKGROUNDS, cfg,
-                                label=appsettings.get(con, "ai_clothing_label"), **_ai_call(group or "", True))
+    usage = versions.regenerate(JOBS / job_id, variant, bg or _default_bg(), BACKGROUNDS, cfg,
+                                label=_style_label(variant), **_ai_call(group or "", variant))
     ai_usage.record(con, usage, user_id, job_id, group)
     if usage.get("ok"):
-        _queue_cutout(job_id, "clothing")
+        _queue_cutout(job_id, variant)
     return bool(usage.get("ok"))
+
+
+_CLOTHING_Q: queue.Queue = queue.Queue()   # SP-79: Kleidungs-Versionen nach einer Einladung (nacheinander, Kosten)
+_CLOTHING_WORKER: list[threading.Thread] = []
+
+
+def _clothing_worker() -> None:
+    while True:
+        job_id, variants, user_id, group = _CLOTHING_Q.get()
+        try:
+            changed = False
+            for v in variants:
+                if (JOBS / job_id).is_dir() and "ai" in versions.present(JOBS / job_id):
+                    changed |= _clothing_from_ai(job_id, _default_bg(), user_id, group, v)
+            if changed:
+                portraits.set_ai(_auth_con(), job_id, True)
+                shutil.rmtree(CACHE / job_id, ignore_errors=True)
+                p = portraits.get(_auth_con(), job_id)
+                if p and p.get("status") == "approved":
+                    _person_changed(p.get("person_id"), None, job_id)
+        except Exception:  # noqa: BLE001 – ein Fehler darf den Arbeiter nicht beenden (Fehler stehen in ai_usage)
+            logging.getLogger(__name__).exception("Kleidungs-Version für %s fehlgeschlagen", job_id)
+        finally:
+            _CLOTHING_Q.task_done()
+
+
+def _queue_clothing(job_id: str, variants: list[str], user_id: int, group: str | None) -> None:
+    """Vorgewählte Kleidungsstile (Bereich) im Hintergrund erzeugen – die Abgabe wartet nicht auf die KI."""
+    if not variants:
+        return
+    _CLOTHING_Q.put((job_id, variants, user_id, group))
+    if not _CLOTHING_WORKER:
+        t = threading.Thread(target=_clothing_worker, daemon=True, name="ki-kleidung")
+        _CLOTHING_WORKER.append(t)
+        t.start()
+
+
+def _unit_variants(person_id: int | None) -> list[str]:
+    """SP-79: im Bereich der Person vorgewählte Kleidungsstile als Varianten-Schlüssel."""
+    con = _auth_con()
+    rec = persons.get(con, person_id) if person_id is not None else None
+    return [clothing_styles.variant(i) for i in clothing_styles.for_unit(con, rec["unit"] if rec else "")]
+
+
+def _style_label(variant: str) -> str:
+    return clothing_styles.labels(_auth_con()).get(variant, "")
 
 
 def _save_result(d: Path, res, meta: dict, variant: str = "ai", bg: str = "", prompt: str = "", label: str = "") -> None:
@@ -709,7 +756,7 @@ def presets(_user: User = Depends(current_user)):
 @app.post("/api/process")
 @audited("portrait.upload", lambda k, r: r["id"], lambda k, r: {"person": r.get("person"), "ki": r.get("ai_enhanced")})
 async def process_upload(file: UploadFile = File(...), background: str | None = Form(None),
-                         enhance: bool = Form(False), clothing: bool = Form(False),
+                         enhance: bool = Form(False), clothing: bool = Form(False), styles: str | None = Form(None),
                          person: str = Form(""), group: str = Form(""),
                          person_id: int | None = Form(None), first_name: str = Form(""), last_name: str = Form(""),
                          user: User = Depends(require_editor)):
@@ -738,6 +785,12 @@ async def process_upload(file: UploadFile = File(...), background: str | None = 
         raise HTTPException(400, f"Gruppe muss eine von {invites.GROUPS} sein")
     # Q9 (2026-11-10): auch Bewohnende dürfen veredelt werden; Prompt je Gruppe aus den Einstellungen
     prompt = appsettings.get(_auth_con(), f"prompt_{group or 'mitarbeitende'}")
+    # SP-79: welche Kleidungsstile (Komma-Liste). Ohne Angabe: alter Schalter ``clothing`` = erster Stil.
+    known = [s["id"] for s in clothing_styles.load(_auth_con())]
+    chosen = [x for x in (styles or "").split(",") if x] if styles is not None else (known[:1] if clothing else [])
+    if bad := [x for x in chosen if x not in known]:
+        raise HTTPException(400, f"Unbekannter Kleidungsstil: {bad[0]}")
+    clothing = bool(chosen)
     if clothing:
         # SP-29/CLAUDE.md: generative Veränderung (Kleidung) nur auf ausdrücklichen Wunsch pro Foto, nur mit KI an,
         # gekennzeichnet in meta (ai_options) und Galerie. Gesicht/Identität/Hautton bleiben laut Prompt unverändert.
@@ -764,8 +817,10 @@ async def process_upload(file: UploadFile = File(...), background: str | None = 
     # ADR-030: zuerst immer die Veredelung speichern …
     _save_result(JOBS / job_id, res, meta, "ai", background, prompt)
     if clothing and "ai" in versions.present(JOBS / job_id):
-        # … und nur wenn es sie gibt, daraus die Kleidungs-Version (zweiter KI-Aufruf)
-        await run_in_threadpool(_clothing_from_ai, job_id, background, user.id, group)
+        # … und nur wenn es sie gibt, daraus die Kleidungs-Versionen (je Stil ein weiterer KI-Aufruf)
+        for sid in dict.fromkeys(chosen):
+            await run_in_threadpool(_clothing_from_ai, job_id, background, user.id, group,
+                                    clothing_styles.variant(sid))
     meta = versions.read_meta(JOBS / job_id)
     portraits.add(_auth_con(), job_id, user.id, meta, "studio", person, group, person_id)
     _person_changed(person_id, "portrait.approved", job_id)  # SP-43: Studio-Uploads sind sofort freigegeben
@@ -1009,6 +1064,8 @@ def invite_confirm(body: ConfirmIn, g: _Guest = Depends(open_invite)):
             persons.set_declined(_auth_con(), g.invite.person_id, False)
         except KeyError:
             pass
+    if "ai" in versions.present(JOBS / job_id):  # SP-79: im Bereich vorgewählte Kleidungsstile nachziehen
+        _queue_clothing(job_id, _unit_variants(g.invite.person_id), g.invite.created_by, g.invite.group)
     return {"ok": True, "person": g.invite.person, "pending": pending}
 
 
@@ -1075,7 +1132,7 @@ def list_portraits(group: str | None = None, q: str | None = None, source: str |
         "SELECT id, external_id, first_name, last_name FROM persons").fetchall()}
     # Gallery shows ALL photos of a person, labelled aktuell/pendent/alt plus the clothing version label
     states = portraits.version_states(_auth_con())
-    fallback = appsettings.get(_auth_con(), "ai_clothing_label")
+    labels = clothing_styles.labels(_auth_con())
     out = []
     for p in rows:
         d = _portrait_out(p)
@@ -1083,8 +1140,9 @@ def list_portraits(group: str | None = None, q: str | None = None, source: str |
         number, first, last = dir_.get(p.get("person_id"), (None, None, None))
         d["number"], d["first_name"], d["last_name"] = number or "", first or "", last or ""
         meta = versions.read_meta(JOBS / p["id"])
-        d["clothing_label"] = versions.clothing_label(meta, fallback)
-        d["variants"] = [v for v in versions.VARIANTS if v in (meta.get("ai_versions") or {})]
+        d["clothing"] = versions.clothing_labels(meta, labels)          # SP-79: alle Kleidungsstile des Bildes
+        d["clothing_label"] = " · ".join(c["label"] for c in d["clothing"]) or None
+        d["variants"] = versions.present(JOBS / p["id"])
         out.append(d)
     return {"portraits": out}
 
@@ -1138,44 +1196,40 @@ _REGEN_LOCK = threading.Lock()         # höchstens EIN Auftrag gleichzeitig (Ko
 
 
 def _check_variant(v: str) -> str:
-    if v not in ("", "master", *versions.VARIANTS):
-        raise HTTPException(400, "Version muss ai, clothing oder master sein.")
+    if v not in ("", "master") and not render.is_variant(v):
+        raise HTTPException(400, "Version muss ai, clothing[-stil] oder master sein.")
     return v
 
 
-def _clothing_request() -> tuple[str, str, list[bytes] | None]:
-    """SP-76: (Stand für „veraltet“, Text an die KI, Vorgabebilder|None). Modus „Vorgabebild“ gilt nur, wenn
-    Bilder hinterlegt sind – sonst die Beschreibung (so bricht ein Upload mit Kleidungswechsel nie ab)."""
-    con = _auth_con()
-    if appsettings.get(con, "ai_clothing_mode") == "image":
-        refs = clothing_refs.load_all(CLOTHING_REFS)
-        if refs:
-            text = appsettings.get(con, "ai_clothing_ref_prompt") or ""
-            # Fingerabdruck der Bilder in den Stand: neues/gelöschtes Vorgabebild -> Kleidungs-Versionen veraltet
-            return f"{text} [Vorgabebilder {clothing_refs.fingerprint(CLOTHING_REFS)}]", text, refs
-    text = appsettings.get(con, "ai_clothing_prompt") or ""
-    return text, text, None
+def _clothing_request(variant: str = "clothing") -> tuple[str, str, list[bytes] | None] | None:
+    """SP-76/SP-79: (Stand für „veraltet“, Text an die KI, Vorgabebilder|None) des Stils zur Variante;
+    None, wenn der Stil inzwischen gelöscht wurde."""
+    style = clothing_styles.get(_auth_con(), clothing_styles.style_of(variant) or "")
+    return clothing_styles.request(style, CLOTHING_REFS) if style else None
 
 
-def _ai_prompt(group: str, clothing: bool) -> str:
-    """Veredelung: Prompt der Gruppe. Kleidung (ADR-030): nur die Kleidungsvorgabe – das Bild ist schon veredelt.
-    Bei Vorgabebildern (SP-76) der Stand inkl. Fingerabdruck (für die Veraltet-Prüfung)."""
-    con = _auth_con()
-    if clothing:
-        return _clothing_request()[0]
-    return appsettings.get(con, f"prompt_{group or 'mitarbeitende'}")
+def _ai_prompt(group: str, variant: str = "ai") -> str:
+    """Veredelung: Prompt der Gruppe. Kleidung (ADR-030): nur die Kleidungsvorgabe des Stils – das Bild ist schon
+    veredelt. Bei Vorgabebildern (SP-76) der Stand inkl. Fingerabdruck (für die Veraltet-Prüfung)."""
+    if versions.is_clothing(variant):
+        req = _clothing_request(variant)
+        return req[0] if req else "(Stil gelöscht)"
+    return appsettings.get(_auth_con(), f"prompt_{group or 'mitarbeitende'}")
 
 
-def _ai_call(group: str, clothing: bool) -> dict:
+def _ai_call(group: str, variant: str = "ai") -> dict:
     """Argumente für versions.regenerate: prompt (Stand), send_prompt, refs."""
-    if clothing:
-        basis, text, refs = _clothing_request()
+    if versions.is_clothing(variant):
+        req = _clothing_request(variant)
+        if req is None:
+            raise ValueError("Dieser Kleidungsstil wurde in den Einstellungen gelöscht.")
+        basis, text, refs = req
         return {"prompt": basis, "send_prompt": text, "refs": refs}
-    return {"prompt": _ai_prompt(group, False)}
+    return {"prompt": _ai_prompt(group, "ai")}
 
 
 def _ai_state(p: dict, variant: str) -> dict | None:
-    cur = versions.basis(_default_bg(), _ai_prompt(p["grp"], variant == "clothing"))
+    cur = versions.basis(_default_bg(), _ai_prompt(p["grp"], variant))
     return versions.state(JOBS / p["id"], variant, cur)
 
 
@@ -1188,25 +1242,32 @@ def portrait_versions(pid: str, user: User = Depends(current_user)):
     out_presets = [{"id": x["id"], "name": x["name"], "preview": f"{img}?preset={x['id']}&w=400",
                     "download": f"{img}?preset={x['id']}&dl=true"}
                    for x in output_presets.list_all(_auth_con())]
+    labels = clothing_styles.labels(_auth_con())
     var = {}
-    for v in versions.VARIANTS:
+    # SP-79: Veredelung, jeder eingestellte Kleidungsstil (auch ohne Version -> „erzeugen“) und vorhandene
+    # Versionen gelöschter Stile (nur noch entfernbar)
+    for v in dict.fromkeys(["ai", *labels, *versions.present(JOBS / pid)]):
         st = _ai_state(p, v)
         if st is not None:
             st["url"] = f"{img}?w=600&v={v}"
-            if v == "clothing":
-                st["label"] = st["label"] or appsettings.get(_auth_con(), "ai_clothing_label")
+            if versions.is_clothing(v):
+                st["label"] = st["label"] or labels.get(v) or "Kleidung"
         var[v] = st
+    styles = [{"variant": v, "label": lab, "deleted": False} for v, lab in labels.items()]
+    styles += [{"variant": v, "label": (var[v] or {}).get("label") or v, "deleted": True}
+               for v in var if versions.is_clothing(v) and v not in labels]
     return {"master": {"url": f"{img}?w=600&v=master", "background": _default_bg()},
-            "variants": var, "ai_available": ai_provider.available(_ai_cfg()),
-            "clothing_label": appsettings.get(_auth_con(), "ai_clothing_label"), "presets": out_presets}
+            "variants": var, "styles": styles, "ai_available": ai_provider.available(_ai_cfg()),
+            "clothing_label": labels.get("clothing") or next(iter(labels.values()), "Kleidung"),
+            "presets": out_presets}
 
 
 @app.post("/api/portraits/{pid}/ai/remove")
 @audited("portrait.ai_remove", "pid", lambda k, r: {"version": k["variant"]})
 def portrait_ai_remove(pid: str, variant: str = "ai", user: User = Depends(require_editor)):
     p = _own_portrait(pid, user)
-    if variant not in versions.VARIANTS:
-        raise HTTPException(400, "Version muss ai oder clothing sein.")
+    if not render.is_variant(variant):
+        raise HTTPException(400, "Version muss ai oder clothing[-stil] sein.")
     versions.remove(JOBS / pid, variant)
     portraits.set_ai(_auth_con(), pid, bool(versions.present(JOBS / pid)))
     shutil.rmtree(CACHE / pid, ignore_errors=True)
@@ -1218,7 +1279,7 @@ def portrait_ai_remove(pid: str, variant: str = "ai", user: User = Depends(requi
 class RegenIn(BaseModel):
     scope: str = "selected"            # selected | outdated | all  (outdated/all: nur vorhandene KI-Versionen)
     ids: list[str] = []
-    variant: str | None = None         # ai | clothing; None = vorhandene Versionen (ohne: Veredelung)
+    variant: str | None = None         # ai | clothing[-stil]; None = vorhandene Versionen (ohne: Veredelung)
 
 
 def _regen_targets(body: RegenIn, user: User) -> list[tuple[dict, str]]:
@@ -1228,13 +1289,16 @@ def _regen_targets(body: RegenIn, user: User) -> list[tuple[dict, str]]:
         raise HTTPException(400, "scope muss selected, outdated oder all sein.")
     if body.scope != "selected" and not user.is_admin:
         raise HTTPException(403, "Sammel-Neuerzeugung nur für Admins.")
-    if body.variant not in (None, *versions.VARIANTS):
-        raise HTTPException(400, "Version muss ai oder clothing sein.")
+    if body.variant is not None and not render.is_variant(body.variant):
+        raise HTTPException(400, "Version muss ai oder clothing[-stil] sein.")
     if body.variant is not None and body.scope != "selected":
         raise HTTPException(400, "Eine bestimmte Version kann nur für ausgewählte Bilder gewählt werden.")
-    if body.variant == "clothing" and len(body.ids) != 1:
+    clothing = body.variant is not None and versions.is_clothing(body.variant)
+    if clothing and len(body.ids) != 1:
         raise HTTPException(400, "Kleidungswechsel kann nur für ein einzelnes Bild gewählt werden.")
-    if body.variant == "clothing" and "ai" not in versions.present(JOBS / _own_portrait(body.ids[0], user)["id"]):
+    if clothing and _clothing_request(body.variant) is None:
+        raise HTTPException(400, "Dieser Kleidungsstil existiert nicht (mehr).")
+    if clothing and "ai" not in versions.present(JOBS / _own_portrait(body.ids[0], user)["id"]):
         raise HTTPException(409, versions.NEEDS_AI)
     con = _auth_con()
     if body.scope == "selected":
@@ -1248,7 +1312,7 @@ def _regen_targets(body: RegenIn, user: User) -> list[tuple[dict, str]]:
         if body.scope == "outdated":
             out = {(p["id"], v) for p, v in pairs if (_ai_state(p, v) or {}).get("outdated")}
             # ADR-030: wird die Veredelung erneuert, ist danach auch die Kleidungs-Version veraltet -> gleich mit
-            out |= {(i, "clothing") for i, v in list(out) if v == "ai"}
+            out |= {(p["id"], v) for p, v in pairs if versions.is_clothing(v) and (p["id"], "ai") in out}
             pairs = [(p, v) for p, v in pairs if (p["id"], v) in out]  # Reihenfolge bleibt: ai vor clothing
     exited = persons.exited_ids(con)
     return [(p, v) for p, v in pairs if p.get("person_id") not in exited]
@@ -1261,7 +1325,7 @@ def regen_preview(scope: str = "outdated", user: User = Depends(require_editor))
     tot = ai_usage.summary(_auth_con(), recent=0)["total"]
     avg = round(tot["total_tokens"] / tot["calls"]) if tot["calls"] else None
     return {"count": len(pairs), "images": len({p["id"] for p, _ in pairs}),
-            "by_variant": {v: sum(1 for _, x in pairs if x == v) for v in versions.VARIANTS},
+            "by_variant": {v: sum(1 for _, x in pairs if x == v) for v in dict.fromkeys(x for _, x in pairs)},
             "avg_tokens": avg, "ai_available": ai_provider.available(_ai_cfg())}
 
 
@@ -1286,12 +1350,12 @@ def _run_regen(job: str, todo: list[tuple[dict, str]], cfg, user_id: int) -> Non
         try:
             bg = _default_bg()
             con = _auth_con()
-            label = appsettings.get(con, "ai_clothing_label")
+            labels = clothing_styles.labels(con)
             for p, variant in todo:
                 d = JOBS / p["id"]
                 try:
-                    usage = versions.regenerate(d, variant, bg, BACKGROUNDS, cfg, label=label,
-                                                **_ai_call(p["grp"], variant == "clothing"))
+                    usage = versions.regenerate(d, variant, bg, BACKGROUNDS, cfg, label=labels.get(variant, ""),
+                                                **_ai_call(p["grp"], variant))
                 except (OSError, ValueError) as exc:
                     usage = {"ok": False, "error": str(exc), "model": cfg.openai_image_model, "local": True}
                 if not usage.get("local"):
@@ -1847,8 +1911,14 @@ def _safe_name(s: str) -> str:
     return re.sub(r"[^\w.-]+", "_", s, flags=re.UNICODE).strip("_")[:60] or "portrait"
 
 
+def _prefer() -> list[str]:
+    """SP-79: Kleidungsstile in der Reihenfolge der Einstellungen (Standard-Version eines Bildes)."""
+    return clothing_styles.variants(_auth_con())
+
+
 def _render(pid: str, bg: str, fmt: str, kind: str, width: int | None = None, **profile) -> tuple[bytes, str]:
     """profile: out_width/dpi/quality/retouch aus einem Ausgabeprofil (SP-35/SP-20)."""
+    profile.setdefault("prefer", _prefer())   # SP-79: Standard-Version = erster vorhandener Kleidungsstil
     try:
         return render.render(JOBS / pid, bg, fmt, kind, BACKGROUNDS, settings.eye_center_y, width=width,
                              preview=width is not None, **profile)
@@ -2058,7 +2128,7 @@ class _Target:
             self.profile = {"retouch": retouch} if retouch != "none" else {}
         if not ai:  # SP-11: Original ohne KI-Bearbeitung (Vorlage + gewählter Hintergrund)
             self.profile["ai"] = False
-        if variant:  # SP-67: bestimmte KI-Version (ai/clothing) oder Master
+        if variant:  # SP-67: bestimmte KI-Version (ai/clothing[-stil]) oder Master
             self.profile["variant"] = variant
 
     def render(self, p: dict) -> tuple[bytes, str]:
@@ -2081,18 +2151,46 @@ def _preset_or_404(preset_id: int | None) -> dict | None:
     return pr
 
 
+def _export_variants(variant: str, variants: str) -> list[str]:
+    """SP-79: Liste der zu exportierenden Versionen. ``variants`` (Komma-Liste, Filter) hat Vorrang vor dem älteren
+    Einzelwert ``variant``. "" = Standard-Version (Kleidung > Veredelung > Master), "master", "ai", "clothing[-x]"."""
+    if not variants:
+        return [_check_variant(variant)]
+    out = [_check_variant(v.strip()) for v in variants.split(",")]
+    if len(out) > 12:
+        raise HTTPException(400, "Zu viele Versionen gewählt.")
+    return list(dict.fromkeys(out))
+
+
+def _has_version(p: dict, v: str) -> bool:
+    """Gibt es diese Version am Bild? Standard und Master immer, KI-Versionen nur mit Datei."""
+    return v in ("", "master") or v in versions.present(JOBS / p["id"])
+
+
+def _version_suffix(v: str, labels: dict[str, str]) -> str:
+    name = {"": "standard", "master": "master", "ai": "ki"}.get(v) or labels.get(v) or v
+    return "_" + _safe_name(name).lower()
+
+
 @app.post("/api/export")
 @audited("export", lambda k, r: k["scope"],
-         lambda k, r: {"anzahl": int(r.headers.get("X-Exported-Count", "1")), "profil": k["preset"]})
+         lambda k, r: {"anzahl": int(r.headers.get("X-Exported-Count", "1")), "profil": k["preset"],
+                       "versionen": k["variants"] or k["variant"] or "standard",
+                       "avatare": int(r.headers.get("X-Exported-Avatars", "0"))})
 def export(scope: str = Form("selected"), ids: str = Form(""), bg: str | None = Form(None), fmt: str = Form("4:5"),
            type: str = Form("jpg"), group: str = Form(""), preset: int | None = Form(None),  # noqa: A002
-           retouch: str = Form("none"), ai: bool = Form(True), variant: str = Form(""),
+           retouch: str = Form("none"), ai: bool = Form(True), variant: str = Form(""), variants: str = Form(""),
            user: User = Depends(current_user)):
-    """Export: scope = selected (ids) | new (noch nie exportiert) | all. Ein Portrait -> Einzeldatei, sonst ZIP.
+    """Export: scope = selected (ids) | new (noch nie exportiert) | all. Eine Datei -> Einzeldatei, sonst ZIP.
     Mit ``preset`` (Ausgabeprofil, SP-35) bestimmen dessen Werte Größe, DPI, Hintergrund und Dateiname;
     sonst ad hoc bg/fmt/type. Bilder werden jetzt erzeugt und als exportiert markiert.
+    SP-79: ``variants`` filtert die Unterversionen (je Bild eine Datei pro gewählter, VORHANDENER Version; bei
+    mehreren mit Namenszusatz). Personen mit Avatar statt Foto (SP-57) bekommen bei „neue/alle“ immer ihren Avatar.
     POST statt GET: der Export ändert Daten (Export-Vermerk) -> nicht per fremdem Link auslösbar."""
-    target = _Target(_preset_or_404(preset), bg, fmt, type, retouch, ai, _check_variant(variant))
+    vlist = _export_variants(variant, variants)
+    strict = bool(variants)                       # Filter: fehlende KI-Version -> Bild auslassen
+    targets_ = {v: _Target(_preset_or_404(preset), bg, fmt, type, retouch, ai, v) for v in vlist}
+    target = targets_[vlist[0]]
     if scope == "selected":
         rows = [_own_portrait(i, user) for i in dict.fromkeys(i for i in ids.split(",") if i)]
         if rows and not any(r["status"] == "approved" for r in rows):
@@ -2108,35 +2206,82 @@ def export(scope: str = Form("selected"), ids: str = Form(""), bg: str | None = 
     rows = [r for r in rows if r.get("person_id") not in exited]
     if scope == "selected" and before and not rows:
         raise HTTPException(409, "Die gewählten Personen sind ausgetreten.")
-    if not rows:
+    labels = clothing_styles.labels(_auth_con())
+    files = [(p, v) for p in rows for v in vlist if not strict or _has_version(p, v)]
+    # SP-74/SP-79 (2026-12-17): bei Avataren wird immer der Avatar abgegeben – unabhängig vom Versionsfilter
+    avatars = []
+    if scope in ("new", "all") and (user.sees_all() or user.units):   # Sichtbarkeit wie im Verzeichnis (SP-56)
+        avatars = persons.avatar_persons(_auth_con(), None if user.sees_all() else list(user.units),
+                                         group or None, only_new=scope == "new")
+    if not files and not avatars:
+        if rows and strict:
+            raise HTTPException(404, "Keines der Bilder hat die gewählte Version.")
         raise HTTPException(404, "Keine Portraits zum Exportieren." if scope != "new" else "Keine neuen Portraits.")
-    if len(rows) == 1:
-        data, mime = target.render(rows[0])
-        portraits.mark_exported(_auth_con(), [rows[0]["id"]])
+    multi = len(vlist) > 1
+    if len(files) == 1 and not avatars:
+        p, v = files[0]
+        data, mime = targets_[v].render(p)
+        portraits.mark_exported(_auth_con(), [p["id"]])
+        name = targets_[v].filename(p)
         return Response(data, media_type=mime, headers={
-            "Content-Disposition": _disposition(target.filename(rows[0])), "Cache-Control": "private, no-store"})
+            "Content-Disposition": _disposition(name), "Cache-Control": "private, no-store"})
     tmp = tempfile.SpooledTemporaryFile(max_size=32 * 1024 * 1024)  # große ZIPs auf Platte statt RAM
     used: set[str] = set()
     done: list[str] = []
+    done_avatars: list[int] = []
+
+    def unique(name: str, tag: str) -> str:
+        if name in used:
+            stem, ext = name.rsplit(".", 1)
+            name = f"{stem}_{tag}.{ext}"
+        used.add(name)
+        return name
+
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as z:  # JPEG/PNG sind schon komprimiert
-        for p in rows:
+        for p, v in files:
             try:
-                data, _ = target.render(p)
+                data, _ = targets_[v].render(p)
             except HTTPException:
                 continue  # Vorlage fehlt (z. B. gerade gelöscht) -> überspringen statt Export abbrechen
-            name = target.filename(p)
-            if name in used:
+            name = targets_[v].filename(p)
+            if multi:
                 stem, ext = name.rsplit(".", 1)
-                name = f"{stem}_{p['id'][:6]}.{ext}"
-            used.add(name)
-            z.writestr(name, data)
+                name = f"{stem}{_version_suffix(v, labels)}.{ext}"
+            z.writestr(unique(name, p["id"][:6]), data)
             done.append(p["id"])
-    portraits.mark_exported(_auth_con(), done)
+        for a in avatars:
+            try:
+                data, name = _avatar_export(a, target)
+            except HTTPException:
+                continue
+            z.writestr(unique(name, f"avatar{a['id']}"), data)
+            done_avatars.append(a["id"])
+    portraits.mark_exported(_auth_con(), list(dict.fromkeys(done)))
+    persons.mark_avatar_exported(_auth_con(), done_avatars)
     tmp.seek(0)
     stamp = time.strftime("%Y-%m-%d")
     return StreamingResponse(tmp, media_type="application/zip", headers={
         "Content-Disposition": f'attachment; filename="portraits_{scope}_{stamp}.zip"',
-        "Cache-Control": "private, no-store", "X-Exported-Count": str(len(done))})
+        "Cache-Control": "private, no-store", "X-Exported-Count": str(len(set(done))),
+        "X-Exported-Avatars": str(len(done_avatars))})
+
+
+def _avatar_export(person: dict, target: _Target) -> tuple[bytes, str]:
+    """Avatar einer Person wie ein Portrait des Ziels (Hintergrund, Format, Größe, DPI) + Dateiname mit „avatar“
+    (Schema des Profils + Zusatz „_avatar“), damit er nie für ein Foto gehalten wird."""
+    kind = target.kind
+    try:
+        data, _ = avatar.render(person["avatar"], target.bg, target.fmt, kind, settings.backgrounds_dir,
+                                settings.output_width, settings.output_height, settings.eye_center_y,
+                                settings.eye_distance, out_width=target.profile.get("out_width"),
+                                dpi=target.profile.get("dpi"), quality=target.profile.get("quality"))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    pseudo = {"id": f"avatar{person['id']}", "person": person["name"], "group": person["group"],
+              "grp": person["group"], "person_id": person["id"], "created": time.time()}
+    name = target.filename(pseudo)
+    stem, ext = name.rsplit(".", 1)
+    return data, f"{stem}_avatar.{'jpg' if kind == 'jpg' else 'png'}"
 
 
 # --- Ausgabeprofile (SP-35) ----------------------------------------------------------------------------
@@ -2285,7 +2430,8 @@ def print_sheet(body: PrintIn, user: User = Depends(current_user)):
 
     def photo(pid: str, fmt: str, width_px: int) -> bytes:
         return render.render(JOBS / pid, bg, fmt, "jpg", BACKGROUNDS, settings.eye_center_y,
-                             out_width=width_px, dpi=printsheet.DPI, quality=92, retouch=body.retouch)[0]
+                             out_width=width_px, dpi=printsheet.DPI, quality=92, retouch=body.retouch,
+                             prefer=_prefer())[0]
     pdf = printsheet.build_pdf(items, layout, photo, title=layout["name"])
     name = f"druckbogen_{_safe_name(layout['name'])}_{time.strftime('%Y-%m-%d')}.pdf"
     return Response(pdf, media_type="application/pdf", headers={
@@ -2587,42 +2733,114 @@ def local_ai_template(provider: str, _admin: User = Depends(require_admin)):
 
 
 # --- SP-76: Kleidungs-Vorgabebilder (Admin) -------------------------------------------------------------------------
+def _refs_dir(style: str) -> Path:
+    """SP-79: Ordner der Vorgabebilder eines Stils (404 bei unbekanntem Stil)."""
+    if clothing_styles.get(_auth_con(), style) is None:
+        raise HTTPException(404, "Unbekannter Kleidungsstil.")
+    return clothing_styles.refs_dir(CLOTHING_REFS, style)
+
+
 @app.get("/api/admin/clothing-refs")
-def list_clothing_refs(_admin: User = Depends(require_admin)):
-    return {"refs": clothing_refs.names(CLOTHING_REFS), "max": clothing_refs.MAX_REFS,
-            "mode": appsettings.get(_auth_con(), "ai_clothing_mode")}
+def list_clothing_refs(style: str = clothing_styles.STANDARD, _admin: User = Depends(require_admin)):
+    st = clothing_styles.get(_auth_con(), style)
+    return {"refs": clothing_refs.names(_refs_dir(style)), "max": clothing_refs.MAX_REFS, "mode": st["mode"]}
 
 
 @app.post("/api/admin/clothing-refs")
-@audited("settings.clothing_ref_add", lambda k, r: r["name"])
-async def add_clothing_ref(file: UploadFile = File(...), _admin: User = Depends(require_admin)):
+@audited("settings.clothing_ref_add", lambda k, r: r["name"], lambda k, r: {"stil": k["style"]})
+async def add_clothing_ref(file: UploadFile = File(...), style: str = Form(clothing_styles.STANDARD),
+                           _admin: User = Depends(require_admin)):
     """Vorgabebild hochladen: Gesicht wird abgeschnitten, nur Kleidung bleibt (ADR-032)."""
+    d = _refs_dir(style)
     data = await file.read(settings.max_upload_mb * 1024 * 1024 + 1)
     if len(data) > settings.max_upload_mb * 1024 * 1024:
         raise HTTPException(413, f"Bild größer als {settings.max_upload_mb} MB.")
     try:
-        return await run_in_threadpool(clothing_refs.add, CLOTHING_REFS, data, settings.models_dir / settings.yunet_model)
+        return await run_in_threadpool(clothing_refs.add, d, data, settings.models_dir / settings.yunet_model)
     except (clothing_refs.RefError, InputError) as exc:
         raise HTTPException(422, str(exc)) from exc
 
 
 @app.get("/api/admin/clothing-refs/{name}")
-def get_clothing_ref(name: str, _admin: User = Depends(require_admin)):
+def get_clothing_ref(name: str, style: str = clothing_styles.STANDARD, _admin: User = Depends(require_admin)):
     try:
-        return FileResponse(clothing_refs.path(CLOTHING_REFS, name), media_type="image/png",
+        return FileResponse(clothing_refs.path(_refs_dir(style), name), media_type="image/png",
                             headers={"Cache-Control": "private, max-age=3600"})
     except KeyError as exc:
         raise HTTPException(404) from exc
 
 
 @app.delete("/api/admin/clothing-refs/{name}")
-@audited("settings.clothing_ref_delete", lambda k, r: k["name"])
-def delete_clothing_ref(name: str, _admin: User = Depends(require_admin)):
+@audited("settings.clothing_ref_delete", lambda k, r: k["name"], lambda k, r: {"stil": k["style"]})
+def delete_clothing_ref(name: str, style: str = clothing_styles.STANDARD, _admin: User = Depends(require_admin)):
     try:
-        clothing_refs.delete(CLOTHING_REFS, name)
+        clothing_refs.delete(_refs_dir(style), name)
     except KeyError as exc:
         raise HTTPException(404) from exc
     return {"ok": True}
+
+
+# --- SP-79: Kleidungsstile + Vorauswahl je Bereich (Q19) --------------------------------------------------
+def _units() -> list[str]:
+    """Alle Bereiche aus dem Verzeichnis (für die Vorauswahl-Tabelle)."""
+    rows = _auth_con().execute("SELECT DISTINCT unit FROM persons WHERE unit != '' ORDER BY unit").fetchall()
+    return [r[0] for r in rows]
+
+
+@app.get("/api/clothing-styles")
+def list_clothing_styles(person_id: int | None = None, user: User = Depends(current_user)):
+    """Stile (ohne Prompts) + für eine Person die im Bereich vorgewählten (Aufnahme-Seite)."""
+    con = _auth_con()
+    out = {"styles": [{"id": s["id"], "label": s["label"], "variant": clothing_styles.variant(s["id"])}
+                      for s in clothing_styles.load(con)]}
+    if person_id is not None:
+        rec = persons.get(con, person_id)
+        if rec is None or not (user.sees_all() or rec["unit"] in user.units):
+            raise HTTPException(404)
+        out["preselected"] = clothing_styles.for_unit(con, rec["unit"])
+    else:
+        out["preselected"] = clothing_styles.for_unit(con, "")
+    return out
+
+
+@app.get("/api/admin/clothing-styles")
+def get_clothing_styles(_admin: User = Depends(require_admin)):
+    con = _auth_con()
+    return {"styles": clothing_styles.load(con), "units": _units(), "by_unit": clothing_styles.unit_map(con),
+            "max": clothing_styles.MAX_STYLES, "all_units": clothing_styles.ALL_UNITS}
+
+
+class StylesIn(BaseModel):
+    styles: list[dict]
+
+
+@app.put("/api/admin/clothing-styles")
+@audited("settings.clothing_styles", lambda k, r: ", ".join(s["label"] for s in r["styles"]))
+def put_clothing_styles(body: StylesIn, _admin: User = Depends(require_admin)):
+    """Stile speichern. Ein gelöschter Stil behält seine Vorgabebilder nicht (Ordner wird entfernt); bestehende
+    Versionen bleiben am Bild, bis sie dort entfernt werden."""
+    con = _auth_con()
+    before = {s["id"] for s in clothing_styles.load(con)}
+    try:
+        styles = clothing_styles.save(con, body.styles)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    for sid in before - {s["id"] for s in styles} - {clothing_styles.STANDARD}:
+        shutil.rmtree(clothing_styles.refs_dir(CLOTHING_REFS, sid), ignore_errors=True)
+    return {"styles": styles}
+
+
+class UnitsIn(BaseModel):
+    by_unit: dict[str, list[str]]
+
+
+@app.put("/api/admin/clothing-units")
+@audited("settings.clothing_units", lambda k, r: f"{len(r['by_unit'])} Bereiche")
+def put_clothing_units(body: UnitsIn, _admin: User = Depends(require_admin)):
+    try:
+        return {"by_unit": clothing_styles.save_units(_auth_con(), body.by_unit)}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @app.get("/api/admin/settings")
@@ -2783,7 +3001,7 @@ def get_ai_costs(_admin: User = Depends(require_admin)):
 def _target_render(portrait_id: str, preset: dict) -> bytes:
     return render.render(JOBS / portrait_id, preset["background"] or _default_bg(), preset["fmt"], preset["type"],
                          BACKGROUNDS, settings.eye_center_y, out_width=preset["width"], dpi=preset["dpi"],
-                         quality=preset["quality"], retouch=preset.get("retouch") or "none")[0]
+                         quality=preset["quality"], retouch=preset.get("retouch") or "none", prefer=_prefer())[0]
 
 
 def _process_targets() -> dict:

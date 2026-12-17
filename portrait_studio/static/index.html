@@ -60,7 +60,8 @@
          im Studio bewusst abwählbar. Q9: auch für Bewohnende erlaubt; Prompt je Gruppe in den Einstellungen. -->
     <p id="enh-box" hidden>
       <label class="inline"><input type="checkbox" id="enh" checked> ✨ KI-Veredelung (OpenAI)</label><br>
-      <label class="inline"><input type="checkbox" id="clothing"> 👔 zusätzlich Kleidung vereinheitlichen (zweiter KI-Aufruf auf Basis der Veredelung; KI verändert die Kleidung – nur mit Zustimmung der Person)</label><br>
+      <!-- SP-79 (Q19): je Kleidungsstil ein Haken, vorangekreuzt nach Bereich der Person (Einstellungen → KI) -->
+      <span id="styles-box"><span class="muted">👔 zusätzlich Kleidung vereinheitlichen (je Stil ein weiterer KI-Aufruf auf Basis der Veredelung; KI verändert die Kleidung – nur mit Zustimmung der Person):</span><br></span>
       <small class="muted">Das Foto wird dafür ohne Namen an OpenAI (USA) gesendet. Das Ergebnis wird als „KI-bearbeitet“ gekennzeichnet. Zum Ausschalten den Haken entfernen.</small>
     </p>
     <details class="howto-box">
@@ -82,7 +83,7 @@
 
   <div id="result" class="card" hidden></div>
 </main>
-<script src="/app.js?v=53"></script>
+<script src="/app.js?v=54"></script>
 <script src="/precheck.js?v=2"></script>
 <script src="/livecam.js?v=2"></script>
 <script>
@@ -99,6 +100,17 @@ function updateEnh() {
   $('#enh-box').hidden = !show;
   if (!show) $('#enh').checked = false;
 }
+// SP-79: Kleidungsstile als Haken; Vorauswahl aus dem Bereich der gewählten Person (ohne Person: „ohne Bereich“)
+async function loadStyles(personId) {
+  try {
+    const j = await api('/api/clothing-styles' + (personId ? '?person_id=' + personId : ''));
+    const box = $('#styles-box');
+    box.replaceChildren(box.firstElementChild, el('br'), ...j.styles.flatMap(st => [
+      el('label', { className: 'inline' }, el('input', { type: 'checkbox', className: 'style-cb', value: st.id,
+        checked: j.preselected.includes(st.id) }), ' 👔 ' + st.label), ' ']), el('br'));
+  } catch { /* ohne Stile: keine Haken */ }
+}
+loadStyles();
 $('#group').addEventListener('change', updateEnh);
 
 // SP-62: Person aus dem Verzeichnis wählen (Normalfall) oder als Ausnahme neu erfassen
@@ -138,7 +150,7 @@ $('#p-search').addEventListener('keydown', (e) => {
 });
 function choose(p) {
   chosen = p; newMode = false;
-  $('#group').value = p.group; updateEnh();
+  $('#group').value = p.group; updateEnh(); loadStyles(p.id);
   $('#p-search-box').hidden = true; $('#p-new').hidden = true; $('#p-chosen').hidden = false;
   $('#p-chosen').replaceChildren(
     p.thumb ? el('img', { src: p.thumb, alt: '', style: 'width:40px;height:50px;object-fit:cover;border-radius:6px' }) : el('span', { className: 'avatar', textContent: (p.first_name || p.name || '?')[0] }),
@@ -156,6 +168,7 @@ function reset(e) {
   e?.preventDefault(); chosen = null; newMode = false;
   $('#p-search-box').hidden = false; $('#p-chosen').hidden = true; $('#p-new').hidden = true;
   $('#p-search').value = ''; $('#p-hits').hidden = true; $('#p-search').focus();
+  loadStyles();
 }
 $('#p-new-link').onclick = startNew;
 $('#p-back').onclick = reset;
@@ -173,7 +186,7 @@ async function upload(file) {
   const fd = new FormData();
   fd.append('file', file);
   fd.append('enhance', $('#enh').checked ? 'true' : 'false');
-  fd.append('clothing', $('#enh').checked && $('#clothing').checked ? 'true' : 'false');
+  fd.append('styles', $('#enh').checked ? [...document.querySelectorAll('.style-cb:checked')].map(c => c.value).join(',') : '');
   fd.append('group', $('#group').value);
   if (chosen) fd.append('person_id', chosen.id);
   else { fd.append('first_name', $('#n-first').value.trim()); fd.append('last_name', $('#n-last').value.trim()); }
@@ -185,7 +198,7 @@ async function upload(file) {
     }
     box.replaceChildren(
       el('img', { src: j.urls.preview, alt: 'Portrait' }),
-      j.ai_enhanced ? el('p', { className: 'warn', textContent: '✨ KI-bearbeitet (OpenAI)' + ((j.ai_options || []).includes('clothing') ? ' – Kleidung verändert' : '') }) : null,
+      j.ai_enhanced ? el('p', { className: 'warn', textContent: '✨ KI-bearbeitet (OpenAI)' + ((j.ai_options || []).length ? ' – Kleidung verändert (' + j.ai_options.length + ' Stil' + (j.ai_options.length > 1 ? 'e' : '') + ')' : '') }) : null,
       ...(j.warnings || []).map(w => el('p', { className: 'warn', textContent: '⚠️ ' + w.text + (w.tip ? '  💡 ' + w.tip : '') })),
       el('p', { className: 'links' },
         el('a', { href: '/gallery.html', textContent: '→ in der Galerie ansehen / exportieren' })));

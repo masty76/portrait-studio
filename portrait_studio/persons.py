@@ -48,7 +48,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS persons_extid ON persons(external_id) WHERE ex
 _COLS = ("id", "name", "first_name", "last_name", "grp", "external_id", "unit", "email", "phone", "created", "updated",
          "last_invited", "last_invite_channel", "exit_date", "delete_after", "declined",
          "entry_date", "planned_exit",  # v1.8: Eintritt; künftiger Austritt (wirkt am Stichtag, Scheduler)
-         "avatar")  # SP-57: gewählter Standard-Avatar bei Verzicht ('' = keiner, sonst f/m/n, siehe avatar.KINDS)
+         "avatar",  # SP-57: gewählter Standard-Avatar bei Verzicht ('' = keiner, sonst f/m/n, siehe avatar.KINDS)
+         "avatar_exported")  # SP-74/SP-79: Avatar zuletzt exportiert (Export „nur neue“), NULL = noch nie
 
 
 def init(con: sqlite3.Connection) -> None:
@@ -59,7 +60,8 @@ def init(con: sqlite3.Connection) -> None:
         if cols and "person_id" not in cols:
             con.execute(f"ALTER TABLE {table} ADD COLUMN person_id INTEGER REFERENCES persons(id) ON DELETE SET NULL")
     have = {r[1] for r in con.execute("PRAGMA table_info(persons)")}
-    for col in ("exit_date", "delete_after", "declined", "entry_date", "planned_exit"):  # SP-40, SP-45, v1.8
+    for col in ("exit_date", "delete_after", "declined", "entry_date", "planned_exit",  # SP-40, SP-45, v1.8
+                "avatar_exported"):                                                    # SP-74
         if col not in have:
             con.execute(f"ALTER TABLE persons ADD COLUMN {col} REAL")
     if "avatar" not in have:  # SP-57
@@ -122,9 +124,36 @@ def set_declined(con: sqlite3.Connection, pid: int, declined: bool, now: float |
         n = con.execute("UPDATE persons SET declined = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(declined, ?) END, "
                         "updated = ? WHERE id = ?", (ts, ts, time.time(), pid)).rowcount
         if n and (not declined or avatar is not None):
-            con.execute("UPDATE persons SET avatar = ? WHERE id = ?", (avatar if declined else "", pid))
+            # neuer/anderer Avatar gilt beim Export „nur neue“ wieder als neu
+            con.execute("UPDATE persons SET avatar = ?, avatar_exported = CASE WHEN avatar = ? THEN avatar_exported "
+                        "ELSE NULL END WHERE id = ?", (avatar if declined else "", avatar if declined else "", pid))
     if not n:
         raise KeyError(pid)
+
+
+def avatar_persons(con: sqlite3.Connection, units: list[str] | tuple[str, ...] | None = None,
+                   group: str | None = None, only_new: bool = False) -> list[dict]:
+    """SP-74/SP-79: Personen, für die statt eines Fotos ihr Avatar ausgegeben wird – Verzicht mit gewähltem Avatar,
+    aktiv (nicht ausgetreten), ohne freigegebenes Portrait. units wie ``search`` (None = alle)."""
+    where = ["p.declined IS NOT NULL", "p.avatar != ''", "p.exit_date IS NULL",
+             "NOT EXISTS (SELECT 1 FROM portraits r WHERE r.person_id = p.id AND r.status = 'approved')"]
+    args: list = []
+    if units is not None:
+        where.append(f"p.unit IN ({', '.join('?' * len(units)) or 'NULL'})")
+        args += list(units)
+    if group:
+        where.append("p.grp = ?")
+        args.append(group)
+    if only_new:
+        where.append("p.avatar_exported IS NULL")
+    sql = f"SELECT {', '.join('p.' + c for c in _COLS)} FROM persons p WHERE {' AND '.join(where)} ORDER BY p.name"
+    return [_row(r) for r in con.execute(sql, args).fetchall()]
+
+
+def mark_avatar_exported(con: sqlite3.Connection, ids: list[int]) -> None:
+    now = time.time()
+    with con:
+        con.executemany("UPDATE persons SET avatar_exported = ? WHERE id = ?", [(now, i) for i in ids])
 
 
 def apply_planned_exits(con: sqlite3.Connection, now: float, grace_days: float) -> list[int]:

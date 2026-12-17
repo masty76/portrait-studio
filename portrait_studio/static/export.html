@@ -29,10 +29,17 @@
         <option value="jpg">JPG</option><option value="png">PNG</option><option value="cutout">freigestellt (PNG, ohne Hintergrund)</option></select></div>
       <div><label for="x-rt">Retusche</label><select id="x-rt" title="leicht: Haut glätten, Glanz mindern, Augenweiß/Zähne dezent – der Hautton bleibt unverändert"><option value="none">keine</option><option value="light">leicht</option></select></div>
     </div>
-    <label for="x-variant">Version (bei Bildern mit KI-Versionen)</label>
-    <select id="x-variant"><option value="">Standard (Kleidung, sonst KI-Veredelung, sonst Master)</option>
-      <option value="ai">KI-Veredelung (ohne Kleidungswechsel)</option><option value="clothing">Kleidungs-Version, wo vorhanden</option>
-      <option value="master">Master (ohne KI)</option></select>
+    <!-- SP-79 (Q19): Filter, welche Unterversionen exportiert werden (mehrere -> je Bild eine Datei pro Version) -->
+    <fieldset id="x-variants">
+      <legend>Versionen</legend>
+      <label class="inline"><input type="checkbox" class="x-var" value="" checked> Standard (Kleidung, sonst KI-Veredelung, sonst Master)</label>
+      <label class="inline"><input type="checkbox" class="x-var" value="ai"> ✨ KI-Veredelung</label>
+      <span id="x-styles"></span>
+      <label class="inline"><input type="checkbox" class="x-var" value="master"> Master (ohne KI)</label>
+      <p class="muted" style="margin:4px 0 0">Bilder ohne die gewählte KI-Version werden ausgelassen. Mehrere Versionen:
+        Dateiname mit Zusatz (z. B. „_firmen-shirt“). Personen mit Avatar statt Foto erhalten bei „nur neue“/„alle“ immer
+        ihren Avatar (Dateiname mit „_avatar“).</p>
+    </fieldset>
     <fieldset>
       <legend>Welche Bilder?</legend>
       <label class="inline"><input type="radio" name="scope" value="selected"> <span id="sel-label">in der Galerie ausgewählte (0)</span></label>
@@ -53,7 +60,7 @@
 
 
 </main>
-<script src="/app.js?v=53"></script>
+<script src="/app.js?v=54"></script>
 <script>
 // Export & Druck (seit 1.3 eigene Seite, vorher Karte in der Galerie). Auswahl kommt aus der Galerie (sessionStorage).
 let selected = [];
@@ -72,13 +79,25 @@ api('/api/output-presets').then(({ presets }) => {
   }), new Option('Benutzerdefiniert …', ''));
 });
 $('#x-preset').addEventListener('change', () => { $('#x-custom').hidden = $('#x-preset').value !== ''; });
+api('/api/clothing-styles').then(({ styles }) => {
+  $('#x-styles').replaceChildren(...styles.map(st => el('label', { className: 'inline' },
+    el('input', { type: 'checkbox', className: 'x-var', value: st.variant }), ' 👔 ' + st.label)));
+}).catch(() => {});
+const exportVariants = () => [...document.querySelectorAll('.x-var:checked')].map(c => c.value);
 const exportOpts = () => ({ ...($('#x-preset').value ? { preset: $('#x-preset').value }
-  : { bg: $('#x-bg').value, fmt: $('#x-fmt').value, type: $('#x-type').value, retouch: $('#x-rt').value }), variant: $('#x-variant').value });
+  : { bg: $('#x-bg').value, fmt: $('#x-fmt').value, type: $('#x-type').value, retouch: $('#x-rt').value }),
+  ...variantOpt() });
+function variantOpt() {  // nur „Standard“ = bisheriges Verhalten (ohne Filter); sonst Filter-Liste
+  const v = exportVariants();
+  return v.length === 1 && v[0] === '' ? {} : { variants: v.join(',') };
+}
 async function doExport(scope, ids, opts, msgBox) {
   say(msgBox, 'muted', '⏳ Bilder werden erzeugt …');
   try {
+    if ('variants' in opts && !opts.variants) throw new Error('Bitte mindestens eine Version wählen.');
     const n = await downloadPost('/api/export', { scope, ids: ids.join(','), ...opts, group: scope === 'selected' ? '' : $('#group').value });
-    say(msgBox, 'ok', `✔ ${n} Bild(er) exportiert.`);
+    const av = Number(downloadPost.last?.get('x-exported-avatars') || 0);
+    say(msgBox, 'ok', `✔ ${n} Bild(er) exportiert` + (av ? `, dazu ${av} Avatar(e).` : '.'));
   } catch (e) { say(msgBox, 'err', e.message); }
 }
 // SP-36: Druckbogen-PDF

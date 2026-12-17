@@ -31,7 +31,7 @@
 
 
 </main>
-<script src="/app.js?v=53"></script>
+<script src="/app.js?v=54"></script>
 <script>
 // SP-65/SP-67: Sammel-Neuerzeugung der KI-Versionen (Verwaltung; seit 1.3 eigener Menüpunkt)
 nav('aiversions.html').then(me => {
@@ -60,7 +60,8 @@ async function refreshRegenCard() {
     $('#regen-card').hidden = false;
     $('#rg-stats').hidden = false;
     $('#rg-stats').replaceChildren(el('h2', { textContent: 'Bestand' }), el('p', { textContent:
-      `${a.images} Bild(er) mit KI-Versionen: ${a.by_variant.ai} KI-Veredelung(en), ${a.by_variant.clothing} Kleidungs-Version(en). `
+      `${a.images} Bild(er) mit KI-Versionen: ${a.by_variant.ai || 0} KI-Veredelung(en), `
+      + `${Object.entries(a.by_variant).filter(([k]) => k !== 'ai').reduce((n, [, c]) => n + c, 0)} Kleidungs-Version(en). `
       + `Davon veraltet: ${o.count}.` + (o.ai_available ? '' : ' Die Bild-KI ist ausgeschaltet (Einstellungen → KI).') }));
     $('#rg-outdated').textContent = `Veraltete neu erzeugen (${o.count})`; $('#rg-outdated').disabled = !o.count || !o.ai_available;
     $('#rg-all').textContent = `Alle KI-Versionen neu erzeugen (${a.count})`; $('#rg-all').disabled = !a.count || !o.ai_available;

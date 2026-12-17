@@ -160,6 +160,7 @@ async function downloadPost(url, fields) {
   for (const [k, v] of Object.entries(fields)) fd.append(k, v);
   const r = await authFetch(url, { method: 'POST', body: fd });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || r.statusText); }
+  downloadPost.last = r.headers;  // SP-79: weitere Zähler (z. B. x-exported-avatars) für die Meldung
   const name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'export';
   const blob = await r.blob();
   const a = el('a', { href: URL.createObjectURL(blob), download: name });
