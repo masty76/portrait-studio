@@ -90,7 +90,7 @@ from .auth import User, current_user, require_admin, require_editor
 from .config import settings
 from .pipeline import ai_provider, compose, enhance_local, enhance_openai, process, quality, segment
 from .pipeline.detect import NoFaceError
-from .pipeline.io import InputError, encode_image, load_image
+from .pipeline.io import AI_SOURCE_TYPE, InputError, encode_image, is_ai_marked, load_image
 from .proxy import ProxyHeaders
 
 # Keine öffentliche API-Doku (/docs, /openapi.json): App wird über NPM aus dem Internet erreichbar (SP-16)
@@ -966,6 +966,7 @@ def invite_decline(body: InviteDeclineIn | None = None, g: _Guest = Depends(open
             persons.set_declined(con, g.invite.person_id, True, avatar=av)
         except KeyError:
             pass
+        _person_changed(g.invite.person_id)  # SP-74: gewählten Avatar an die Anbindungen geben
     _audit("invite.declined", None, g.invite.person, username="(Einladungslink)")
     return {"ok": True}
 
@@ -1643,10 +1644,19 @@ def set_person_declined(pid: int, body: DeclinedIn, user: User = Depends(require
         raise HTTPException(422, str(exc)) from exc
     if body.declined:
         invites.revoke_open_for_person_id(con, pid)  # konsequent: keine offene Einladung mehr
+    _person_changed(pid)  # SP-74: Avatar in Anbindungen übertragen bzw. entfernen
     return persons.get(con, pid)
 
 
 # --- SP-57: Standard-Avatar ------------------------------------------------------------------------------------------
+def _avatar_render(kind: str, bg: str, fmt: str, img_type: str, out_width: int | None = None, dpi: int | None = None,
+                   quality: int | None = None) -> bytes:
+    """SP-74: Avatar wie ein Portrait im Ausgabeprofil (Anbindungen, öffentliche URL, Druckbogen)."""
+    return avatar.render(kind, bg, fmt, img_type, settings.backgrounds_dir, settings.output_width,
+                         settings.output_height, settings.eye_center_y, settings.eye_distance,
+                         out_width=out_width, dpi=dpi, quality=quality)[0]
+
+
 def _avatar_bytes(kind: str, bg: str | None, fmt: str, img_type: str, width: int | None) -> Response:
     bg = bg or _default_bg()
     if bg not in _presets():
@@ -2419,7 +2429,7 @@ def print_sheet(body: PrintIn, user: User = Depends(current_user)):
             if person:
                 skipped.append(person["name"])
             continue
-        latest = _latest(con, person_id, user)
+        latest = _latest(con, person_id, user) or targets.avatar_ref(person)   # SP-74: Avatar statt Foto
         if latest is None and not body.include_missing:
             skipped.append(person["name"])
             continue
@@ -2429,6 +2439,8 @@ def print_sheet(body: PrintIn, user: User = Depends(current_user)):
         raise HTTPException(404, "Keine druckbaren Einträge (keine Fotos vorhanden).")
 
     def photo(pid: str, fmt: str, width_px: int) -> bytes:
+        if pid.startswith(targets.AVATAR_PREFIX):
+            return _avatar_render(pid[len(targets.AVATAR_PREFIX):], bg, fmt, "jpg", width_px, printsheet.DPI, 92)
         return render.render(JOBS / pid, bg, fmt, "jpg", BACKGROUNDS, settings.eye_center_y,
                              out_width=width_px, dpi=printsheet.DPI, quality=92, retouch=body.retouch,
                              prefer=_prefer())[0]
@@ -2590,12 +2602,22 @@ def _person_image(person_id: int, preset: dict) -> Response:
     """Neuestes freigegebenes Portrait einer aktiven Person im Profil – gemeinsam für API und öffentliche URL."""
     p = persons.get(_auth_con(), person_id)
     port = targets._latest_approved(_auth_con(), person_id) if p and not p.get("exit_date") else None
+    if port is None and (ref := targets.avatar_ref(p)):
+        # SP-74: Avatar statt Foto – erkennbar am Header X-Avatar (Fremdsysteme können ihn anders behandeln)
+        data = _target_render(ref, preset)
+        return Response(data, media_type="image/jpeg" if preset["type"] == "jpg" else "image/png",
+                        headers={"X-Avatar": p["avatar"], "Last-Modified": time.strftime(
+                            "%a, %d %b %Y %H:%M:%S GMT", time.gmtime(p["declined"]))})
     if port is None:
         raise HTTPException(404, "Kein freigegebenes Portrait.")
     data = _target_render(port["id"], preset)
     mime = "image/jpeg" if preset["type"] == "jpg" else "image/png"
-    return Response(data, media_type=mime, headers={"Last-Modified": time.strftime(
-        "%a, %d %b %Y %H:%M:%S GMT", time.gmtime(port["created"])), "X-Portrait-Id": port["id"]})
+    headers = {"Last-Modified": time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime(port["created"])),
+               "X-Portrait-Id": port["id"]}
+    if is_ai_marked(data):
+        # SP-69/81 (AI Act Art. 50): Offenlegung auch für Systeme, die XMP-Metadaten verwerfen
+        headers["X-AI-Edited"] = AI_SOURCE_TYPE.rsplit("/", 1)[1]
+    return Response(data, media_type=mime, headers=headers)
 
 
 @app.get("/p/{token}", include_in_schema=False)
@@ -2630,7 +2652,8 @@ def v1_persons(group: str | None = None, _tid: int = Depends(api_client)):
     """Aktive Personen mit Kennzeichen, ob ein freigegebenes Portrait vorliegt."""
     return {"persons": [{"id": p["id"], "name": p["name"], "group": p["group"], "unit": p["unit"],
                          "external_id": p["external_id"], "has_portrait": bool(p["latest_approved"]),
-                         "portrait_updated": p["latest_approved"]}
+                         "portrait_updated": p["latest_approved"],
+                         "avatar": (p["avatar"] or None) if p["declined"] and not p["latest_approved"] else None}
                         for p in persons.search(_auth_con(), group=group or None) if not p["exit_date"]]}
 
 
@@ -2999,6 +3022,9 @@ def get_ai_costs(_admin: User = Depends(require_admin)):
 
 # --- Anbindungen (SP-43): Aufträge bei Änderungen -------------------------------------------------------
 def _target_render(portrait_id: str, preset: dict) -> bytes:
+    if portrait_id.startswith(targets.AVATAR_PREFIX):   # SP-74: Avatar statt Foto
+        return _avatar_render(portrait_id[len(targets.AVATAR_PREFIX):], preset["background"] or _default_bg(),
+                              preset["fmt"], preset["type"], preset["width"], preset["dpi"], preset["quality"])
     return render.render(JOBS / portrait_id, preset["background"] or _default_bg(), preset["fmt"], preset["type"],
                          BACKGROUNDS, settings.eye_center_y, out_width=preset["width"], dpi=preset["dpi"],
                          quality=preset["quality"], retouch=preset.get("retouch") or "none", prefer=_prefer())[0]

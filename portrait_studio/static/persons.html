@@ -1,7 +1,8 @@
 <!doctype html>
 <!-- SP-64: Tabelle mit sortierbaren Spalten und Filterzeile (Nummer, Nachname, Vorname, Gruppe, Abteilung als
-     Mehrfachauswahl, Kontakt, Status); Aktionen je Zeile: aktuelle Aufnahme löschen, neuen Link mit einem Klick senden (keine Mehrfachauswahl mehr;
-     Druckbögen über die Galerie).
+     Mehrfachauswahl, Kontakt, Status); Aktionen je Zeile: aktuelle Aufnahme löschen, neuen Link mit einem Klick senden.
+     SP-80 (2026-12-17): Mehrfachaktionen – Filter setzen, „alle gefilterten“ auswählen, dann für alle E-Mail-
+     Einladung senden, Links kopieren, Austritt vermerken oder sofort löschen (Server-Endpunkte nehmen ID-Listen).
      Filtern/Sortieren im Browser über die vollständige (sichtbare) Liste.
      SP-32: Personenverzeichnis (Mitarbeitende + Bewohnende). Alle Angemeldeten: suchen, auswählen, Einladungslinks
      per E-Mail / WhatsApp / als Link verschicken. Admins zusätzlich: anlegen, bearbeiten, Austritt, Import CSV/Excel
@@ -36,6 +37,11 @@
   #map { display:grid; grid-template-columns: repeat(auto-fill, minmax(170px,1fr)); gap: 8px; }
   #map label { margin-top: 4px; }
   .preview td { font-size:.85rem; color: var(--muted); }
+  /* SP-80: Aktionsleiste für ausgewählte Personen (klebt oben, solange etwas gewählt ist) */
+  .bulkbar { position: sticky; top: 0; z-index: 7; display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; box-shadow: var(--shadow); }
+  .bulkbar button { width:auto; margin:0; }
+  td.sel, th.sel { width: 28px; text-align: center; }
 </style>
 </head>
 <body>
@@ -56,9 +62,19 @@
   </div>
 
   <div class="card">
+    <div class="bulkbar" id="bulk" hidden>
+      <b id="bulk-n"></b>
+      <button type="button" class="small" id="bulk-mail" title="Je Person einen neuen Aufnahme-Link per E-Mail (ältere Links werden ungültig)">✉ E-Mail-Einladung senden</button>
+      <button type="button" class="small secondary" id="bulk-link" title="Je Person einen neuen Link erzeugen und alle als Liste kopieren">🔗 Links erzeugen &amp; kopieren</button>
+      <button type="button" class="small secondary admin-only" id="bulk-exit">Austritt vermerken</button>
+      <button type="button" class="small danger admin-only" id="bulk-delete">🗑 Sofort endgültig löschen</button>
+      <button type="button" class="small secondary" id="bulk-clear">Auswahl aufheben</button>
+      <div id="bulk-msg" style="flex-basis:100%"></div>
+    </div>
     <div class="scroll"><table id="ptable">
       <thead>
         <tr>
+          <th class="sel edit-only"><input type="checkbox" id="sel-all" title="alle gefilterten Personen auswählen" aria-label="alle gefilterten Personen auswählen"></th>
           <th></th>
           <th class="sortable" data-k="external_id">Nummer<span class="arr">↕</span></th>
           <th class="sortable" data-k="last_name">Nachname<span class="arr">↕</span></th>
@@ -70,6 +86,7 @@
           <th class="edit-only">Aktionen</th>
         </tr>
         <tr class="filters">
+          <th class="sel edit-only"></th>
           <th></th>
           <th><input type="search" id="f-nr" placeholder="suchen" aria-label="Nummer filtern"></th>
           <th><input type="search" id="f-last" placeholder="suchen" aria-label="Nachname filtern"></th>
@@ -164,6 +181,7 @@ const FIELD_LABEL = { name: 'Name (ganz)', first_name: 'Vorname', last_name: 'Na
   external_id: 'Nummer (Pflicht)', unit: 'Abteilung / Bereich', email: 'E-Mail', phone: 'Mobil / WhatsApp',
   entry_date: 'Eintrittsdatum', exit_date: 'Austrittsdatum' };  // v1.8
 const CH = { mail: 'E-Mail', whatsapp: 'WhatsApp', link: 'Link' };
+let selected = new Set();  // SP-80: gewählte Personen-IDs (bleiben über Filterwechsel erhalten)
 let all = [], items = [], unitSel = new Set(), sortKey = 'last_name', sortDir = 1, isAdmin = false, canEdit = false, editing = null, impFile = null, impPrev = null;
 
 nav('persons.html').then(me => {
@@ -196,6 +214,8 @@ async function loadRequests() {
 async function load() {
   loadRequests();
   ({ persons: all } = await api('/api/persons'));
+  const ids = new Set(all.map(p => p.id));
+  selected = new Set([...selected].filter(i => ids.has(i)));  // gelöschte Personen fallen aus der Auswahl
   buildUnitFilter();
   apply();
 }
@@ -293,7 +313,10 @@ function render() {
     } else act.append(ghost(), ghost(), ghost());
     act.append(isAdmin ? iconBtn('edit', 'gray', 'Person bearbeiten', () => edit(p)) : ghost());
     act.append(msg);
+    const cb = el('input', { type: 'checkbox', checked: selected.has(p.id), ariaLabel: p.name + ' auswählen',
+      onchange: (e) => { e.target.checked ? selected.add(p.id) : selected.delete(p.id); updateBulk(); } });
     const tr = el('tr', {},
+      el('td', { className: 'sel edit-only' }, cb),
       el('td', {}, p.thumb ? el('a', { href: '/gallery.html?person=' + p.id, title: 'Alle Fotos dieser Person in der Galerie' }, el('img', { src: p.thumb, alt: '', loading: 'lazy' }))
         // SP-57: Standard-Avatar bei Verzicht – sichtbar als Avatar markiert (Rahmen gestrichelt, Titel)
         : (p.declined && p.avatar) ? el('img', { src: `/api/persons/${p.id}/avatar?width=120`, alt: 'Avatar (kein Foto)', title: 'Standard-Avatar – kein Foto', loading: 'lazy', className: 'avatar' })
@@ -309,8 +332,81 @@ function render() {
       act);
     return tr;
   }));
+  updateBulk();
   $('#count').textContent = all.length ? `${items.length} von ${all.length} Person(en)` : 'Noch keine Personen.' + (isAdmin ? ' Oben „＋ Person erfassen“ oder unten importieren.' : '');
 }
+
+// --- SP-80: Mehrfachaktionen -------------------------------------------------------------------------
+function updateBulk() {
+  const n = selected.size, shown = items.filter(p => selected.has(p.id)).length;
+  $('#bulk').hidden = !n || !canEdit;
+  $('#bulk-n').textContent = `${n} ausgewählt` + (shown < n ? ` (${n - shown} davon ausgeblendet)` : '');
+  for (const b of document.querySelectorAll('#bulk .admin-only')) b.hidden = !isAdmin;
+  const all_ = items.length && items.every(p => selected.has(p.id));
+  $('#sel-all').checked = !!all_;
+  $('#sel-all').indeterminate = !all_ && items.some(p => selected.has(p.id));
+}
+$('#sel-all').addEventListener('change', (e) => {  // wirkt nur auf die aktuell gefilterten Zeilen
+  for (const p of items) e.target.checked ? selected.add(p.id) : selected.delete(p.id);
+  render();
+});
+$('#bulk-clear').onclick = () => { selected.clear(); render(); say($('#bulk-msg'), '', ''); };
+const chosenPeople = () => all.filter(p => selected.has(p.id));
+function bulkSummary(results, what) {
+  const ok = results.filter(r => r.status === 'ok').length;
+  const errs = {};
+  for (const r of results.filter(r => r.status !== 'ok')) errs[r.error || 'Fehler'] = (errs[r.error || 'Fehler'] || 0) + 1;
+  const e = Object.entries(errs).map(([t, n]) => `${n}× ${t}`).join(', ');
+  return `✔ ${ok} ${what}` + (e ? ` · nicht möglich: ${e}` : '');
+}
+$('#bulk-mail').onclick = async () => {
+  const ps = chosenPeople().filter(p => !p.exit_date);
+  const noMail = ps.filter(p => !p.email).length;
+  if (!ps.length) return say($('#bulk-msg'), 'err', 'Keine aktiven Personen ausgewählt.');
+  if (!confirm(`Neuen Aufnahme-Link per E-Mail an ${ps.length - noMail} Person(en) senden?` +
+    (noMail ? `\n${noMail} ohne E-Mail-Adresse werden übersprungen.` : '') + '\nÄltere offene Links dieser Personen werden ungültig.')) return;
+  say($('#bulk-msg'), 'muted', '⏳ wird gesendet …');
+  try {
+    const ids = ps.filter(p => p.email).map(p => p.id);
+    const r = ids.length ? await api('/api/persons/invite', { method: 'POST', json: { ids, channel: 'mail' } }) : { results: [] };
+    say($('#bulk-msg'), 'ok', bulkSummary(r.results, 'E-Mail(s) gesendet') + (noMail ? ` · ${noMail} ohne E-Mail übersprungen` : ''));
+    load();
+  } catch (e) { say($('#bulk-msg'), 'err', e.message); }
+};
+$('#bulk-link').onclick = async () => {
+  const ps = chosenPeople().filter(p => !p.exit_date);
+  if (!ps.length) return say($('#bulk-msg'), 'err', 'Keine aktiven Personen ausgewählt.');
+  if (!confirm(`Für ${ps.length} Person(en) je einen neuen Link erzeugen und als Liste kopieren?\nÄltere offene Links werden ungültig.`)) return;
+  try {
+    const r = await api('/api/persons/invite', { method: 'POST', json: { ids: ps.map(p => p.id), channel: 'link' } });
+    await copyText(r.results.filter(x => x.status === 'ok').map(x => `${x.name}\t${x.link}`).join('\n'));
+    say($('#bulk-msg'), 'ok', bulkSummary(r.results, 'Link(s) kopiert'));
+    load();
+  } catch (e) { say($('#bulk-msg'), 'err', e.message); }
+};
+$('#bulk-exit').onclick = async () => {
+  const ps = chosenPeople().filter(p => !p.exit_date);
+  if (!ps.length) return say($('#bulk-msg'), 'err', 'Keine aktiven Personen ausgewählt.');
+  if (!confirm(`Austritt (heute) für ${ps.length} Person(en) vermerken?\nPerson und Portraits werden nach der Nachfrist (${exitGrace} Tage) gelöscht.`)) return;
+  try {
+    const r = await api('/api/persons/exit', { method: 'POST', json: { ids: ps.map(p => p.id) } });
+    say($('#bulk-msg'), 'ok', `✔ Austritt für ${r.done} Person(en) vermerkt, Löschung am ${fmtDate(r.delete_after, false)}.`);
+    load();
+  } catch (e) { say($('#bulk-msg'), 'err', e.message); }
+};
+$('#bulk-delete').onclick = async () => {
+  const ps = chosenPeople();
+  if (!ps.length) return;
+  const pics = ps.reduce((n, p) => n + (p.portraits || 0), 0);
+  if (!confirm(`${ps.length} Person(en) jetzt ENDGÜLTIG löschen?\n\nDabei werden auch ${pics} Portrait(s) und alle offenen Links gelöscht. Das kann nicht rückgängig gemacht werden.`)) return;
+  if (ps.length > 10 && prompt(`Zur Sicherheit bitte die Anzahl (${ps.length}) eingeben:`) !== String(ps.length)) return say($('#bulk-msg'), 'err', 'Abgebrochen.');
+  try {
+    const r = await api('/api/persons/exit', { method: 'POST', json: { ids: ps.map(p => p.id), immediate: true } });
+    selected.clear();
+    say($('#bulk-msg'), 'ok', `✔ ${r.done} Person(en) gelöscht.`);
+    load();
+  } catch (e) { say($('#bulk-msg'), 'err', e.message); }
+};
 
 // SP-64: neuer Link mit einem Klick – E-Mail, sonst WhatsApp, sonst Link kopieren. Ältere offene Links werden ungültig.
 async function sendOne(p, btn, msg) {

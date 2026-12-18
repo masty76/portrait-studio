@@ -100,3 +100,22 @@ def test_reminders_skip_exited(admin):
     assert reminders.due_person_ids(con, time.time() + 5 * DAY) == {pid}
     persons.set_exit(con, pid, time.time(), 30)
     assert reminders.due_person_ids(con, time.time() + 5 * DAY) == set()
+
+
+def test_bulk_actions_for_filtered_selection(admin):
+    """SP-80: Mehrfachaktionen im Verzeichnis – mehrere Links auf einmal, mehrere Personen sofort löschen;
+    Bearbeitende (keine Admins) dürfen nicht löschen. Die Seite bietet Auswahl „alle gefilterten“ + Aktionsleiste."""
+    con = auth.connect(api.AUTH_DB)
+    ids = [persons.create(con, f"Bulk Person{i}", "mitarbeitende", external_id=nr()) for i in range(3)]
+    r = admin.post("/api/persons/invite", json={"ids": ids, "channel": "link"})
+    assert r.status_code == 200 and [x["status"] for x in r.json()["results"]] == ["ok"] * 3
+    r = admin.post("/api/persons/invite", json={"ids": ids, "channel": "mail"})
+    assert r.status_code == 400 and "E-Mail" in r.json()["detail"]          # ohne SMTP klare Meldung
+    anna = login(TestClient(api.app))
+    assert anna.post("/api/persons/exit", json={"ids": ids, "immediate": True}).status_code == 403
+    r = admin.post("/api/persons/exit", json={"ids": ids[:2], "immediate": True})
+    assert r.json()["done"] == 2
+    assert persons.get(con, ids[0]) is None and persons.get(con, ids[2]) is not None
+    page = (api.STATIC / "persons.html").read_text()
+    for marker in ('id="sel-all"', 'id="bulk-mail"', 'id="bulk-delete"', "updateBulk("):
+        assert marker in page

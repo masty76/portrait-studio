@@ -55,6 +55,15 @@ _XMP_AI = (
 )
 
 
+_AI_MARK = AI_SOURCE_TYPE.encode()
+
+
+def is_ai_marked(data: bytes) -> bool:
+    """True, wenn fertige Bildbytes die KI-Kennzeichnung (SP-44) tragen. Genutzt für Header und Druckbogen-Hinweis
+    (SP-69/81), damit die Kennzeichnung an genau einer Stelle (``encode_image``) entschieden wird."""
+    return _AI_MARK in data
+
+
 def encode_image(rgb_or_rgba: np.ndarray, fmt: str = "JPEG", quality: int = 92, dpi: int | None = None,
                  ai_edited: bool = False) -> bytes:
     """Array -> Dateibytes. RGBA nur für PNG/WebP sinnvoll (JPEG hat kein Alpha).

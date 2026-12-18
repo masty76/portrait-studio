@@ -5,7 +5,32 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 
 ## [Unveröffentlicht]
 ### Geplant
-- SP-74 Rest (Avatar in Anbindungen, öffentlichen URLs, Druckbogen), SP-69 AI-Act-Nachweis, SP-72 Barrierefreiheit Aufnahme.
+- SP-72 Barrierefreiheit Aufnahme, SP-84 EU-KI-Symbol (Q21).
+
+## [1.16.0] – 2026-12-18
+### Neu
+- **KI-Offenlegung in allen Ausgabewegen (SP-69/SP-81, EU AI Act Art. 50)**: Druckbögen mit KI-bearbeiteten Fotos
+  (z. B. Kleidungs-Versionen) tragen unten auf der Seite einen kleinen sichtbaren Hinweis und nennen es in den
+  PDF-Metadaten. Öffentliche Bild-URLs und die Lese-API setzen den Header `X-AI-Edited`, damit Fremdsysteme die
+  Kennzeichnung auch dann kennen, wenn sie XMP-Metadaten verwerfen.
+### Geprüft
+- Jede Kleidungs-Version trägt die XMP-Kennzeichnung (IPTC DigitalSourceType) im ZIP-Export, auch auf getauschtem
+  Hintergrund, in JPG und PNG und in Dateien der Anbindungen; das Original bleibt ungekennzeichnet (neuer Test
+  `tests/test_ai_disclosure.py`).
+
+## [1.15.0] – 2026-12-17
+### Neu
+- **Avatar in allen Ausgabewegen (SP-74)**: Personen, die auf ein Foto verzichten und einen Avatar gewählt haben,
+  erscheinen jetzt auch in **Anbindungen/Zielsystemen** (Datei mit „_avatar“ im Namen), über **öffentliche Bild-URLs**
+  und die **Lese-API** (Header `X-Avatar`, Feld `avatar` in `/api/v1/persons`) sowie im **Druckbogen**. Sobald ein
+  Foto freigegeben ist, ersetzt es den Avatar überall (alte Avatar-Datei wird im Ziel gelöscht).
+
+## [1.14.0] – 2026-12-17
+### Neu
+- **Mehrfachaktionen im Verzeichnis (SP-80)**: Auswahlkästchen je Zeile und „alle gefilterten auswählen“ im
+  Tabellenkopf. Für die Auswahl: **E-Mail-Einladung senden** (ohne Adresse übersprungen), **Links erzeugen &amp;
+  kopieren**, **Austritt vermerken** und **sofort endgültig löschen** (beides nur Admins; ab 11 Personen Anzahl zur
+  Bestätigung eintippen). Die Auswahl bleibt beim Filterwechsel erhalten; ausgeblendete Gewählte werden angezeigt.
 
 ## [1.13.0] – 2026-12-17
 ### Neu

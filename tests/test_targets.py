@@ -223,3 +223,32 @@ def test_smb_put_delete(admin, astronaut_bytes, monkeypatch):
 def test_bad_filename_rejected():
     with pytest.raises(connectors.ConnectorError):
         connectors._safe("../etc/passwd")
+
+
+def test_avatar_in_all_output_channels(admin, astronaut_bytes, tmp_path):
+    """SP-74: Person ohne Foto mit gewähltem Avatar -> Anbindung bekommt den Avatar („_avatar“ im Namen), öffentliche
+    URL/API liefern ihn mit Header X-Avatar, Druckbogen druckt ihn; ein freigegebenes Foto ersetzt ihn überall."""
+    out = tmp_path / "dok"
+    out.mkdir()
+    local_target(admin, out)
+    pid = admin.post("/api/persons", json={"name": "Vera Avatar", "external_id": "4712", "group": "bewohnende"}).json()["id"]
+    run()
+    assert list(out.iterdir()) == []                                              # weder Foto noch Avatar
+    assert admin.post(f"/api/persons/{pid}/declined", json={"declined": True, "avatar": "n"}).status_code == 200
+    run()
+    assert [p.name for p in out.iterdir()] == ["4712_Vera_Avatar_avatar.jpg"]
+    assert Image.open(out / "4712_Vera_Avatar_avatar.jpg").size == (300, 300)    # Profilgröße wie ein Portrait
+
+    web = next(p for p in admin.get("/api/output-presets").json()["presets"] if p["name"] == "Website")
+    url = admin.post("/api/admin/public-links", json={"person_id": pid, "preset_id": web["id"]}).json()["url"]
+    img = TestClient(api.app).get("/" + url.split("/", 3)[3])
+    assert img.status_code == 200 and img.headers["x-avatar"] == "n"
+    lay = admin.get("/api/print-layouts").json()["layouts"][0]["id"]
+    r = admin.post("/api/print", json={"layout_id": lay, "person_ids": [pid]})
+    assert r.status_code == 200 and r.headers["x-printed-count"] == "1"
+
+    # Foto kommt -> ersetzt den Avatar (Verzicht wird mit der Abgabe aufgehoben; hier Studio-Aufnahme)
+    admin.post("/api/process", files={"file": ("a.png", astronaut_bytes)}, data={"person_id": pid})
+    run()
+    assert [p.name for p in out.iterdir()] == ["4712_Vera_Avatar.jpg"]
+    assert "x-avatar" not in TestClient(api.app).get("/" + url.split("/", 3)[3]).headers

@@ -234,9 +234,23 @@ def _latest_approved(con: sqlite3.Connection, person_id: int) -> dict | None:
     return {"id": r[0], "created": r[1]} if r else None
 
 
+AVATAR_PREFIX = "avatar:"   # SP-74: Pseudo-Portrait-ID -> render() zeichnet den Standard-Avatar der Person
+
+
+def avatar_ref(p: dict | None) -> str | None:
+    """SP-74: Avatar statt Foto – Verzicht mit gewähltem Avatar, aktiv. (Ohne freigegebenes Portrait prüft der Aufrufer.)"""
+    if p and p.get("declined") and p.get("avatar") and not p.get("exit_date"):
+        return AVATAR_PREFIX + p["avatar"]
+    return None
+
+
 def _do_sync(con, t: dict, conn, person_id: int, render: Callable) -> str:
     p = persons.get(con, person_id)
     port = _latest_approved(con, person_id) if p and not p.get("exit_date") else None
+    if port is None and (ref := avatar_ref(p)):
+        # SP-74: kein Foto, aber Avatar gewählt -> Avatar übertragen (Dateiname mit „_avatar“); sobald ein Foto
+        # freigegeben ist, ersetzt es den Avatar (anderer Name -> alte Datei wird gelöscht)
+        port = {"id": ref, "created": p["declined"], "avatar": True}
     if p and not _applies(t, p["group"]):
         port = None
     prev = con.execute("SELECT filename FROM export_files WHERE target_id = ? AND person_id = ?",
@@ -253,6 +267,9 @@ def _do_sync(con, t: dict, conn, person_id: int, render: Callable) -> str:
         raise connectors.ConnectorError("Ausgabeprofil des Ziels existiert nicht mehr")
     name = output_presets.filename(preset["filename"], {**port, "person": p["name"], "group": p["group"]}, p,
                                    preset["name"], preset["type"])
+    if port.get("avatar"):
+        stem, ext = name.rsplit(".", 1)
+        name = f"{stem}_avatar.{ext}"
     conn.put(name, render(port["id"], preset))
     if prev and prev[0] != name:
         conn.delete(prev[0])  # z. B. nach Umbenennung

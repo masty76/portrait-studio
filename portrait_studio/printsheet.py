@@ -8,6 +8,10 @@ in genau der Zielgröße erzeugt (render.render, ADR-010) und als JPEG eingebett
 Tabelle ``print_layouts`` (Standardlayouts werden angelegt, Default-Annahmen bis Q11).
 Ein-/Ausgabe: ``build_pdf(items, layout, render_photo)`` -> PDF-Bytes. ``items``: Liste von Dicts mit name, unit,
 external_id, group und portrait_id (oder None = kein Foto). ``render_photo(portrait_id, fmt, width_px)`` -> JPEG-Bytes.
+
+KI-Offenlegung (SP-69/81, AI Act Art. 50): Eingebettete Fotos behalten ihre XMP-Kennzeichnung nicht verlässlich
+(PDF-Leser zeigen sie nicht). Enthält eine Seite ein KI-bearbeitetes Foto, steht deshalb unten ein kleiner sichtbarer
+Hinweis, und die PDF-Metadaten (Betreff/Stichwörter) nennen es.
 """
 from __future__ import annotations
 
@@ -23,10 +27,13 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
+from .pipeline.io import is_ai_marked
+
 FIELDS = {"name": "Name", "unit": "Abteilung/Wohnbereich", "external_id": "Personal-/Bewohnernr.", "group": "Gruppe"}
 GROUP_LABEL = {"mitarbeitende": "Mitarbeitende", "bewohnende": "Bewohnende"}
 RATIO = {"4:5": 5 / 4, "1:1": 1.0, "2:3": 3 / 2}
 DPI = 300
+AI_NOTE = "Hinweis: Einzelne Fotos auf dieser Seite wurden mit generativer KI bearbeitet (z. B. Kleidung)."
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS print_layouts (
@@ -199,8 +206,18 @@ def build_pdf(items: list[dict], layout: dict, render_photo: Callable[[str, str,
     fw, fh = (v * mm for v in photo_box(layout))
     px_w = max(32, round(photo_box(layout)[0] / 25.4 * DPI))
     per_page = cols * rows
+    page_ai = any_ai = False   # Seite/Bogen enthält ein KI-bearbeitetes Foto (SP-69/81)
+
+    def note() -> None:
+        if page_ai:
+            c.setFillGray(0.35)
+            c.setFont("Helvetica", 6)
+            c.drawCentredString(pw / 2, 4 * mm, AI_NOTE)
+
     for i, it in enumerate(items):
         if i and i % per_page == 0:
+            note()
+            page_ai = False
             c.showPage()
         k = i % per_page
         x = x0 + (k % cols) * (cw + gap)
@@ -213,8 +230,10 @@ def build_pdf(items: list[dict], layout: dict, render_photo: Callable[[str, str,
             c.rect(x, y, cw, ch)
         px, py = x + (cw - fw) / 2, y + ch - pad - fh
         if it.get("portrait_id"):
-            img = ImageReader(io.BytesIO(render_photo(it["portrait_id"], layout["fmt"], px_w)))
-            c.drawImage(img, px, py, fw, fh)
+            data = render_photo(it["portrait_id"], layout["fmt"], px_w)
+            if is_ai_marked(data):
+                page_ai = any_ai = True
+            c.drawImage(ImageReader(io.BytesIO(data)), px, py, fw, fh)
         else:
             c.setFillGray(0.92)
             c.rect(px, py, fw, fh, stroke=0, fill=1)
@@ -236,6 +255,10 @@ def build_pdf(items: list[dict], layout: dict, render_photo: Callable[[str, str,
     if not items:
         c.setFont("Helvetica", 12)
         c.drawString(72, ph - 72, "Keine Einträge.")
+    note()
+    if any_ai:
+        c.setSubject("Enthält mit generativer KI bearbeitete Fotos")
+        c.setKeywords("KI-bearbeitet, compositeWithTrainedAlgorithmicMedia")
     c.showPage()
     c.save()
     return buf.getvalue()

@@ -54,7 +54,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | VZ-09 | Austritt mit Nachfrist (Standard 30 Tage), danach automatische Löschung von Person und Bildern; sofortiges Löschen möglich | ✔ 1.0 (SP-40) |
 | VZ-10 | Datenauskunft je Person als ZIP (DSGVO Art. 15) | ✔ 1.0 |
 | VZ-11 | „Kein Foto“: Person verzichtet → keine Erinnerungen, offene Links ungültig | ✔ 1.0 (SP-45) |
-| VZ-12 | Verzicht mit professionellem **Standard-Avatar** (männlich/weiblich/neutral, Person wählt) | ✔ 1.10.0 (SP-57; Ausgabewege SP-74) |
+| VZ-12 | Verzicht mit professionellem **Standard-Avatar** (männlich/weiblich/neutral, Person wählt) | ✔ 1.10.0 (SP-57), alle Ausgabewege 1.15.0 (SP-74) |
 | VZ-13 | Bestandsfotos per ZIP importieren, Zuordnung über Nummer/Name im Dateinamen, Probelauf (seit 1.3 Verwaltung → Bestandsfotos) | ✔ 1.0 (SP-47) |
 
 ### 4.2 Aufnahme (Studio)
@@ -131,6 +131,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | AD-02 | Benutzer mit Rollen und Bereichen; 2FA (TOTP), für Admins Pflicht-Hinweis | ✔ 1.0 (SP-42) |
 | AD-03 | Konto ohne Bereich sieht nur eigene Uploads; „alles“ nur Admins | ✔ 1.8 (SP-56, ADR-031) |
 | VZ-14 | Import erkennt Titelzeilen vor den Spaltenüberschriften (CSV/Excel) | ✔ 1.8 (SP-73) |
+| VZ-16 | Mehrfachaktionen: gefilterte Personen auswählen, dann E-Mail-Einladung / Links / Austritt / sofort löschen für alle | ✔ 1.14.0 (SP-80) |
 | VZ-15 | Import übernimmt Eintritts-/Austrittsdatum: Austritt bis heute sofort vermerkt, künftiger Austritt wirkt am Stichtag | ✔ 1.8 (SP-73, ADR-031) |
 | AD-04 | Protokoll (Audit-Log) aller ändernden Aktionen | ✔ 1.0 |
 | AD-05 | Einstellungen: externe Adresse, Proxys, Hintergründe, Prüf-Schwellen, KI (Schalter, Modell, Key verschlüsselt, Prompts je Gruppe), E-Mail, Vorlagen, Erinnerungen, Aufbewahrung | ✔ 1.0 |
@@ -144,6 +145,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | KI-01 | Hauptschalter, Modell, Key (verschlüsselt) in den Einstellungen; jeder Aufruf wird gezählt (Tokens/Kosten) | ✔ 1.0 (SP-33) |
 | KI-02 | An OpenAI werden nie Namen übermittelt; Einladungsfotos immer veredelt, im Studio abwählbar | ✔ 1.0 (ADR-014) |
 | KI-03 | KI-Bilder sind in den Metadaten gekennzeichnet (IPTC DigitalSourceType, AI Act) | ✔ 1.0 (SP-44) |
+| KI-03a | KI-Kennzeichnung in jedem Ausgabeweg: Export/ZIP (auch Hintergrundtausch, jeder Kleidungsstil), Anbindungen, öffentliche URL/API (Header `X-AI-Edited`), Druckbogen (sichtbarer Hinweis + PDF-Metadaten) | ✔ 1.16 (SP-69/81) |
 
 ## 5. Nicht-funktionale Anforderungen
 
