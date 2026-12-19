@@ -5,7 +5,15 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 
 ## [Unveröffentlicht]
 ### Geplant
-- SP-72 Barrierefreiheit Aufnahme, SP-84 EU-KI-Symbol (Q21).
+- SP-85 konkrete Aufnahme-Hinweise, SP-86 Veröffentlichungsorte in der Einwilligung, SP-84 EU-KI-Symbol (Q21).
+
+## [1.17.0] – 2026-12-19
+### Neu
+- **Barrierefreie Aufnahme (SP-72, WCAG 4.1.3)**: Die Live-Kamera sagt ihre Hinweise („Näher herangehen“,
+  „Gesicht erkannt – passt, jetzt auslösen“) über eine unsichtbare Statuszeile für Screenreader an – gedrosselt
+  (erst wenn ein Hinweis ~1 s gleich bleibt, höchstens alle 2,5 s, keine Wiederholung), Kamerafehler sofort als Alarm.
+  Kamerabild beschriftet, Rahmen als Dekoration ausgeblendet. Auf der Einladungsseite sind Vorprüfung,
+  Verarbeitung, Prüfergebnis, Ablehnung und Fehler als Statusmeldungen ausgezeichnet.
 
 ## [1.16.0] – 2026-12-18
 ### Neu

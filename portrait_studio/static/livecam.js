@@ -12,7 +12,14 @@
 // Hauptkamera; „Objektiv wechseln“ schaltet durch alle Rückkameras, die Wahl merkt sich der Browser (localStorage).
 // Unterstützt die Kamera Zoom und steht sie unter 1×, wird 1× eingestellt.
 //
-// Reine Funktionen framingHints(), backCameras(), pickLens() sind mit node getestet (tests/test_livecam_js.py).
+// Barrierefreiheit (SP-72, WCAG 4.1.3/2.5.8): Die sichtbare Hinweiszeile wechselt alle 0,5 s – das wäre für
+// Screenreader eine Flut. Angesagt wird darum über eine eigene, unsichtbare Statuszeile (aria-live="polite"), gedrosselt
+// mit announceStep(): ein Hinweis erst, wenn er ~1 s gleich bleibt, höchstens alle 2,5 s, nie zweimal hintereinander.
+// So hört eine blinde oder sehbehinderte Person z. B. „Näher herangehen“ und dann „Gesicht erkannt – passt“.
+// Kamerafehler werden sofort als Alarm (role="alert") angesagt. Videobild hat eine Beschriftung, der Rahmen ist Deko.
+//
+// Reine Funktionen framingHints(), backCameras(), pickLens(), announceStep() sind mit node getestet
+// (tests/test_livecam_js.py).
 (function () {
   // Zielbereich für das Gesicht im Bild (Anteile der Bildhöhe/-breite): Kopf + Schultern wie im Portrait
   const F = { cxMin: 0.38, cxMax: 0.62, cyMin: 0.25, cyMax: 0.50, hMin: 0.22, hMax: 0.45 };
@@ -53,6 +60,17 @@
     return cams.slice().sort((a, b) => score(a) - score(b))[0].deviceId;
   }
 
+  // Ansage-Drossel (SP-72). st: {cand, since, said, at} (Startwert newAnnouncer()), text: aktueller Hinweis,
+  // now: Zeit in ms. Rückgabe: anzusagender Text oder null.
+  const STABLE_MS = 1000, GAP_MS = 2500;
+  function newAnnouncer() { return { cand: '', since: 0, said: '', at: -Infinity }; }
+  function announceStep(st, text, now) {
+    if (text !== st.cand) { st.cand = text; st.since = now; return null; }   // neu -> erst abwarten, ob er bleibt
+    if (!text || text === st.said || now - st.since < STABLE_MS || now - st.at < GAP_MS) return null;
+    st.said = text; st.at = now;
+    return text;
+  }
+
   function supported() {
     return typeof window !== 'undefined' && window.isSecureContext && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   }
@@ -67,15 +85,22 @@
     const wrap = mk('div', { className: 'livecam' });
     const video = mk('video', { autoplay: true, muted: true, playsInline: true });
     video.setAttribute('playsinline', '');
+    video.setAttribute('aria-label', 'Kamerabild mit Rahmen für Kopf und Schultern');
     const frame = mk('div', { className: 'livecam-frame' });
+    frame.setAttribute('aria-hidden', 'true');
     const hint = mk('p', { className: 'livecam-hint', textContent: 'Kamera wird gestartet …' });
+    // Unsichtbare Statuszeile für Screenreader (gedrosselt, siehe announceStep)
+    const sr = mk('p', { className: 'sr-only' });
+    sr.setAttribute('role', 'status');
+    sr.setAttribute('aria-live', 'polite');
+    const ann = newAnnouncer();
     const shoot = mk('button', { type: 'button', textContent: '📸 Auslösen' });
     const flip = mk('button', { type: 'button', className: 'secondary', textContent: '🔄 Kamera wechseln' });
     const lensBtn = mk('button', { type: 'button', className: 'secondary', textContent: '🔭 Objektiv wechseln', hidden: true });
     const cancel = mk('button', { type: 'button', className: 'secondary', textContent: 'Abbrechen' });
     const stage = mk('div', { className: 'livecam-stage' });
     stage.append(video, frame);
-    wrap.append(stage, hint, shoot, lensBtn, flip, cancel);
+    wrap.append(stage, hint, sr, shoot, lensBtn, flip, cancel);
     container.replaceChildren(wrap);
 
     const small = mk('canvas');
@@ -129,6 +154,7 @@
       } catch (e) {
         hint.textContent = 'Kamera nicht verfügbar (' + (e.name || 'Fehler') + '). Bitte „Abbrechen“ und Foto normal aufnehmen.';
         hint.className = 'livecam-hint err';
+        hint.setAttribute('role', 'alert');   // Fehler sofort ansagen
         return;
       }
       video.srcObject = stream;
@@ -155,7 +181,9 @@
             msgs.push(...framingHints(b ? { x: b.x, y: b.y, width: b.width, height: b.height } : null, small.width, small.height, facing === 'user'));
           } catch (e) { /* Detektor optional */ }
         }
-        hint.textContent = msgs.length ? msgs.slice(0, 2).join(' ') : (detector ? '✔ Passt – jetzt auslösen.' : 'Kopf in das Oval, Schultern im Bild – dann auslösen.');
+        hint.textContent = msgs.length ? msgs.slice(0, 2).join(' ') : (detector ? '✔ Gesicht erkannt – passt, jetzt auslösen.' : 'Kopf in das Oval, Schultern im Bild – dann auslösen.');
+        const say = announceStep(ann, hint.textContent.replace(/^✔\s*/, ''), Date.now());
+        if (say) sr.textContent = say;
         hint.className = 'livecam-hint ' + (msgs.length ? 'warn' : 'ok');
         frame.classList.toggle('good', !msgs.length && !!detector);
       } finally { busy = false; }
@@ -183,6 +211,6 @@
     await open();
   }
 
-  if (typeof window !== 'undefined') window.livecam = { supported, start, framingHints, backCameras, pickLens };
-  if (typeof module !== 'undefined') module.exports = { framingHints, backCameras, pickLens, F };
+  if (typeof window !== 'undefined') window.livecam = { supported, start, framingHints, backCameras, pickLens, announceStep, newAnnouncer };
+  if (typeof module !== 'undefined') module.exports = { framingHints, backCameras, pickLens, announceStep, newAnnouncer, F };
 })();

@@ -159,6 +159,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | NF-06 | **Qualitätssicherung:** `scripts/run-tests.sh` (Lint, Unit, API, Qualitätsmetriken) grün vor jedem Commit |
 | NF-07 | **Betrieb:** systemd-Dienst, Port 8000, hinter Nginx Proxy Manager; Hintergrund-Scheduler für Erinnerungen, Löschungen, Anbindungen |
 | NF-08 | **Bedienbarkeit:** Handy-tauglich, Tastaturbedienung und Fokus-Ringe, Texte auf Deutsch |
+| NF-08a | **Barrierefreie Aufnahme:** Kamera-/Prüfhinweise als Statusmeldungen (WCAG 4.1.3), Live-Kamera-Ansagen gedrosselt, Fehler als Alarm, Schaltflächen ≥ 24 px (2.5.8) – ✔ 1.17 (SP-72) |
 
 ## 6. Ablauf (Soll)
 

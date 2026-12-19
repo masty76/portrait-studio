@@ -86,4 +86,35 @@ def test_lens_no_cameras():
 
 def test_pages_load_new_livecam():
     for page in ("index.html", "invite.html"):
-        assert "/livecam.js?v=2" in (ROOT / "portrait_studio/static" / page).read_text()
+        assert "/livecam.js?v=3" in (ROOT / "portrait_studio/static" / page).read_text()
+
+
+# --- SP-72: Screenreader-Ansagen gedrosselt, Statuszeilen auf der Einladungsseite ---------------------------------
+
+def announce(steps):
+    if not shutil.which("node"):
+        pytest.skip("node nicht installiert")
+    out = subprocess.run(["node", str(ROOT / "tests/js/livecam_announce_check.js"), str(LIB)], input=json.dumps(steps),
+                         capture_output=True, text=True, timeout=30, check=True).stdout
+    return json.loads(out)
+
+
+def test_announce_only_stable_hints_throttled():
+    """Alle 0,5 s ein Hinweis: angesagt wird erst nach ~1 s Gleichstand, keine Wiederholung, höchstens alle 2,5 s."""
+    near, ok = "Näher herangehen.", "Gesicht erkannt – passt, jetzt auslösen."
+    seq = [(near, 0), (near, 500), (near, 1000), (near, 1500), (near, 2000),   # stabil -> einmal ansagen
+           (ok, 2500), (ok, 3000), (ok, 3500), (ok, 4000),                      # neu: 1 s stabil + 2,5 s Abstand
+           (near, 4500), (ok, 5000), (near, 5500), (ok, 6000), ("", 6500), ("", 8000)]  # Flackern, leer -> still
+    said = announce(seq)
+    assert said[:5] == [None, None, near, None, None]
+    assert said[5:9] == [None, None, ok, None]
+    assert all(s is None for s in said[9:])
+
+
+def test_capture_status_is_announced():
+    js = (ROOT / "portrait_studio/static/livecam.js").read_text()
+    assert "aria-live', 'polite'" in js and "'role', 'alert'" in js and "aria-label', 'Kamerabild" in js
+    page = (ROOT / "portrait_studio/static/invite.html").read_text()
+    for el in ('id="pre-hints" role="status"', 'id="busy-text" role="status"', 'id="checks" role="status"',
+               'id="rejected" role="alert"', 'id="msg" role="alert"', ".sr-only"):
+        assert el in page, el

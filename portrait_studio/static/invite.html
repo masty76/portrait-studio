@@ -1,6 +1,7 @@
 <!doctype html>
 <!-- SP-30: Aufnahmeseite für Eingeladene (ohne Login). Aufruf: /e#<token>.
      Das Token steht im Fragment (#): Browser senden es nie an den Server -> nicht in Logs/Referer.
+     SP-72: Prüf-/Fehlermeldungen sind Statuszeilen (role=status/alert), damit Screenreader sie ansagen.
      Es wird als Header X-Invite-Token an /api/invite/* geschickt.
      Ablauf in Schritten (2026-11-10):
        1. Aufnahme  ->  2. Verarbeitung + Prüfung  ->  3. Frage "Bist du mit dem Bild einverstanden?"
@@ -15,6 +16,8 @@
 <meta name="robots" content="noindex">
 <title>Portrait-Foto</title>
 <style>
+/* SP-72: nur für Screenreader sichtbar (Statusansagen der Live-Kamera) */
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
   :root { --bg:#0f172a; --card:#1e293b; --fg:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#4ade80;
     --warn:#fbbf24; --err:#f87171; --yes:#16a34a; }
   * { box-sizing: border-box; }
@@ -102,18 +105,18 @@
   <!-- Schritt 1b (SP-21): Vorprüfung im Browser hat etwas gefunden – vor dem Hochladen fragen -->
   <div id="pre" class="card" hidden>
     <h2>Bitte kurz prüfen</h2>
-    <div id="pre-hints"></div>
+    <div id="pre-hints" role="status"></div>
     <label class="btn" for="cam">📷 Neu aufnehmen</label>
     <button type="button" class="secondary" id="pre-go">Trotzdem verwenden</button>
   </div>
 
   <!-- Schritt 2: Verarbeitung -->
-  <div id="busy" class="card" hidden><p class="spinner" id="busy-text">⏳ Dein Foto wird bearbeitet … (ca. 5–20 s)</p></div>
+  <div id="busy" class="card" hidden><p class="spinner" id="busy-text" role="status">⏳ Dein Foto wird bearbeitet … (ca. 5–20 s)</p></div>
 
   <!-- Schritt 3: Ergebnis + Frage -->
   <div id="result" class="card" hidden>
     <img id="preview" alt="Vorschau des Portraits">
-    <div id="checks"></div>
+    <div id="checks" role="status"></div>
 
     <form id="review" class="consent" hidden>
       <h2>Bist du mit diesem Bild einverstanden?</h2>
@@ -132,16 +135,16 @@
       <p class="hint" style="margin-top:12px">Erst mit „Ja“ wird das Foto übernommen – danach ist dieser Link nicht mehr gültig.</p>
     </form>
 
-    <div id="rejected" hidden>
+    <div id="rejected" role="alert" hidden>
       <p class="err" id="rejected-text">Das Foto erfüllt die Anforderungen noch nicht. Bitte mach eine neue Aufnahme.</p>
       <label class="btn" for="cam" id="retry">📷 Neue Aufnahme machen</label>
       <label class="link" for="pick">… oder ein anderes Foto aus der Galerie wählen</label>
     </div>
-    <div id="msg"></div>
+    <div id="msg" role="alert"></div>
   </div>
 </main>
 <script src="/precheck.js?v=2"></script>
-<script src="/livecam.js?v=2"></script>
+<script src="/livecam.js?v=3"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const token = decodeURIComponent(location.hash.slice(1));
