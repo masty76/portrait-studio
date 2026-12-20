@@ -11,6 +11,10 @@ sofort im Hintergrund-Thread (``api._kick_targets``) und zusätzlich durch den S
 Backoff 2/10/30/120 min, danach als Fehler stehen gelassen und in den Einstellungen sichtbar).
 Webhooks bekommen Ereignisse (portrait.approved, portrait.removed, person.exited, person.deleted) als JSON.
 Personen ohne Verzeichnis-Eintrag (Studio-Uploads ohne Person) werden nicht übertragen – es fehlt die Identität.
+
+SP-86: Jedes Ziel kann einen Verwendungszweck tragen („Dokumentationssystem“, „Intranet“). ``uses(con, group)`` liefert
+die Zwecke der aktiven Datei-Ziele einer Gruppe – die Einwilligung auf der Einladungsseite nennt sie konkret
+(EDÖB/DSGVO: die Person muss wissen, wo ihr Foto verwendet wird).
 """
 from __future__ import annotations
 
@@ -40,6 +44,7 @@ CREATE TABLE IF NOT EXISTS export_targets (
     auto INTEGER NOT NULL DEFAULT 1,       -- bei Änderungen automatisch übertragen
     delete_on_remove INTEGER NOT NULL DEFAULT 1,
     active INTEGER NOT NULL DEFAULT 1,
+    purpose TEXT NOT NULL DEFAULT '',      -- SP-86: Verwendungszweck für den Einwilligungstext ('' = nicht nennen)
     created REAL NOT NULL,
     last_ok REAL, last_error TEXT
 );
@@ -55,12 +60,16 @@ CREATE TABLE IF NOT EXISTS export_queue (
 );
 """
 _COLS = ("id", "name", "type", "config", "secret", "preset_id", "groups", "auto", "delete_on_remove", "active",
-         "created", "last_ok", "last_error")
+         "purpose", "created", "last_ok", "last_error")
 _lock = threading.Lock()
 
 
 def init(con: sqlite3.Connection) -> None:
     con.executescript(SCHEMA)
+    cols = {r[1] for r in con.execute("PRAGMA table_info(export_targets)")}
+    if "purpose" not in cols:   # SP-86: Migration bestehender Datenbanken
+        with con:
+            con.execute("ALTER TABLE export_targets ADD COLUMN purpose TEXT NOT NULL DEFAULT ''")
 
 
 # --- Ziele verwalten ---------------------------------------------------------------------------
@@ -121,7 +130,7 @@ def validate(d: dict, preset_ids: set[int]) -> dict:
     groups = [g for g in (d.get("groups") or []) if g in persons.GROUPS]
     return {"name": name, "type": t, "config": cfg, "preset_id": preset, "groups": groups,
             "auto": bool(d.get("auto", True)), "delete_on_remove": bool(d.get("delete_on_remove", True)),
-            "active": bool(d.get("active", True))}
+            "active": bool(d.get("active", True)), "purpose": " ".join(str(d.get("purpose") or "").split())[:60]}
 
 
 def save(con: sqlite3.Connection, d: dict, secret_key: str | None, preset_ids: set[int], tid: int | None = None) -> int:
@@ -138,15 +147,27 @@ def save(con: sqlite3.Connection, d: dict, secret_key: str | None, preset_ids: s
     if d.get("secret"):
         secret = appsettings._fernet(secret_key).encrypt(str(d["secret"]).encode()).decode()
     vals = (v["name"], v["type"], json.dumps(v["config"]), secret, v["preset_id"], json.dumps(v["groups"]),
-            int(v["auto"]), int(v["delete_on_remove"]), int(v["active"]))
+            int(v["auto"]), int(v["delete_on_remove"]), int(v["active"]), v["purpose"])
     with con:
         if cur:
             con.execute("UPDATE export_targets SET name=?, type=?, config=?, secret=?, preset_id=?, groups=?, auto=?, "
-                        "delete_on_remove=?, active=? WHERE id=?", (*vals, tid))
+                        "delete_on_remove=?, active=?, purpose=? WHERE id=?", (*vals, tid))
             return tid
         c = con.execute("INSERT INTO export_targets (name, type, config, secret, preset_id, groups, auto, "
-                        "delete_on_remove, active, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (*vals, time.time()))
+                        "delete_on_remove, active, purpose, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (*vals, time.time()))
         return int(c.lastrowid)
+
+
+def uses(con: sqlite3.Connection, group: str | None) -> list[str]:
+    """SP-86: Verwendungszwecke der aktiven Datei-Ziele, die Personen dieser Gruppe bekommen (ohne Doppel, sortiert
+    nach Zielname). Webhooks übertragen kein Bild und zählen nicht."""
+    out: list[str] = []
+    for t in list_all(con):
+        if t["type"] != "webhook" and t["purpose"] and t["active"] and (not t["groups"] or group in t["groups"]):
+            if t["purpose"].lower() not in (u.lower() for u in out):
+                out.append(t["purpose"])
+    return out
 
 
 def delete(con: sqlite3.Connection, tid: int) -> None:

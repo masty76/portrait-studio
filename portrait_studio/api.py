@@ -928,7 +928,7 @@ def open_invite(request: Request, x_invite_token: str | None = Header(None)) -> 
 def invite_info(g: _Guest = Depends(open_invite)):
     return {"person": g.invite.person, "group": g.invite.group, "expires": g.invite.expires,
             "has_draft": (g.draft / "meta.json").exists(), "consent_required": _consent_required(g.invite.group),
-            "consent_text": CONSENT_TEXT,
+            "consent_text": _consent_text(g.invite.group)[1],
             "ai": ai_provider.available(_ai_cfg()),  # ADR-014: Hinweis auf KI-Bearbeitung anzeigen
             "styling": [ln.strip() for ln in (appsettings.get(_auth_con(), "styling_hints") or "").splitlines()
                         if ln.strip() not in ("", "-")][:12]}  # SP-24 ("-" = keine)
@@ -939,6 +939,17 @@ def invite_info(g: _Guest = Depends(open_invite)):
 CONSENT_VERSION = "2026-11-10"
 CONSENT_TEXT = ("Ich bin einverstanden, dass dieses Foto von der Einrichtung als Portrait verwendet wird "
                 "(z. B. Ausweis, Teamseite, Intranet).")
+CONSENT_VERSION_USES = "2026-12-20"   # SP-86: Text mit konkreten Verwendungszwecken
+
+
+def _consent_text(group: str | None) -> tuple[str, str]:
+    """SP-86: (Version, Text) der Einwilligung. Haben Anbindungen dieser Gruppe einen Verwendungszweck, nennt der Text
+    genau diese Zwecke statt der allgemeinen Beispiele. Gespeichert wird beim Portrait derselbe Text (Nachweis)."""
+    uses = targets.uses(_auth_con(), group)
+    if not uses:
+        return CONSENT_VERSION, CONSENT_TEXT
+    return CONSENT_VERSION_USES, ("Ich bin einverstanden, dass dieses Foto von der Einrichtung als Portrait verwendet "
+                                  f"wird, und zwar für: {', '.join(uses)}.")
 
 
 def _consent_required(group: str) -> bool:
@@ -1031,6 +1042,7 @@ def invite_confirm(body: ConfirmIn, g: _Guest = Depends(open_invite)):
     if not meta.get("ok"):
         raise HTTPException(409, "Das Foto hat die Prüfung nicht bestanden – bitte neu aufnehmen.")
     rep = " ".join((body.representative or "").split())[:100]
+    version, text = _consent_text(g.invite.group)
     if _consent_required(g.invite.group):
         if not body.consent:
             raise HTTPException(400, "Ohne Einwilligung kann das Foto nicht abgegeben werden.")
@@ -1039,7 +1051,7 @@ def invite_confirm(body: ConfirmIn, g: _Guest = Depends(open_invite)):
         if body.consent_by == "representative" and not rep:
             raise HTTPException(400, "Bitte den Namen der vertretungsberechtigten Person angeben.")
         consent = {"given": True, "by": body.consent_by, "representative": rep or None, "at": time.time(),
-                   "version": CONSENT_VERSION, "text": CONSENT_TEXT}
+                   "version": version, "text": text}
     else:
         consent = {"given": True, "by": "contract", "at": time.time()}  # Q9: Vertrag mit der Einrichtung
 

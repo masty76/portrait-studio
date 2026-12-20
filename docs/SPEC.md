@@ -70,6 +70,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 ### 4.3 Einladungen (Selbstaufnahme)
 | ID | Anforderung | Status |
 |---|---|---|
+| EI-01a | Einwilligungstext nennt die konkreten Verwendungszwecke der aktiven Anbindungen der Gruppe (Feld „Verwendungszweck“ je Anbindung); gespeichert wird genau der gezeigte Text | ✔ 1.18 (SP-86) |
 | EI-01 | Nur an Personen aus dem Verzeichnis; Einmal-Link (Token im URL-Fragment), Gültigkeit 14 Tage | ✔ 1.0 (SP-30, SP-62) |
 | EI-02 | Versand per E-Mail, WhatsApp (Click-to-Chat) oder Link; je Person gilt nur der neueste Link | ✔ 1.0 |
 | EI-03 | Prüfung vor Abgabe mit Tipps; Abgabe nur, wenn die Prüfung ok ist; Einwilligung (Mitarbeitende) | ✔ 1.0 |

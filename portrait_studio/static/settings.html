@@ -324,6 +324,9 @@
       <div><label for="tg-name">Name</label><input type="text" id="tg-name" maxlength="60" required></div>
       <div><label for="tg-type">Typ</label><select id="tg-type"></select></div>
     </div>
+    <!-- SP-86: erscheint im Einwilligungstext der Einladung („verwendet für: …“) -->
+    <label for="tg-purpose">Verwendungszweck (wird in der Einwilligung genannt, z. B. „Dokumentationssystem“)</label>
+    <input type="text" id="tg-purpose" maxlength="60" placeholder="leer = in der Einwilligung nicht nennen">
     <div id="tg-fields"></div>
     <div id="tg-file-opts">
       <label for="tg-preset">Ausgabeprofil (Größe, Format, Dateiname)</label><select id="tg-preset"></select>
@@ -619,7 +622,7 @@ function tgFields() {
 function tgEdit(t) {
   tgEditing = t;
   $('#tg-title').textContent = t ? 'Anbindung bearbeiten' : 'Neue Anbindung';
-  $('#tg-name').value = t?.name || ''; $('#tg-type').value = t?.type || 'local'; $('#tg-type').disabled = !!t;
+  $('#tg-name').value = t?.name || ''; $('#tg-purpose').value = t?.purpose || ''; $('#tg-type').value = t?.type || 'local'; $('#tg-type').disabled = !!t;
   $('#tg-preset').value = t?.preset_id || $('#tg-preset').value;
   $('#tg-auto').checked = t ? t.auto : true; $('#tg-del').checked = t ? t.delete_on_remove : true; $('#tg-active').checked = t ? t.active : true;
   for (const c of document.querySelectorAll('.tg-g')) c.checked = !!t?.groups.includes(c.value);
@@ -637,7 +640,8 @@ $('#tg-form').addEventListener('submit', async (e) => {
   if (t === 'webhook') config.events = [...document.querySelectorAll('.tg-e')].filter(c => c.checked).map(c => c.value);
   const body = { name: $('#tg-name').value, type: t, config, preset_id: t === 'webhook' ? null : +$('#tg-preset').value,
     groups: [...document.querySelectorAll('.tg-g')].filter(c => c.checked).map(c => c.value),
-    auto: $('#tg-auto').checked, delete_on_remove: $('#tg-del').checked, active: $('#tg-active').checked };
+    auto: $('#tg-auto').checked, delete_on_remove: $('#tg-del').checked, active: $('#tg-active').checked,
+    purpose: $('#tg-purpose').value };
   if (secret) body.secret = secret;
   try {
     await api(tgEditing ? `/api/admin/targets/${tgEditing.id}` : '/api/admin/targets', { method: tgEditing ? 'PATCH' : 'POST', json: body });

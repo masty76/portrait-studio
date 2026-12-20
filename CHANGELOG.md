@@ -5,7 +5,15 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 
 ## [Unveröffentlicht]
 ### Geplant
-- SP-85 konkrete Aufnahme-Hinweise, SP-86 Veröffentlichungsorte in der Einwilligung, SP-84 EU-KI-Symbol (Q21).
+- SP-85 konkrete Aufnahme-Hinweise, SP-84 EU-KI-Symbol (Q21), SP-87 Brillen-Spiegelung.
+
+## [1.18.0] – 2026-12-20
+### Neu
+- **Einwilligung nennt die Verwendungsorte (SP-86)**: Jede Anbindung hat ein optionales Feld „Verwendungszweck“
+  (z. B. „Intranet“, „Dokumentationssystem“). Die Einladungsseite nennt im Einwilligungstext genau die Zwecke der
+  aktiven Anbindungen für die Gruppe der Person („…, und zwar für: Intranet, Dokumentationssystem.“) statt nur
+  allgemeiner Beispiele. Gespeichert wird genau dieser Text mit eigener Version (Nachweis). Ohne Zwecke bleibt der
+  bisherige Text.
 
 ## [1.17.0] – 2026-12-19
 ### Neu
