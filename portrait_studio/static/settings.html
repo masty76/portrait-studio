@@ -286,6 +286,8 @@
       <div><label for="op-bg">Hintergrund</label><select id="op-bg"></select></div>
       <div><label for="op-type">Dateityp</label><select id="op-type"><option value="jpg">JPG</option><option value="png">PNG</option><option value="cutout">freigestellt (PNG)</option></select></div>
       <div><label for="op-q">JPEG-Qualität</label><input type="text" id="op-q" inputmode="numeric"></div>
+      <!-- SP-60: z. B. Active Directory ≤ 100 KB; Qualität/Breite werden dann automatisch gesenkt -->
+      <div><label for="op-maxkb">Höchste Dateigröße (KB, 0 = ohne)</label><input type="text" id="op-maxkb" inputmode="numeric"></div>
       <div><label for="op-rt">Retusche</label><select id="op-rt"><option value="none">keine</option><option value="light">leicht (Haut glätten, Glanz, Augen/Zähne – Hautton bleibt)</option></select></div>
     </div>
     <label for="op-file">Dateiname (ohne Endung)</label><input type="text" id="op-file" placeholder="{personalnummer}_{name}">
@@ -521,10 +523,10 @@ function opSize() {
 function opEdit(p) {
   opEditing = p;
   $('#op-title').textContent = p ? 'Ausgabeprofil bearbeiten' : 'Neues Ausgabeprofil';
-  const v = p || { name: '', fmt: '4:5', width: 1024, dpi: 300, background: '', type: 'jpg', quality: 92, filename: '{personalnummer}_{name}', retouch: 'none' };
+  const v = p || { name: '', fmt: '4:5', width: 1024, dpi: 300, background: '', type: 'jpg', quality: 92, filename: '{personalnummer}_{name}', retouch: 'none', max_kb: 0 };
   $('#op-name').value = v.name; $('#op-fmt').value = v.fmt; $('#op-width').value = v.width; $('#op-dpi').value = v.dpi;
   $('#op-bg').value = v.background; $('#op-type').value = v.type; $('#op-q').value = v.quality; $('#op-file').value = v.filename;
-  $('#op-rt').value = v.retouch || 'none';
+  $('#op-rt').value = v.retouch || 'none'; $('#op-maxkb').value = v.max_kb || 0;
   $('#op-err').replaceChildren(); opSize();
   $('#op-dlg').showModal();
 }
@@ -535,7 +537,7 @@ $('#op-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const body = { name: $('#op-name').value, fmt: $('#op-fmt').value, width: +$('#op-width').value, dpi: +$('#op-dpi').value,
                  background: $('#op-bg').value, type: $('#op-type').value, quality: +$('#op-q').value, filename: $('#op-file').value,
-                 retouch: $('#op-rt').value };
+                 retouch: $('#op-rt').value, max_kb: +$('#op-maxkb').value || 0 };
   try {
     await api(opEditing ? `/api/admin/output-presets/${opEditing.id}` : '/api/admin/output-presets',
               { method: opEditing ? 'PATCH' : 'POST', json: body });

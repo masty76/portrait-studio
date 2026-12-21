@@ -4,6 +4,11 @@ JPEG-Qualität, Retusche-Typ (SP-22: none/light) und Dateinamen-Schema. Tabelle 
 Bilder werden immer aus der Vorlage erzeugt (ADR-010); ein Profil beschreibt nur das Ziel. Fehlt die Tabelle oder ist
 sie leer, werden Standardprofile angelegt (Default-Annahmen bis Q11 beantwortet ist).
 
+Höchste Dateigröße (SP-60, ``max_kb``, 0 = ohne): manche Zielsysteme nehmen nur kleine Bilder an (z. B. Active
+Directory ``thumbnailPhoto`` ≤ 100 KB, Microsoft 365 empfiehlt < 500 KB). ``fit_size`` senkt dann zuerst die
+JPEG-Qualität (bis 40) und verkleinert danach die Breite in 15-%-Schritten, bis die Datei passt. Nur Kompression und
+Größe ändern sich – Farben/Hautton bleiben unberührt.
+
 Dateinamen-Schema: Platzhalter ``{name} {vorname} {nachname} {personalnummer} {gruppe} {bereich} {datum} {profil} {id}``.
 Ergebnis wird bereinigt (Buchstaben inkl. Umlaute, Ziffern, . - _), leere Platzhalter hinterlassen keine
 doppelten Trenner. Die Endung kommt aus dem Dateityp.
@@ -33,12 +38,13 @@ CREATE TABLE IF NOT EXISTS output_presets (
     quality INTEGER NOT NULL DEFAULT 92,
     filename TEXT NOT NULL DEFAULT '{name}',
     retouch TEXT NOT NULL DEFAULT 'none',      -- SP-20/22: none | light
+    max_kb INTEGER NOT NULL DEFAULT 0,         -- SP-60: höchste Dateigröße in KB (0 = ohne Grenze)
     sort INTEGER NOT NULL DEFAULT 100,
     created REAL NOT NULL
 );
 """
 _COLS = ("id", "name", "fmt", "width", "dpi", "background", "type", "quality", "filename", "retouch", "sort",
-         "created")
+         "created", "max_kb")
 
 # Default-Annahmen (Q11): Ausweis 35×45 mm @300 dpi ≈ 413 px breit; Etikett quadratisch.
 DEFAULT_PRESETS = [
@@ -60,6 +66,9 @@ def init(con: sqlite3.Connection) -> None:
     if "retouch" not in cols:  # Migration SP-20: bestehende Profile ohne Retusche
         with con:
             con.execute("ALTER TABLE output_presets ADD COLUMN retouch TEXT NOT NULL DEFAULT 'none'")
+    if "max_kb" not in cols:  # Migration SP-60
+        with con:
+            con.execute("ALTER TABLE output_presets ADD COLUMN max_kb INTEGER NOT NULL DEFAULT 0")
     if con.execute("SELECT COUNT(*) FROM output_presets").fetchone()[0] == 0:
         for p in DEFAULT_PRESETS:
             create(con, p)
@@ -86,7 +95,7 @@ def validate(p: dict, backgrounds: set[str]) -> dict:
         "width": int(p.get("width", 1024)), "dpi": int(p.get("dpi", 300)), "quality": int(p.get("quality", 92)),
         "background": (p.get("background") or "").strip(),
         "filename": (p.get("filename") or "{name}").strip()[:120], "sort": int(p.get("sort", 100)),
-        "retouch": p.get("retouch") or "none",
+        "retouch": p.get("retouch") or "none", "max_kb": int(p.get("max_kb") or 0),
     }
     if not out["name"]:
         raise ValueError("Name fehlt")
@@ -102,6 +111,8 @@ def validate(p: dict, backgrounds: set[str]) -> dict:
         raise ValueError("DPI muss zwischen 72 und 1200 liegen")
     if not 50 <= out["quality"] <= 100:
         raise ValueError("JPEG-Qualität muss zwischen 50 und 100 liegen")
+    if out["max_kb"] and not 10 <= out["max_kb"] <= 20000:
+        raise ValueError("Höchste Dateigröße muss 0 (ohne) oder zwischen 10 und 20000 KB liegen")
     if out["background"] and out["background"] not in backgrounds:
         raise ValueError(f"Unbekannter Hintergrund: {out['background']}")
     unknown = set(re.findall(r"\{(\w+)\}", out["filename"])) - set(PLACEHOLDERS)
@@ -116,9 +127,9 @@ def create(con: sqlite3.Connection, p: dict, backgrounds: set[str] | None = None
     v = validate(p, backgrounds or {p.get("background") or ""})
     with con:
         cur = con.execute("INSERT INTO output_presets (name, fmt, width, dpi, background, type, quality, filename, "
-                          "retouch, sort, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                          "retouch, sort, created, max_kb) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                           (v["name"], v["fmt"], v["width"], v["dpi"], v["background"], v["type"], v["quality"],
-                           v["filename"], v["retouch"], v["sort"], time.time()))
+                           v["filename"], v["retouch"], v["sort"], time.time(), v["max_kb"]))
     return int(cur.lastrowid)
 
 
@@ -129,9 +140,9 @@ def update(con: sqlite3.Connection, pid: int, p: dict, backgrounds: set[str]) ->
     v = validate({**cur, **{k: val for k, val in p.items() if val is not None}}, backgrounds)
     with con:
         con.execute("UPDATE output_presets SET name=?, fmt=?, width=?, dpi=?, background=?, type=?, quality=?, "
-                    "filename=?, retouch=?, sort=? WHERE id=?",
+                    "filename=?, retouch=?, sort=?, max_kb=? WHERE id=?",
                     (v["name"], v["fmt"], v["width"], v["dpi"], v["background"], v["type"], v["quality"],
-                     v["filename"], v["retouch"], v["sort"], pid))
+                     v["filename"], v["retouch"], v["sort"], v["max_kb"], pid))
 
 
 def delete(con: sqlite3.Connection, pid: int) -> None:
@@ -161,3 +172,20 @@ def filename(schema: str, portrait: dict, person: dict | None, preset_name: str,
     }
     base = _clean(re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), ""), schema)) or values["id"]
     return f"{base}.{'jpg' if kind == 'jpg' else 'png'}"
+
+
+def fit_size(render_fn, quality: int, width: int, max_kb: int, lossy: bool = True) -> bytes:
+    """SP-60: ``render_fn(quality, width) -> bytes`` so oft aufrufen, bis die Datei ≤ ``max_kb`` KB ist.
+    Erst JPEG-Qualität in 10er-Schritten bis 40 senken (nur ``lossy``), dann Breite um je 15 % verkleinern (min. 96 px).
+    Passt es auch dann nicht, wird das kleinste Ergebnis geliefert (Zielsystem meldet den Fehler)."""
+    data = render_fn(quality, width)
+    q, w = quality, width
+    while max_kb and len(data) > max_kb * 1024:
+        if lossy and q > 40:
+            q = max(40, q - 10)
+        elif w > 96:
+            w = max(96, int(w * 0.85))
+        else:
+            break
+        data = render_fn(q, w)
+    return data

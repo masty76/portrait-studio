@@ -2141,12 +2141,14 @@ class _Target:
             self.profile = {"out_width": preset["width"], "dpi": preset["dpi"], "quality": preset["quality"],
                             "retouch": preset["retouch"]}
             self.schema, self.name = preset["filename"], preset["name"]
+            self.max_kb = preset.get("max_kb") or 0   # SP-60
         else:
             if fmt not in render.FORMATS or kind not in render.TYPES:
                 raise HTTPException(400, "Unbekanntes Format oder unbekannter Dateityp")
             if retouch not in output_presets.RETOUCH:
                 raise HTTPException(400, "Unbekannter Retusche-Typ")
             self.bg, self.fmt, self.kind, self.schema, self.name = _check_bg(bg), fmt, kind, None, ""
+            self.max_kb = 0
             self.profile = {"retouch": retouch} if retouch != "none" else {}
         if not ai:  # SP-11: Original ohne KI-Bearbeitung (Vorlage + gewählter Hintergrund)
             self.profile["ai"] = False
@@ -2154,7 +2156,18 @@ class _Target:
             self.profile["variant"] = variant
 
     def render(self, p: dict) -> tuple[bytes, str]:
-        return _render(p["id"], self.bg, self.fmt, self.kind, **self.profile)
+        if not self.max_kb:
+            return _render(p["id"], self.bg, self.fmt, self.kind, **self.profile)
+        mime = ""
+
+        def one(quality: int, width: int) -> bytes:   # SP-60: höchste Dateigröße des Profils einhalten
+            nonlocal mime
+            data, mime = _render(p["id"], self.bg, self.fmt, self.kind, **{**self.profile, "quality": quality,
+                                                                           "out_width": width})
+            return data
+        data = output_presets.fit_size(one, self.profile["quality"], self.profile["out_width"], self.max_kb,
+                                       lossy=self.kind == "jpg")
+        return data, mime
 
     def filename(self, p: dict) -> str:
         if self.schema is None:
@@ -3034,12 +3047,18 @@ def get_ai_costs(_admin: User = Depends(require_admin)):
 
 # --- Anbindungen (SP-43): Aufträge bei Änderungen -------------------------------------------------------
 def _target_render(portrait_id: str, preset: dict) -> bytes:
-    if portrait_id.startswith(targets.AVATAR_PREFIX):   # SP-74: Avatar statt Foto
-        return _avatar_render(portrait_id[len(targets.AVATAR_PREFIX):], preset["background"] or _default_bg(),
-                              preset["fmt"], preset["type"], preset["width"], preset["dpi"], preset["quality"])
-    return render.render(JOBS / portrait_id, preset["background"] or _default_bg(), preset["fmt"], preset["type"],
-                         BACKGROUNDS, settings.eye_center_y, out_width=preset["width"], dpi=preset["dpi"],
-                         quality=preset["quality"], retouch=preset.get("retouch") or "none", prefer=_prefer())[0]
+    """Bild im Ausgabeprofil für Anbindungen und öffentliche URL – mit höchster Dateigröße (SP-60)."""
+    bg = preset["background"] or _default_bg()
+
+    def one(quality: int, width: int) -> bytes:
+        if portrait_id.startswith(targets.AVATAR_PREFIX):   # SP-74: Avatar statt Foto
+            return _avatar_render(portrait_id[len(targets.AVATAR_PREFIX):], bg, preset["fmt"], preset["type"], width,
+                                  preset["dpi"], quality)
+        return render.render(JOBS / portrait_id, bg, preset["fmt"], preset["type"], BACKGROUNDS, settings.eye_center_y,
+                             out_width=width, dpi=preset["dpi"], quality=quality,
+                             retouch=preset.get("retouch") or "none", prefer=_prefer())[0]
+    return output_presets.fit_size(one, preset["quality"], preset["width"], preset.get("max_kb") or 0,
+                                   lossy=preset["type"] == "jpg")
 
 
 def _process_targets() -> dict:

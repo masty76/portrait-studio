@@ -5,7 +5,15 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 
 ## [Unveröffentlicht]
 ### Geplant
-- SP-85 konkrete Aufnahme-Hinweise, SP-84 EU-KI-Symbol (Q21), SP-87 Brillen-Spiegelung.
+- SP-85 konkrete Aufnahme-Hinweise, SP-84 EU-KI-Symbol (Q21), SP-87 Brillen-Spiegelung, SP-89 Microsoft-365-Profilfoto.
+
+## [1.19.0] – 2026-12-21
+### Neu
+- **Höchste Dateigröße je Ausgabeprofil (SP-60)**: Neues Feld „Höchste Dateigröße (KB)“ in den Ausgabeprofilen,
+  z. B. für Active Directory (≤ 100 KB) oder Microsoft 365 (< 500 KB). Anbindungen, öffentliche Bild-URLs und
+  Export mit Profil senken dann automatisch erst die JPEG-Qualität (bis 40), danach die Bildbreite, bis die Datei
+  passt. Farben und Hautton bleiben unverändert. Damit ist SP-60 abgeschlossen: Größe, Format, dpi, Dateiname
+  (Ausgabeprofil) und Ablage (Anbindung) waren schon einstellbar.
 
 ## [1.18.0] – 2026-12-20
 ### Neu

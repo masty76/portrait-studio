@@ -91,6 +91,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 ### 4.5 Versionen und Neu-Erzeugung
 | ID | Anforderung | Status |
 |---|---|---|
+| VE-01a | Ausgabeprofil mit höchster Dateigröße (KB): Qualität, dann Breite werden automatisch gesenkt (Anbindung, öffentliche URL, Export) | ✔ 1.19 (SP-60) |
 | VE-01 | Versionen mit anderer Auflösung, Seitenverhältnis, DPI, Format, Hintergrund und Retusche-Typ werden aus dem Master über **Ausgabeprofile** erzeugt – ohne neue Aufnahme, immer mit aktuellem Stand (neuer Hintergrund wirkt sofort) | ✔ 1.0 (SP-31, SP-35) |
 | VE-02 | KI-Versionen (Veredelung, **Kleidungswechsel**) entstehen aus dem Master mit Standard-Hintergrund und werden gespeichert, gekennzeichnet (IPTC/XMP) und als „KI“ markiert | ✔ 1.1 (SP-65) |
 | VE-03 | Galerie zeigt je Aufnahme **Master und Versionen**; KI-Versionen, deren Grundlage (Hintergrund, Prompt, Kleidung) sich geändert hat, gelten als „veraltet“ | ✔ 1.1 (SP-65) |
