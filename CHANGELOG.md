@@ -7,6 +7,14 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 ### Geplant
 - SP-91 Freistellung im eigenen Prozess, SP-92 Kamera-Berechtigung ankündigen, SP-85 konkrete Aufnahme-Hinweise, SP-84 EU-KI-Symbol (Q21), SP-87 Brillen-Spiegelung, SP-89 Microsoft-365-Profilfoto.
 
+## [1.20.0] – 2026-12-22
+### Neu
+- **Qualitätsprüflauf über die echten Portraits (SP-61, Q15)**: `python -m scripts.qa_real` prüft alle gespeicherten
+  Vorlagen nur lesend auf Einheitlichkeit – Augen an der Sollposition, Kopfgröße, Neigung, Kopf angeschnitten,
+  Löcher/Flecken/verwaschene Kante in der Freistellung – und vergleicht die Freistellungsmodelle. Bericht und
+  Kontaktbogen nur lokal in `data/qa/real/` (ohne Namen, nie ins Git, nie an externe Dienste). Bewusst keine
+  Kennzahl zu Hautfarbe/Gesichtshelligkeit.
+
 ## [1.19.1] – 2026-12-22
 ### Behoben
 - **Absturz beim Upload mit BiRefNet-lite bei 8 GB RAM (SP-90, Q22)**: Die Speicherbremse greift jetzt schon im
