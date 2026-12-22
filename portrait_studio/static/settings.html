@@ -436,7 +436,14 @@ const Q_LABEL = { multiple_faces: 'Mehrere Gesichter', low_resolution: 'Zu gerin
 function fillForms(j) {
   cfg = j;
   // SP-54: welches Freistellungsmodell gerade wirkt (Einstellung oder Server-Standard)
-  if (j.seg_effective) $('#seg-effective').textContent = 'Aktiv: ' + (j.seg_models[j.seg_effective] || j.seg_effective);
+  if (j.seg_effective) {
+    let t = 'Aktiv: ' + (j.seg_models[j.seg_effective] || j.seg_effective);
+    // SP-90: Speicherbremse – reicht der Arbeitsspeicher nicht, rechnet der Server mit dem leichten Modell
+    const b = j.seg_brake;
+    if (b && b.now !== j.seg_effective) t += ' – zurzeit aber ' + (j.seg_models[b.now] || b.now) + ': nur ' + b.free_mb +
+      ' MB Arbeitsspeicher frei, BiRefNet braucht mindestens ' + b.min_free_mb + ' MB (Speicherbremse, sonst Absturz).';
+    $('#seg-effective').textContent = t;
+  }
   for (const f of document.querySelectorAll('[data-key]')) {
     if (f.dataset.secret) { f.value = ''; f.placeholder = j[f.dataset.key + '_set'] ? '•••••••• (gesetzt)' : 'nicht gesetzt'; }
     else f.value = j[f.dataset.key] ?? '';

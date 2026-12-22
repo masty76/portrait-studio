@@ -316,3 +316,11 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   Identität und Hautton; jede Kleidungs-Version ist als KI gekennzeichnet.
 - Folgen: Je vorgewähltem Stil ein zusätzlicher KI-Aufruf pro Foto (Kosten); gelöschte Stile hinterlassen Versionen, die
   nur noch entfernt werden können. Avatare in Anbindungen/öffentlichen URLs/Druckbogen bleiben SP-74.
+
+## ADR-035 Speicherbremse im Code-Standard: bei 8 GB RAM immer isnet (2026-12-22)
+- Kontext: BiRefNet-lite (ADR-017) braucht > 5.8 GB allein, im Dienst bis 6.8 GB Spitze; bei 8 GB Container-RAM
+  beendete der OOM-Killer am 2026-12-21 den Dienst bei jedem Upload. ORT-Optionen ändern nichts, Eingang fest 1024².
+- Entscheidung: `heavy_min_free_mb` Standard 6500 -> 8000. Bei 8 GB ist nie so viel frei -> immer isnet
+  (einheitliche Kanten statt „erster Upload BiRefNet, danach isnet“). Wirksames Modell in /healthz + Einstellungen.
+- Folgen: Haarsaum etwas gröber als mit BiRefNet; mit ≥ 10 GB RAM (Q22 a) rechnet automatisch wieder BiRefNet.
+  ADR-017 bleibt als Einstellung bestehen.

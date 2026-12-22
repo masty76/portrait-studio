@@ -81,3 +81,29 @@ def test_memory_brake_falls_back_to_light_model(admin, astronaut_bytes, monkeypa
         assert used == ["isnet-general-use"]
     finally:
         admin.put("/api/admin/settings", json={"seg_model": ""})
+
+
+def test_brake_default_protects_8gb_container():
+    """SP-90: BiRefNet-lite braucht > 5.8 GB allein (+ Dienst ~1 GB) – bei 8 GB RAM (≈ 7.1 GB frei) muss die
+    Bremse schon im Code-Standard isnet wählen, nicht erst über eine .env-Zeile."""
+    from portrait_studio.config import Settings
+    need = Settings.model_fields["heavy_min_free_mb"].default  # Code-Standard, unabhängig von .env
+    assert need >= 8000  # auch frisch gestartet (≈ 7.5 GB frei) einheitlich isnet
+    assert segment.effective_model("birefnet-general-lite", need, free_mb=7600) == "isnet-general-use"
+    assert segment.effective_model("birefnet-general-lite", need, free_mb=10000) == "birefnet-general-lite"
+    assert segment.effective_model("isnet-general-use", need, free_mb=100) == "isnet-general-use"
+
+
+def test_effective_model_shown_in_healthz_and_settings(admin, monkeypatch):
+    """SP-90: /healthz und die Einstellungen zeigen, welches Modell die Speicherbremse gerade wirklich rechnet."""
+    admin.put("/api/admin/settings", json={"seg_model": "birefnet-general-lite"})
+    try:
+        monkeypatch.setattr(segment, "mem_available_mb", lambda: 3000)
+        h = admin.get("/healthz").json()
+        assert h["seg_model"] == "birefnet-general-lite" and h["seg_model_effective"] == "isnet-general-use"
+        b = admin.get("/api/admin/settings").json()["seg_brake"]
+        assert b == {"now": "isnet-general-use", "free_mb": 3000, "min_free_mb": api.settings.heavy_min_free_mb}
+        monkeypatch.setattr(segment, "mem_available_mb", lambda: 20000)
+        assert admin.get("/healthz").json()["seg_model_effective"] == "birefnet-general-lite"
+    finally:
+        admin.put("/api/admin/settings", json={"seg_model": ""})

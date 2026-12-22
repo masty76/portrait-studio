@@ -46,8 +46,13 @@ class Settings(BaseSettings):
     # ADR-029: Freistellung der KI-Versionen (Hintergrund tauschen) mit dem LEICHTEN Modell: KI-Bilder haben einen
     # ruhigen Hintergrund; BiRefNet (~6.7 GB) im Hintergrund-Thread hat den Dienst am 2026-12-14 in OOM getrieben.
     cutout_seg_model: str = "isnet-general-use"
-    # Speicherbremse (v1.5.1): schweres Modell (BiRefNet) nur, wenn so viel RAM frei ist; sonst isnet
-    heavy_min_free_mb: int = 6500
+    # Speicherbremse (v1.5.1): schweres Modell (BiRefNet) nur, wenn so viel RAM frei ist; sonst isnet.
+    # SP-90 (2026-12-22): 6500 reichte nicht – BiRefNet-lite braucht allein > 5.8 GB (Messung im Kindprozess mit
+    # Wächter abgebrochen; 2026-12-09: 6.7 GB), Eingang fest 1024², ORT-Optimierungsstufe ändert nichts. Mit dem
+    # Dienst (~1 GB) ergibt das ~7.8 GB -> OOM-Kill bei 8 GB (2026-12-21). Bei 7500 lief direkt nach einem Neustart
+    # (7.5 GB frei) BiRefNet (Spitze 6.5 GB), danach nur noch isnet -> uneinheitliche Haarkanten. 8000 heißt:
+    # bei 8 GB RAM immer isnet (einheitlich), BiRefNet erst ab ~10 GB Container-RAM (Q22).
+    heavy_min_free_mb: int = 8000
     # SP-07: Guided-Filter-Kantenverfeinerung. Default aus: auf dem Testbild (512 px) breitere Kante +
     # Löcher in blonden Glanzlichtern, kein Saum-Gewinn. Neu bewerten mit SP-08-Korpus (hochauflösend).
     alpha_refine: bool = False

@@ -93,22 +93,28 @@ def mem_available_mb() -> int:
     return -1
 
 
-def choose_model(model_name: str, min_free_mb: int, free_mb: int | None = None) -> str:
-    """Speicherbremse (v1.5.1): Ein schweres Modell nur rechnen, wenn genug RAM frei ist, sonst das leichte isnet.
-
-    Warum: BiRefNet braucht ~6 GB zusätzlich. Ist der Speicher knapp (anderer Upload, RAM-tmpfs voll, Testlauf),
-    beendet der OOM-Killer sonst den ganzen Dienst – der Upload endet im Browser mit "Failed to fetch".
-    Ein etwas weniger feiner Haarsaum ist besser als ein Absturz.
-    """
+def effective_model(model_name: str, min_free_mb: int, free_mb: int | None = None) -> str:
+    """Welches Modell die Speicherbremse JETZT nehmen würde – ohne Log (für Anzeige in /healthz, Einstellungen; SP-90)."""
     if not _is_heavy(model_name):
         return model_name
     free = mem_available_mb() if free_mb is None else free_mb
-    if 0 <= free < min_free_mb:
+    return FALLBACK_MODEL if 0 <= free < min_free_mb else model_name
+
+
+def choose_model(model_name: str, min_free_mb: int, free_mb: int | None = None) -> str:
+    """Speicherbremse (v1.5.1): Ein schweres Modell nur rechnen, wenn genug RAM frei ist, sonst das leichte isnet.
+
+    Warum: BiRefNet-lite braucht ~6.7 GB zusätzlich (SP-90). Ist der Speicher knapp (anderer Upload, RAM-tmpfs voll,
+    Testlauf, oder schlicht 8-GB-Container), beendet der OOM-Killer sonst den ganzen Dienst – der Upload endet im
+    Browser mit "Failed to fetch". Ein etwas weniger feiner Haarsaum ist besser als ein Absturz.
+    """
+    free = mem_available_mb() if free_mb is None else free_mb
+    chosen = effective_model(model_name, min_free_mb, free)
+    if chosen != model_name:
         import logging
         logging.getLogger(__name__).warning("Nur %d MB frei (< %d) – Freistellung mit %s statt %s",
-                                            free, min_free_mb, FALLBACK_MODEL, model_name)
-        return FALLBACK_MODEL
-    return model_name
+                                            free, min_free_mb, chosen, model_name)
+    return chosen
 
 
 def person_mask(rgb: np.ndarray, model_name: str) -> np.ndarray:

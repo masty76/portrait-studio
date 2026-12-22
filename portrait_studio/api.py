@@ -442,7 +442,9 @@ def _check_bg(bg: str | None) -> str:
 
 @app.get("/healthz")
 def healthz():
+    # seg_model = Einstellung; seg_model_effective = was die Speicherbremse gerade wirklich rechnen würde (SP-90)
     return {"ok": True, "version": __version__, "seg_model": _seg_model(),
+            "seg_model_effective": segment.effective_model(_seg_model(), settings.heavy_min_free_mb),
             "openai": ai_provider.available(_ai_cfg())}
 
 
@@ -2899,6 +2901,9 @@ def get_settings(_admin: User = Depends(require_admin)):
         ".env" if settings.openai_api_key else "keiner")
     return {**appsettings.all_public(con), "defaults": appsettings.DEFAULTS,
             "seg_models": appsettings.SEG_MODELS, "seg_effective": _seg_model(), "seg_server_default": settings.seg_model,
+            # SP-90: Speicherbremse sichtbar machen (BiRefNet passt nicht in 8 GB -> rechnet isnet)
+            "seg_brake": {"now": segment.effective_model(_seg_model(), settings.heavy_min_free_mb),
+                          "free_mb": segment.mem_available_mb(), "min_free_mb": settings.heavy_min_free_mb},
             "trusted_proxies_effective": sorted(_trusted_proxies()),
             "proxies_seen": sorted(ip for ip in PROXY_SEEN if ip not in _trusted_proxies()),
             "openai_available": ai_provider.available(cfg),

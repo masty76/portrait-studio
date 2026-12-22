@@ -68,8 +68,9 @@ if [ "$ALL" = "--all" ]; then
          -d "{\"username\":\"_smoke\",\"password\":\"$pw\"}" localhost:8000/api/login
     out=$(mktemp)
     # Der Dienst rechnet mit seinem Modell (Standard BiRefNet-lite, ~6.7 GB Spitze im Dienst-Prozess).
-    # Nur hochladen, wenn genug frei ist (pytest ist hier schon beendet) – sonst überspringen statt OOM.
-    if [ "$(avail_mb)" -lt 7000 ]; then
+    # Nur hochladen, wenn genug frei ist (pytest ist hier schon beendet). Seit SP-90 nimmt die Speicherbremse des
+    # Dienstes unter 8000 MB frei das leichte isnet (~1.4 GB) – 2000 MB reichen also; sonst überspringen statt OOM.
+    if [ "$(avail_mb)" -lt 2000 ]; then
       echo "POST /api/process mit Login -> übersprungen (nur $(avail_mb) MB frei, 8-GB-Grenze)" >> "$REPORT"
       code=skip
     else

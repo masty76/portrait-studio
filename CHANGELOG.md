@@ -5,7 +5,17 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 
 ## [Unveröffentlicht]
 ### Geplant
-- SP-85 konkrete Aufnahme-Hinweise, SP-84 EU-KI-Symbol (Q21), SP-87 Brillen-Spiegelung, SP-89 Microsoft-365-Profilfoto.
+- SP-91 Freistellung im eigenen Prozess, SP-92 Kamera-Berechtigung ankündigen, SP-85 konkrete Aufnahme-Hinweise, SP-84 EU-KI-Symbol (Q21), SP-87 Brillen-Spiegelung, SP-89 Microsoft-365-Profilfoto.
+
+## [1.19.1] – 2026-12-22
+### Behoben
+- **Absturz beim Upload mit BiRefNet-lite bei 8 GB RAM (SP-90, Q22)**: Die Speicherbremse greift jetzt schon im
+  Code-Standard (`heavy_min_free_mb` 6500 -> 8000 MB). Gemessen: BiRefNet-lite braucht allein > 5.8 GB (Eingang fest
+  1024², ORT-Optimierungsstufe ändert nichts), mit dem Dienst ~7.8 GB. Bei 8 GB RAM rechnet der Dienst daher immer
+  einheitlich mit isnet; BiRefNet erst ab ~10 GB Container-RAM. Die Notlösung in `.env` ist entfernt.
+### Neu
+- `/healthz` meldet zusätzlich `seg_model_effective` (was die Speicherbremse gerade wirklich rechnet); die
+  Einstellungen zeigen unter „Freistellung“, wenn statt BiRefNet isnet läuft und warum.
 
 ## [1.19.0] – 2026-12-21
 ### Neu
