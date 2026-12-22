@@ -20,6 +20,8 @@ from pathlib import Path
 from portrait_studio.config import settings
 
 MANIFEST = Path(__file__).resolve().parent.parent / "tests" / "corpus" / "manifest.json"
+# SP-53: Zusatzsatz „Augen geschlossen“ (Dateien unter data/corpus/eyes/; Lizenzen auch CC BY/CC BY-SA mit Autor)
+EYES_MANIFEST = MANIFEST.with_name("eyes_manifest.json")
 CORPUS_DIR = settings.data_dir / "corpus"
 # Neutraler Client-Name (Wikimedia verlangt einen aussagekräftigen User-Agent, keine Kontaktdaten nötig)
 UA = {"User-Agent": "portrait-studio-testcorpus/1.0 (test fixture download)"}
@@ -47,25 +49,35 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--update-hashes", action="store_true", help="Prüfsummen im Manifest neu setzen")
     args = ap.parse_args()
-    items = json.loads(MANIFEST.read_text())
-    CORPUS_DIR.mkdir(parents=True, exist_ok=True)
+    bad = total = 0
+    for manifest in (MANIFEST, EYES_MANIFEST):
+        if manifest.exists():
+            n, b = fetch(manifest, args.update_hashes)
+            total, bad = total + n, bad + b
+    print(f"{total - bad}/{total} Bilder ok in {CORPUS_DIR}")
+    return 1 if bad else 0
+
+
+def fetch(manifest: Path, update_hashes: bool) -> tuple[int, int]:
+    """Lädt fehlende Bilder eines Manifests und prüft die Prüfsummen. Gibt (Anzahl, Fehler) zurück."""
+    items = json.loads(manifest.read_text())
     bad = 0
     for it in items:
         dest = CORPUS_DIR / it["file"]
-        if not (dest.exists() and (args.update_hashes or sha256(dest) == it.get("sha256"))):
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if not (dest.exists() and (update_hashes or sha256(dest) == it.get("sha256"))):
             print("lade", it["file"], flush=True)
             download(it["url"], dest)
             time.sleep(2)
         digest = sha256(dest)
-        if args.update_hashes:
+        if update_hashes:
             it["sha256"] = digest
         elif digest != it.get("sha256"):
             print(f"FEHLER Prüfsumme {it['file']}: {digest}", file=sys.stderr)
             bad += 1
-    if args.update_hashes:
-        MANIFEST.write_text(json.dumps(items, indent=1, ensure_ascii=False) + "\n")
-    print(f"{len(items) - bad}/{len(items)} Bilder ok in {CORPUS_DIR}")
-    return 1 if bad else 0
+    if update_hashes:
+        manifest.write_text(json.dumps(items, indent=1, ensure_ascii=False) + "\n")
+    return len(items), bad
 
 
 if __name__ == "__main__":

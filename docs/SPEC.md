@@ -85,6 +85,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | BV-02 | Ergebnis wird als **Master** gespeichert (freigestellt, normalisiert); Anzeige mit aktuellem Standard-Hintergrund | ✔ 1.0 (ADR-010, ADR-027) |
 | BV-03 | Hautton wird **nie** angeglichen; nur Belichtung (begrenzt), Weißabgleich, Ausschnitt, Hintergrund | ✔ 1.0 (ADR-003) |
 | BV-04 | Master manuell nachjustieren (Zoom, Verschieben, Drehen) + Kommentar | ✔ 1.0 (SP-46) |
+| BV-07 | Hinweis „Augen geschlossen“ (ADNet-Landmarken + OFIQ-EyesOpen), nicht sperrend, Schwelle einstellbar, hautton-fair geprüft | ✔ 1.21 (SP-53) |
 | BV-06 | Prüflauf über die gespeicherten Portraits (nur lesend, lokal): Ausschnitt-Einheitlichkeit + Freistellungsfehler, Vergleich je Modell | ✔ 1.20 (SP-61) |
 | BV-05 | Freistellungsmodell in den Einstellungen wählbar (Qualität / Tempo) | ✔ 1.5 (SP-54) |
 | BV-06 | Hinweis „Augen geschlossen?“ (fair über Hauttöne/Augenformen) | ○ SP-53 |

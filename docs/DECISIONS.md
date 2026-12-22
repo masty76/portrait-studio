@@ -324,3 +324,11 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   (einheitliche Kanten statt „erster Upload BiRefNet, danach isnet“). Wirksames Modell in /healthz + Einstellungen.
 - Folgen: Haarsaum etwas gröber als mit BiRefNet; mit ≥ 10 GB RAM (Q22 a) rechnet automatisch wieder BiRefNet.
   ADR-017 bleibt als Einstellung bestehen.
+
+## ADR-036 „Augen geschlossen“ als Hinweis über ADNet + OFIQ-EyesOpen, Schwelle 64 (2026-12-22, SP-53)
+- Kontext: ADR-020 verwarf „Augen zu“ (5 YuNet-Punkte unfair bei schmalen Augen); ADR-025 empfahl ADNet + OFIQ-Formel.
+- Entscheidung: Nur ADNet-ONNX (MIT, 52 MB, ~170 MB RAM) + EyesOpen-Formel aus OFIQ im Dienst, Hinweis `eyes_closed`,
+  per Standard nicht sperrend. Schwelle 64 statt OFIQ-Mitte 50, kalibriert an 18 geschlossenen / 35 offenen Augen
+  aller Hautton-Gruppen (Lücke 60–68); Fairness-Test in tests/test_eyes.py. ADR-020 ist damit für „Augen zu“ ersetzt.
+- Folgen: Blick stark nach unten wird mitgemeldet (gewollt). Schwelle in den Einstellungen änderbar; bei mehr echten
+  Fotos (SP-61-Prüflauf) nachkalibrieren.

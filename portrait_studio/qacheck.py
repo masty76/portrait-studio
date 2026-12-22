@@ -27,7 +27,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
-from .pipeline import detect
+from .pipeline import detect, eyes
 
 # Richtwerte für Befunde. Abweichungen relativ zum Zielrahmen (config.eye_center_x/y, eye_distance).
 LIMITS = {
@@ -38,6 +38,7 @@ LIMITS = {
     "hole_frac": 0.002,     # Löcher in der Person (z. B. Hemd/Haare als Hintergrund erkannt)
     "island_frac": 0.001,   # abgetrennte Flecken neben der Person
     "soft_frac": 0.12,      # Anteil halbtransparenter Pixel an der Person (verwaschene Kante / Schleier)
+    "eyes_open": 64.0,      # SP-53: EyesOpen (OFIQ, 0..100) darunter -> „Augen geschlossen“ (wie config.eyes_open_min)
 }
 
 FINDING_TEXT = {
@@ -49,6 +50,7 @@ FINDING_TEXT = {
     "mask_holes": "Löcher in der Freistellung",
     "mask_islands": "Flecken neben der Person",
     "soft_edge": "Viele halbtransparente Pixel (Kante verwaschen)",
+    "eyes_closed": "Augen wirken geschlossen",
 }
 
 
@@ -95,7 +97,9 @@ def face_metrics(rgba: np.ndarray, cfg) -> dict | None:
     cx, cy = f.eye_center
     return {"eye_dx": round(float(cx) / w - cfg.eye_center_x, 4), "eye_dy": round(float(cy) / h - cfg.eye_center_y, 4),
             "eye_dist_rel": round(f.eye_distance / w / cfg.eye_distance - 1, 4), "roll_deg": round(f.roll_deg, 2),
-            "n_faces": f.n_faces}
+            "n_faces": f.n_faces,
+            # SP-53: Lidöffnung (Geometrie der Landmarken, keine Farbkennzahl); None, wenn das Modell fehlt
+            "eyes_open": eyes.eyes_open(rgb, f, cfg.models_dir / cfg.adnet_model)}
 
 
 def findings(m: dict) -> list[str]:
@@ -111,6 +115,8 @@ def findings(m: dict) -> list[str]:
             out.append("scale")
         if abs(face["roll_deg"]) > LIMITS["roll_deg"]:
             out.append("tilted")
+        if face.get("eyes_open") is not None and face["eyes_open"] < LIMITS["eyes_open"]:
+            out.append("eyes_closed")
     mk = m["mask"]
     if mk["top_margin"] < LIMITS["top_margin"]:
         out.append("head_cropped")

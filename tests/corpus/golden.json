@@ -295,7 +295,8 @@
   },
   "gegenlicht_hut": {
    "warnings": [
-    "backlit"
+    "backlit",
+    "eyes_closed"
    ],
    "exposure_gain": 0.954,
    "wb_gains": [

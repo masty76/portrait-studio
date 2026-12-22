@@ -43,9 +43,11 @@ def test_mask_metrics_find_holes_islands_soft_edges_and_crop():
     assert qacheck.mask_metrics(soft)["soft_frac"] > qacheck.LIMITS["soft_frac"]
     cropped = np.roll(a, -70, axis=0); cropped[-70:] = 255
     assert qacheck.mask_metrics(cropped)["top_margin"] < qacheck.LIMITS["top_margin"]
-    f = qacheck.findings({"face": {"eye_dx": 0.05, "eye_dy": 0, "eye_dist_rel": 0.2, "roll_deg": 6},
+    f = qacheck.findings({"face": {"eye_dx": 0.05, "eye_dy": 0, "eye_dist_rel": 0.2, "roll_deg": 6, "eyes_open": 90},
                           "mask": qacheck.mask_metrics(cropped)})
     assert f == ["misaligned", "scale", "tilted", "head_cropped"]
+    assert "eyes_closed" in qacheck.findings({"face": {"eye_dx": 0, "eye_dy": 0, "eye_dist_rel": 0, "roll_deg": 0,
+                                                       "eyes_open": 20.0}, "mask": qacheck.mask_metrics(a)})
 
 
 def test_run_is_read_only_without_names_and_reports_per_model(tmp_path, astronaut_bytes):

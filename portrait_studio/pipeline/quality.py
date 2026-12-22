@@ -15,6 +15,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
+from . import eyes
 from .detect import Face
 from .normalize import face_ellipse_mask, highlight_level
 
@@ -35,6 +36,7 @@ TIPS: dict[str, str] = {
     "backlit": "Nicht mit dem Rücken zum Fenster/zur Sonne stehen – das Licht soll von vorne kommen.",
     "head_cropped": "Etwas mehr Abstand oder Handy etwas höher halten, damit über dem Kopf Platz bleibt.",
     "shoulders_cropped": "Etwas weiter weg gehen, damit Schultern und Brust ganz im Bild sind.",
+    "eyes_closed": "Augen offen lassen und beim Auslösen in die Linse schauen; blendet das Licht, zur Seite drehen.",
 }
 # Gegenlicht (SP-21, aus SP-08): Gesicht ohne eigene Lichter, während die Szene überstrahlt ist.
 # Gemessen an den hellsten Stellen IM Gesicht (Glanzlichter auf Stirn/Nase gibt es bei Licht von vorne für jede
@@ -91,6 +93,14 @@ def check(original: np.ndarray, face: Face, alpha_src: np.ndarray, upscale: floa
     elif not cfg.pitch_min <= face.pitch_ratio <= cfg.pitch_max:  # bei Profil ist die Nicken-Schätzung unsinnig
         warn("head_pitched", "Kopf ist nach oben oder unten geneigt – bitte geradeaus in die Kamera schauen.")
 
+    # SP-53: Augen geschlossen? ADNet-Landmarken + OFIQ-EyesOpen (Geometrie, hautton-neutral). Bei Profil
+    # (head_turned) unsinnig -> nicht messen. Fehlt das Modell, bleibt der Wert None (Prüfung übersprungen).
+    eyes_val = None
+    if abs(face.yaw_ratio) <= cfg.max_yaw_ratio:
+        eyes_val = eyes.eyes_open(original, face, cfg.models_dir / cfg.adnet_model)
+        if eyes_val is not None and eyes_val < cfg.eyes_open_min:
+            warn("eyes_closed", "Augen wirken geschlossen – bitte mit offenen Augen in die Kamera schauen.")
+
     sharp = face_sharpness(original, face)
     if sharp < cfg.blur_threshold:
         warn("blurry", "Bild wirkt unscharf – Kamera ruhig halten / Linse reinigen.")
@@ -125,4 +135,4 @@ def check(original: np.ndarray, face: Face, alpha_src: np.ndarray, upscale: floa
         warn("shoulders_cropped", "Schultern fehlen im Bild – Kamera etwas weiter weg halten.")
     return warnings, {"sharpness": round(sharp, 1), "face_luma_before": round(luma, 3),
                       "scene_highlight": round(scene_hi, 3), "face_highlight": round(face_hi, 3),
-                      "upscale": round(upscale, 2)}
+                      "upscale": round(upscale, 2), "eyes_open": eyes_val}

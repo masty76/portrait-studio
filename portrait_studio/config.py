@@ -73,6 +73,11 @@ class Settings(BaseSettings):
     max_roll_deg: float = 25.0        # stärkere Kopfneigung -> Warnung
     max_yaw_ratio: float = 0.40       # Kopfdrehung (Nase/Augenabstand) -> "head_turned" (SP-08)
     pitch_min: float = 0.40           # Kopf im Nacken (Nase nahe Augenlinie) -> "head_pitched" (SP-15, Hinweis)
+    # SP-53: EyesOpen (OFIQ, 0..100) unter diesem Wert -> Hinweis "eyes_closed". Kalibriert 2026-12-22
+    # (docs/tasks/SP-53-augen-geschlossen.md): geschlossene Augen (18 Commons-Fotos, alle Hauttöne) <= 60, offene
+    # (Korpus 21 + 15 Lachen) >= 68. Die OFIQ-Mitte 50 hätte 6 von 18 geschlossenen Augen übersehen.
+    eyes_open_min: float = 64.0
+    adnet_model: str = "ADNet.onnx"   # 98 Landmarken (OFIQ-Modellpaket, MIT), scripts/fetch-models.sh
     pitch_max: float = 0.75           # Kinn gesenkt -> "head_pitched"; Korpus frontal 0.52–0.63
 
     # --- Standard-Hintergrund ---------------------------------------------------

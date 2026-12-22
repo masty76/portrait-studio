@@ -105,6 +105,7 @@ DEFAULTS: dict[str, str] = {
     "q_max_roll_deg": "",
     "q_max_yaw_ratio": "",
     "q_max_upscale": "",
+    "q_eyes_open_min": "",         # SP-53
     "q_blocking": "",              # Komma-Liste von Codes; leer = invites.BLOCKING
     "q_studio_block": "0",         # "1": auch Studio-Uploads mit blockierenden Befunden ablehnen (sonst nur Hinweis)
 }
@@ -114,6 +115,7 @@ QUALITY = {
     "q_max_roll_deg": ("max_roll_deg", 5.0, 45.0),
     "q_max_yaw_ratio": ("max_yaw_ratio", 0.15, 0.8),
     "q_max_upscale": ("max_upscale", 1.0, 8.0),
+    "q_eyes_open_min": ("eyes_open_min", 10.0, 90.0),
 }
 SECRETS = ("smtp_password", "openai_api_key", "openai_admin_key")
 PROVIDERS = {"openai": "OpenAI (gpt-image)",

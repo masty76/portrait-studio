@@ -239,6 +239,7 @@
       <div><label for="q_max_roll_deg">Max. Kopfneigung (Grad)</label><input type="text" id="q_max_roll_deg" data-key="q_max_roll_deg" inputmode="decimal"></div>
       <div><label for="q_max_yaw_ratio">Max. Kopfdrehung</label><input type="text" id="q_max_yaw_ratio" data-key="q_max_yaw_ratio" inputmode="decimal"></div>
       <div><label for="q_max_upscale">Max. Vergrößerung</label><input type="text" id="q_max_upscale" data-key="q_max_upscale" inputmode="decimal"></div>
+      <div><label for="q_eyes_open_min">Augen offen (min. 0–100)</label><input type="text" id="q_eyes_open_min" data-key="q_eyes_open_min" inputmode="decimal"></div>
     </div>
     <h2 style="margin-top:18px">Freistellung (Person vom Hintergrund trennen)</h2>
     <p class="muted">Gilt für neue Fotos sofort, ohne Neustart. Es bleibt immer nur ein großes Modell im Speicher.
@@ -431,7 +432,7 @@ nav('settings.html?s=' + section).then(me => {
 // --- Einstellungs-Formulare ---
 let cfg = {};
 const Q_LABEL = { multiple_faces: 'Mehrere Gesichter', low_resolution: 'Zu geringe Auflösung', head_tilted: 'Kopf geneigt',
-  head_turned: 'Kopf zur Seite gedreht', head_pitched: 'Kopf nach oben/unten geneigt', blurry: 'Unscharf', too_dark: 'Zu dunkel', too_bright: 'Überbelichtet',
+  head_turned: 'Kopf zur Seite gedreht', head_pitched: 'Kopf nach oben/unten geneigt', eyes_closed: 'Augen geschlossen', blurry: 'Unscharf', too_dark: 'Zu dunkel', too_bright: 'Überbelichtet',
   backlit: 'Gegenlicht', head_cropped: 'Kopf angeschnitten', shoulders_cropped: 'Schultern fehlen' };
 function fillForms(j) {
   cfg = j;
