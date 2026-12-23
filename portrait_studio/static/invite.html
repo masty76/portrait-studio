@@ -57,6 +57,11 @@
   .livecam-frame.good { border-color: #4ade80; border-style: solid; }
   .livecam-hint { min-height: 2.6em; margin: 8px 0 0; }
   .spinner { text-align:center; color:var(--muted); padding: 24px 0; }
+  /* SP-85: bei Ablehnung genau eine Ursache mit Handlungsanweisung voranstellen */
+  .primary { border:2px solid var(--err); border-radius:12px; padding:10px 12px; margin:10px 0; }
+  .primary strong { display:block; color:var(--err); margin-bottom:4px; }
+  .primary .todo { font-size:1.05rem; color:var(--fg); }
+  details.more { margin:6px 0; color:var(--muted); }
 </style>
 </head>
 <body>
@@ -111,7 +116,8 @@
   </div>
 
   <!-- Schritt 2: Verarbeitung -->
-  <div id="busy" class="card" hidden><p class="spinner" id="busy-text" role="status">⏳ Dein Foto wird bearbeitet … (ca. 5–20 s)</p></div>
+  <div id="busy" class="card" hidden><p class="spinner" id="busy-text" role="status">⏳ Dein Foto wird bearbeitet …</p>
+    <p class="hint" id="busy-dur" style="text-align:center">Das dauert meist 5–20 Sekunden.</p></div>
 
   <!-- Schritt 3: Ergebnis + Frage -->
   <div id="result" class="card" hidden>
@@ -136,20 +142,21 @@
     </form>
 
     <div id="rejected" role="alert" hidden>
-      <p class="err" id="rejected-text">Das Foto erfüllt die Anforderungen noch nicht. Bitte mach eine neue Aufnahme.</p>
+      <p class="err" id="rejected-text">Das Foto erfüllt die Anforderungen noch nicht. Bitte ändere den Punkt oben und mach dann eine neue Aufnahme.</p>
       <label class="btn" for="cam" id="retry">📷 Neue Aufnahme machen</label>
       <label class="link" for="pick">… oder ein anderes Foto aus der Galerie wählen</label>
     </div>
     <div id="msg" role="alert"></div>
   </div>
 </main>
-<script src="/precheck.js?v=2"></script>
+<script src="/precheck.js?v=3"></script>
 <script src="/livecam.js?v=3"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const token = decodeURIComponent(location.hash.slice(1));
 const H = { 'X-Invite-Token': token };
 let consentRequired = true;
+let aiOn = false;   // KI-Veredelung aktiv -> längere Verarbeitung (SP-85: Fortschrittstexte)
 
 // Text sicher einsetzen (Namen/Meldungen nie als HTML interpretieren)
 function para(cls, text) { const p = document.createElement('p'); p.className = cls; p.textContent = text; return p; }
@@ -197,7 +204,8 @@ async function init() {
     const st = j.styling || [];
     $('#styling-list').replaceChildren(...st.map(t => { const li = document.createElement('li'); li.textContent = t; return li; }));
     $('#styling').hidden = !st.length;
-    if (j.ai) $('#busy-text').textContent = '⏳ Dein Foto wird bearbeitet … (ca. 20–60 s)';
+    aiOn = !!j.ai;
+    if (j.ai) $('#busy-dur').textContent = 'Das dauert meist 20–60 Sekunden.';
     // Q9: bei Bewohnenden ist die Nutzung vertraglich geregelt -> keine Einwilligung abfragen
     consentRequired = j.consent_required;
     if (j.consent_text) $('#consent-text').textContent = j.consent_text;  // SP-27: genau dieser Text wird gespeichert
@@ -230,16 +238,52 @@ async function check(file) {
 }
 $('#pre-go').addEventListener('click', () => { const f = pending; pending = null; upload(f); });
 
+// SP-85: Fortschritt anzeigen, solange der Server rechnet (Text wechselt nur bei neuem Schritt)
+function startBusy() {
+  const t0 = Date.now(); let last = -1;
+  const tick = () => {
+    if (!window.busyStep) return;
+    const s = window.busyStep(Date.now() - t0, aiOn);
+    if (s.n !== last) { last = s.n; $('#busy-text').textContent = '⏳ ' + s.text; }
+  };
+  tick();
+  const id = setInterval(tick, 500);
+  return () => clearInterval(id);
+}
+
+// SP-85: Ergebnis der Prüfung. Abgelehnt -> genau EINE Ursache mit Handlungsanweisung vorn („Das Wichtigste
+// zuerst“), weitere Befunde eingeklappt. Bestanden -> Hinweise wie bisher (nicht sperrend, ⚠️).
+function showChecks(j) {
+  const blocking = new Set(j.blocking.map(w => w.code));
+  const prim = !j.ok && j.primary ? j.primary : null;
+  const rest = j.warnings.filter(w => !prim || w.code !== prim.code);
+  const items = rest.map(w => finding(blocking.has(w.code) ? 'err' : 'warn', blocking.has(w.code) ? '❌ ' : '⚠️ ', w));
+  const out = [];
+  if (prim) {
+    const box = document.createElement('div'); box.className = 'primary';
+    const h = document.createElement('strong'); h.textContent = 'Das Wichtigste zuerst:';
+    const todo = para('todo', prim.tip || prim.text);
+    box.append(h, todo);
+    if (prim.tip) box.append(para('tip', 'Grund: ' + prim.text));
+    out.push(box);
+    if (items.length) {
+      const d = document.createElement('details'); d.className = 'more';
+      const s = document.createElement('summary'); s.textContent = `Weitere Hinweise (${items.length})`;
+      d.append(s, ...items); out.push(d);
+    }
+  } else out.push(...items);
+  $('#checks').replaceChildren(...out);
+}
+
 async function upload(file) {
   if (!file) return;
   step('busy');
+  const stopBusy = startBusy();
   const fd = new FormData(); fd.append('file', file);
   try {
     const j = await api('/api/invite/photo', { method: 'POST', body: fd });
     await showPreview();
-    const blocking = new Set(j.blocking.map(w => w.code));
-    $('#checks').replaceChildren(...j.warnings.map(w =>
-      finding(blocking.has(w.code) ? 'err' : 'warn', blocking.has(w.code) ? '❌ ' : '⚠️ ', w)));
+    showChecks(j);
     $('#review').hidden = !j.ok;
     $('#rejected').hidden = j.ok;
     step('result');
@@ -248,6 +292,7 @@ async function upload(file) {
   } catch (e) {
     if (e) { step('capture'); $('#capture').append(para('err', 'Fehler: ' + e.message)); }
   } finally {
+    stopBusy();
     $('#cam').value = ''; $('#pick').value = '';
   }
 }

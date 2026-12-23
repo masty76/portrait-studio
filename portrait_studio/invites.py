@@ -20,6 +20,8 @@ import sqlite3
 import time
 from dataclasses import dataclass
 
+from .pipeline import quality
+
 GROUPS = ("mitarbeitende", "bewohnende")  # Q6
 
 # Prüfergebnisse, die eine Abgabe verhindern ("Prüfung okay", 2026-11-10).
@@ -172,4 +174,5 @@ def consume(con: sqlite3.Connection, invite_id: int, job_id: str) -> bool:
 def blocking_warnings(warnings: list[dict], blocking: set[str] | None = None) -> list[dict]:
     """Befunde, die eine Abgabe verhindern. ``blocking``: aus den Admin-Einstellungen (SP-21), sonst BLOCKING."""
     codes = BLOCKING if blocking is None else blocking
-    return [w for w in warnings if w.get("code") in codes]
+    # SP-85: Hauptursache zuerst (quality.PRIORITY), damit die Oberfläche genau eine Handlung voranstellen kann
+    return quality.rank([w for w in warnings if w.get("code") in codes])

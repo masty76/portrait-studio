@@ -38,6 +38,24 @@ TIPS: dict[str, str] = {
     "shoulders_cropped": "Etwas weiter weg gehen, damit Schultern und Brust ganz im Bild sind.",
     "eyes_closed": "Augen offen lassen und beim Auslösen in die Linse schauen; blendet das Licht, zur Seite drehen.",
 }
+# SP-85: Reihenfolge, in der Befunde der fotografierten Person genannt werden – „das Wichtigste zuerst“.
+# Erst wer/wo (eine Person, Abstand, Bildausschnitt), dann Licht (schlechtes Licht verfälscht Schärfe- und
+# Augenmessung), dann Kopfhaltung, zuletzt Schärfe/Augen. Wer die erste Ursache behebt, behebt oft die folgenden mit.
+# Unbekannte Codes (z. B. enhance_*) kommen ans Ende, Reihenfolge untereinander bleibt erhalten.
+PRIORITY: tuple[str, ...] = (
+    "multiple_faces", "low_resolution", "head_cropped", "shoulders_cropped",
+    "backlit", "too_dark", "too_bright",
+    "head_turned", "head_pitched", "head_tilted",
+    "blurry", "eyes_closed",
+)
+
+
+def rank(warnings: list[dict]) -> list[dict]:
+    """Befunde nach PRIORITY sortieren (stabil). Das erste Element ist die Hauptursache (SP-85)."""
+    order = {c: i for i, c in enumerate(PRIORITY)}
+    return sorted(warnings, key=lambda w: order.get(w.get("code", ""), len(order)))
+
+
 # Gegenlicht (SP-21, aus SP-08): Gesicht ohne eigene Lichter, während die Szene überstrahlt ist.
 # Gemessen an den hellsten Stellen IM Gesicht (Glanzlichter auf Stirn/Nase gibt es bei Licht von vorne für jede
 # Hautfarbe; Korpus: normal beleuchtet p99 ≥ 0.75 auch bei dunkler Haut, Gegenlicht 0.58) -> nicht hautton-abhängig.

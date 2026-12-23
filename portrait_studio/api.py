@@ -1008,8 +1008,9 @@ async def invite_photo(file: UploadFile = File(...), g: _Guest = Depends(open_in
     meta = {**res.meta, "ok": not blocking}
     _save_result(g.draft, res, meta, "ai", bg, prompt)
     # KI-Hinweise (fehlgeschlagen/nicht verfügbar) sind Sache der Verwaltung, nicht der fotografierten Person
-    shown = [w for w in res.meta["warnings"] if not w.get("code", "").startswith("enhance_")]
-    return {"ok": not blocking, "warnings": shown, "blocking": blocking}
+    shown = quality.rank([w for w in res.meta["warnings"] if not w.get("code", "").startswith("enhance_")])
+    # SP-85: „primary“ = die eine Ursache, die die Seite mit Handlungsanweisung voranstellt (sonst None)
+    return {"ok": not blocking, "warnings": shown, "blocking": blocking, "primary": blocking[0] if blocking else None}
 
 
 @app.delete("/api/invite/photo")

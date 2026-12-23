@@ -74,6 +74,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | EI-01 | Nur an Personen aus dem Verzeichnis; Einmal-Link (Token im URL-Fragment), Gültigkeit 14 Tage | ✔ 1.0 (SP-30, SP-62) |
 | EI-02 | Versand per E-Mail, WhatsApp (Click-to-Chat) oder Link; je Person gilt nur der neueste Link | ✔ 1.0 |
 | EI-03 | Prüfung vor Abgabe mit Tipps; Abgabe nur, wenn die Prüfung ok ist; Einwilligung (Mitarbeitende) | ✔ 1.0 |
+| EI-03b | Bei Ablehnung genau eine Hauptursache mit Handlungsanweisung zuerst; Fortschritt während der Verarbeitung | ✔ 1.22 (SP-85) |
 | EI-04 | Automatische Erinnerungen; „Foto veraltet“ lädt neu ein | ✔ 1.0 (SP-37, SP-41) |
 | EI-05 | Self-Service „Neues Foto anfordern“ (/neu) | ✔ 1.0 (SP-28) |
 | EI-06 | Versand über Teams/Slack | ○ SP-52 (Vorschlag) |

@@ -108,6 +108,25 @@
     return analyze(px, w, h, W, H, nFaces);
   }
 
-  if (typeof window !== 'undefined') { window.precheck = precheck; window.precheckAnalyze = analyze; window.PRECHECK_THRESHOLDS = T; }
-  if (typeof module !== 'undefined') module.exports = { analyze, T };
+  // SP-85: Fortschritt während der Server-Verarbeitung. Der Server meldet keine Zwischenstände (ein Aufruf); die
+  // Schritte folgen deshalb der typischen Dauer der Pipeline (gemessen ~6 s mit isnet, KI 20–60 s) und sagen
+  // ehrlich „läuft“ statt Prozent. Rückgabe {n, text}: n = Schrittnummer, damit die Seite nur bei Wechsel
+  // neu schreibt (role=status liest jeden Wechsel vor – deshalb höchstens ~5 Ansagen, ≥ 2.5 s Abstand).
+  const BUSY_STEPS = [
+    [0, 'Foto wird hochgeladen …'],
+    [2500, 'Gesicht wird gesucht und ausgerichtet …'],
+    [5000, 'Hintergrund wird freigestellt …'],
+    [9000, 'Belichtung und Weißabgleich werden angeglichen …'],
+  ];
+  function busyStep(ms, ai) {
+    const steps = BUSY_STEPS.slice();
+    if (ai) steps.push([14000, 'KI-Veredelung läuft – das dauert etwas länger …']);
+    steps.push([ai ? 70000 : 25000, 'Dauert länger als üblich – bitte die Seite offen lassen …']);
+    let n = 0;
+    for (let i = 0; i < steps.length; i++) if (ms >= steps[i][0]) n = i;
+    return { n, text: steps[n][1] };
+  }
+
+  if (typeof window !== 'undefined') { window.precheck = precheck; window.precheckAnalyze = analyze; window.PRECHECK_THRESHOLDS = T; window.busyStep = busyStep; }
+  if (typeof module !== 'undefined') module.exports = { analyze, T, busyStep };
 })();

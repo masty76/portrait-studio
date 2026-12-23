@@ -5,7 +5,17 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 
 ## [Unveröffentlicht]
 ### Geplant
-- SP-91 Freistellung im eigenen Prozess, SP-92 Kamera-Berechtigung ankündigen, SP-85 konkrete Aufnahme-Hinweise, SP-84 EU-KI-Symbol (Q21), SP-87 Brillen-Spiegelung, SP-89 Microsoft-365-Profilfoto.
+- SP-91 Freistellung im eigenen Prozess, SP-92 Kamera-Berechtigung ankündigen, SP-94 Hinweis „Handy senkrecht halten“, SP-84 EU-KI-Symbol (Q21), SP-87 Brillen-Spiegelung, SP-89 Microsoft-365-Profilfoto.
+
+## [1.22.0] – 2026-12-23
+### Neu
+- **Aufnahme-Hinweise konkret (SP-85)**: Lehnt die Prüfung ein Einladungsfoto ab, steht oben genau eine Ursache
+  als Handlungsanweisung („Das Wichtigste zuerst“), weitere Hinweise sind eingeklappt. Reihenfolge: eine Person,
+  Abstand, Bildausschnitt, Licht, Kopfhaltung, Schärfe, Augen (`quality.PRIORITY`). Die Einladungs-API liefert
+  dazu `primary`. Auch die Studio-Ablehnung nennt die Hauptursache zuerst.
+- **Fortschritt während der Verarbeitung (SP-85)**: Statt nur „wird bearbeitet“ zeigt die Einladungsseite den
+  laufenden Schritt (hochladen, Gesicht, Freistellung, Belichtung, ggf. KI) – ohne erfundene Prozentangaben – und
+  nach ungewöhnlich langer Zeit „bitte Seite offen lassen“.
 
 ## [1.21.0] – 2026-12-22
 ### Neu
