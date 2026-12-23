@@ -60,6 +60,12 @@ SECURITY action=ban ip=203.0.113.9 score=60 event=probe path=/.env
 ```
 fail2ban-Filter (z. B. bei Log-Weiterleitung zum Proxy-Host): `failregex = SECURITY action=ban ip=<HOST>`
 
+## Sicherheitslücken melden
+Bitte **nicht** als öffentliches Issue, sondern privat über GitHub: *Security → Report a vulnerability*
+(Security Advisory) des Repositorys. Gemeldete Lücken werden bevorzugt behandelt; Sicherheitsfixes werden – anders
+als normale Änderungen (höchstens ein Release-Push pro Tag) – sofort veröffentlicht und im CHANGELOG unter
+„Sicherheit“ genannt.
+
 ## Bekannte Funde (pip-audit)
 | Datum | Paket | ID | Bewertung |
 |---|---|---|---|

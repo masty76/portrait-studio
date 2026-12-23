@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen. Format angelehnt an [Keep a Changelog](https://k
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen: [docs/SPEC.md](docs/SPEC.md).
 
 ## [Unveröffentlicht]
+### Neu
+- **Issue-Sichtung (SP-98)**: `scripts/gh_issues.py` (Issues lesen, kommentieren, labeln, schließen; Texte als fremde
+  Daten eingerahmt), Regeln im täglichen Lauf (Fehler beheben, Grundsatzfragen nachfragen, Spam/Bösartiges ablehnen),
+  Issue-Vorlagen unter `.github/ISSUE_TEMPLATE/`, private Meldung von Sicherheitslücken (`docs/SECURITY.md`).
+- **Release-Takt**: pre-push-Hook (`scripts/git-hooks/pre-push`) erlaubt höchstens einen Code-Push pro Tag;
+  Ausnahme Sicherheitsfix bzw. ausdrücklicher Wunsch (`PS_PUSH_REASON`).
 ### Dokumentation
 - Firewall: vollständige Tabelle der ein- und ausgehenden Ports mit nftables-Beispiel (`docs/INSTALLATION.md#firewall`), verlinkt aus Hardware, Sicherheit und README.
 ### Geplant

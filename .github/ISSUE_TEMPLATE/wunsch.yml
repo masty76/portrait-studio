@@ -1,0 +1,17 @@
+name: Verbesserung vorschlagen
+description: Neue Funktion oder Änderung
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Vorschläge werden geprüft. Änderungen am Grundkonzept (z. B. Datenschutz, Hautton-Regel, generative KI)
+        entscheidet der Maintainer – bitte den Nutzen konkret beschreiben.
+  - type: textarea
+    id: problem
+    attributes: { label: Welches Problem soll gelöst werden? }
+    validations: { required: true }
+  - type: textarea
+    id: vorschlag
+    attributes: { label: Vorschlag }
+    validations: { required: true }

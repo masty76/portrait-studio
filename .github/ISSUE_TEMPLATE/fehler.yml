@@ -1,0 +1,24 @@
+name: Fehler melden
+description: Etwas funktioniert nicht wie beschrieben
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke für die Meldung! **Sicherheitslücken bitte nicht hier**, sondern privat melden (siehe docs/SECURITY.md).
+        Bitte keine Fotos von Personen, Passwörter, Schlüssel oder interne Adressen einfügen.
+  - type: input
+    id: version
+    attributes: { label: Version, description: "unter /healthz oder im CHANGELOG, z. B. 1.24.0" }
+    validations: { required: true }
+  - type: textarea
+    id: schritte
+    attributes: { label: Schritte zum Nachstellen, placeholder: "1. …\n2. …\n3. …" }
+    validations: { required: true }
+  - type: textarea
+    id: erwartet
+    attributes: { label: Erwartet / tatsächlich }
+    validations: { required: true }
+  - type: textarea
+    id: umgebung
+    attributes: { label: Umgebung, description: "Betriebssystem, RAM, Browser/Handy, Reverse-Proxy" }
