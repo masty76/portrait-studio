@@ -8,6 +8,7 @@ Eingabe: Bytes eines Handyfotos (JPEG/PNG/HEIC*/WebP).  Ausgabe: RGB-Array (uint
 from __future__ import annotations
 
 import io
+import warnings
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -24,10 +25,31 @@ class InputError(ValueError):
     """Bild kann nicht gelesen werden – wird von der API als 400 an den Nutzer gemeldet."""
 
 
-def load_image(data: bytes, max_side: int) -> np.ndarray:
+# SP-95: Pillow warnt erst ab ~89 MP und bricht ab ~179 MP ab – für 8 GB RAM zu spät. Eigene Grenze (unten) prüft
+# die Größe aus dem Dateikopf, BEVOR dekodiert wird; die Warnung wird zum Fehler (Sicherheitsnetz).
+DEFAULT_MAX_PIXELS = 64_000_000
+PHOTO_FORMATS = ("JPEG", "PNG", "WEBP", "HEIF", "AVIF")
+
+
+def load_image(data: bytes, max_side: int, max_pixels: int = DEFAULT_MAX_PIXELS) -> np.ndarray:
     try:
-        img = Image.open(io.BytesIO(data))
-        img = ImageOps.exif_transpose(img)  # Orientierung "einbrennen"
+        # SP-95: nur Fotoformate – seltene Dekoder (TIFF, PSD, ICNS …) sind die häufigste Quelle von Pillow-Lücken
+        # (z. B. CVE-2026-137940 über präparierte TIFF). JPEG schließt MPO (Mehrbild-JPEG mancher Handys) ein.
+        img = Image.open(io.BytesIO(data), formats=PHOTO_FORMATS)   # liest nur den Kopf (Größe), keine Bildpunkte
+    except Exception as exc:  # PIL wirft je nach Format unterschiedliche Fehler
+        if not HEIF and data[4:12] in (b"ftypheic", b"ftypheix", b"ftypmif1", b"ftyphevc"):
+            raise InputError("HEIC-Fotos werden hier nicht unterstützt – bitte als JPEG senden.") from exc
+        raise InputError(f"Bild konnte nicht gelesen werden: {exc}") from exc
+    if img.width * img.height > max_pixels:
+        raise InputError(f"Bild ist zu groß ({img.width}×{img.height} Bildpunkte, höchstens "
+                         f"{max_pixels / 1e6:.0f} MP) – bitte in normaler Kamera-Auflösung aufnehmen.")
+    if img.format == "JPEG":
+        # JPEG direkt verkleinert dekodieren (1/2, 1/4, 1/8): spart bei 48-MP-Fotos mehrere hundert MB
+        img.draft("RGB", (max_side, max_side))
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            img = ImageOps.exif_transpose(img)  # Orientierung "einbrennen" (dekodiert das Bild)
     except Exception as exc:  # PIL wirft je nach Format unterschiedliche Fehler
         if not HEIF and data[4:12] in (b"ftypheic", b"ftypheix", b"ftypmif1", b"ftyphevc"):
             raise InputError("HEIC-Fotos werden hier nicht unterstützt – bitte als JPEG senden.") from exc

@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     # --- Eingabe ------------------------------------------------------------
     max_input_side: int = 2048        # größere Handyfotos werden vorher verkleinert (Tempo, RAM)
     max_upload_mb: int = 25
+    # SP-95: Bilder mit mehr Bildpunkten werden abgelehnt („Pixelbombe“: kleine Datei, riesiges Bild -> GBs RAM).
+    # 64 MP deckt 48-MP-Handyfotos ab; 200-MP-Modi bitte auf normale Auflösung stellen.
+    max_input_megapixels: float = 64.0
 
     # --- Zielrahmen (Master-Ausgabe) -----------------------------------------
     output_width: int = 1024
@@ -106,6 +109,11 @@ class Settings(BaseSettings):
     process_per_hour: int = 60        # Uploads je Benutzer und Stunde (schützt auch OpenAI-Kosten)
     # IPs von Reverse-Proxys (NPM), deren X-Forwarded-For/-Proto übernommen werden. Komma-getrennt.
     trusted_proxies: str = "127.0.0.1"
+    # --- Schutzschicht Internet (SP-95, security.py) ---
+    max_json_kb: int = 2048           # Bodies ohne Datei-Upload (JSON/Formular); Datei-Uploads: max_upload_mb + 2
+    sec_alert_score: int = 30         # Punkte je IP in 10 min -> Alarm (Log/Audit/Mail an Admins)
+    sec_ban_score: int = 60           # ... -> IP vorübergehend gesperrt (403)
+    sec_ban_minutes: float = 30.0
     # Schlüssel für Geheimnisse in der DB (SMTP-Passwort), Fernet-Format. Nur in .env! (SP-24)
     secret_key: str | None = None
 

@@ -139,11 +139,22 @@ _DUMMY_HASH = hash_password(secrets.token_urlsafe(16))
 
 
 # --- Benutzerverwaltung (CLI, später Admin-GUI SP-23) ------------------------------------
+def check_password(password: str, username: str = "") -> None:
+    """Regeln für NEUE Passwörter: Mindestlänge + keine verbreiteten Passwörter/Benutzername (SP-95, NIST 800-63B).
+    Bestehende Passwörter bleiben gültig. ValueError mit verständlichem Text."""
+    if len(password) < MIN_PASSWORD_LEN:
+        raise ValueError(f"Passwort zu kurz (mindestens {MIN_PASSWORD_LEN} Zeichen)")
+    if len(password) > 256:   # scrypt mit riesigen Eingaben = unnötige Last
+        raise ValueError("Passwort zu lang (höchstens 256 Zeichen)")
+    from .security import password_problem
+    if problem := password_problem(password, username):
+        raise ValueError(problem)
+
+
 def add_user(con: sqlite3.Connection, username: str, password: str, role: str = "editor") -> int:
     if role not in ROLES:
         raise ValueError(f"Rolle muss eine von {ROLES} sein")
-    if len(password) < MIN_PASSWORD_LEN:
-        raise ValueError(f"Passwort zu kurz (mindestens {MIN_PASSWORD_LEN} Zeichen)")
+    check_password(password, username)
     if not username or not username.replace(".", "").replace("-", "").replace("_", "").isalnum():
         raise ValueError("Benutzername: nur Buchstaben, Ziffern, . - _")
     with con:
@@ -153,8 +164,7 @@ def add_user(con: sqlite3.Connection, username: str, password: str, role: str = 
 
 
 def set_password(con: sqlite3.Connection, username: str, password: str) -> None:
-    if len(password) < MIN_PASSWORD_LEN:
-        raise ValueError(f"Passwort zu kurz (mindestens {MIN_PASSWORD_LEN} Zeichen)")
+    check_password(password, username)
     with con:
         n = con.execute("UPDATE users SET pw_hash = ? WHERE username = ?", (hash_password(password), username)).rowcount
         # Passwortwechsel beendet alle bestehenden Sessions (z. B. nach Verdacht auf Missbrauch)
@@ -218,11 +228,10 @@ def update_profile(con: sqlite3.Connection, user_id: int, display_name: str | No
 
 def change_password(con: sqlite3.Connection, user_id: int, old: str, new: str, keep_token: str | None) -> bool:
     """Eigenes Passwort ändern (altes nötig). Beendet alle ANDEREN Sessions. False = altes Passwort falsch."""
-    row = con.execute("SELECT pw_hash FROM users WHERE id = ?", (user_id,)).fetchone()
+    row = con.execute("SELECT pw_hash, username FROM users WHERE id = ?", (user_id,)).fetchone()
     if row is None or not verify_password(old, row[0]):
         return False
-    if len(new) < MIN_PASSWORD_LEN:
-        raise ValueError(f"Passwort zu kurz (mindestens {MIN_PASSWORD_LEN} Zeichen)")
+    check_password(new, row[1])
     with con:
         con.execute("UPDATE users SET pw_hash = ? WHERE id = ?", (hash_password(new), user_id))
         con.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",

@@ -54,6 +54,20 @@
     <div class="msg"></div>
   </form>
 
+  <!-- SP-95: Sicherheits-Check für den Betrieb im Internet -->
+  <section class="card" id="sec-card" hidden>
+    <h2>Sicherheit</h2>
+    <p class="muted">Prüft die Einstellungen für den Zugriff aus dem Internet. Zusätzlich erkennt die App verdächtige
+      Zugriffe (Scanner, falsche Logins, fremde Websites) und sperrt die IP vorübergehend; Admins mit E-Mail-Adresse
+      bekommen dann eine Mail. Anleitung für Firewall/Proxy: <code>docs/SECURITY.md</code>.</p>
+    <ul id="sec-checks" class="plain"></ul>
+    <h3>Gesperrte Adressen</h3>
+    <div id="sec-banned"><p class="muted">keine</p></div>
+    <h3>Letzte Sicherheitsereignisse (7 Tage)</h3>
+    <div id="sec-alerts"><p class="muted">keine</p></div>
+    <div class="msg" id="sec-msg"></div>
+  </section>
+
   <form class="card cfg" id="ai" hidden>
     <h2>Bildverarbeitende KI</h2>
     <p class="muted" id="ai-state"></p>
@@ -404,7 +418,7 @@
 <script>
 // 1.3: Einstellungen in Bereiche geteilt – jeder Bereich ist ein eigener Menüpunkt (settings.html?s=<bereich>)
 const SECTIONS = {
-  allgemein: ['Allgemein', ['#general']],
+  allgemein: ['Allgemein', ['#general', '#sec-card']],
   ki: ['KI & Verbrauch', ['#ai', '#usage']],
   mail: ['E-Mail & Nachrichten', ['#mail', '#tpl']],
   ablauf: ['Erinnerungen & Abläufe', ['#rem']],
@@ -422,6 +436,7 @@ nav('settings.html?s=' + section).then(me => {
   loadTargets();
   loadTokens();
   loadScheduler();
+  if (section === 'allgemein') loadSecurity();
   loadPresets();
   loadLayouts();
   $('#test-to').value = me.email || '';
@@ -567,6 +582,23 @@ function schText(r) {
   for (const [k, v] of Object.entries(d)) if (!['sent', 'due_without_email', 'errors', 'enabled', 'veraltet', 'geloescht_personen', 'geloescht_portraits'].includes(k)) parts.push(`${k}: ${v}`);
   return '✔ ' + (parts.join(' · ') || 'ok');
 }
+// SP-95: Sicherheits-Check (Texte sicher per textContent)
+async function loadSecurity() {
+  const j = await api('/api/admin/security');
+  $('#sec-checks').replaceChildren(...j.checks.map(c => el('li', { className: c.ok ? 'ok' : 'warn' },
+    (c.ok ? '✔ ' : '⚠️ ') + c.text, c.fix ? el('span', { className: 'muted', textContent: ' – ' + c.fix }) : null)));
+  $('#sec-banned').replaceChildren(...(j.banned.length ? j.banned.map(b => el('p', {},
+    `${b.ip} bis ${fmtDate(b.until)} `,
+    el('button', { type: 'button', className: 'small secondary', textContent: 'entsperren', onclick: async () => {
+      try { await api('/api/admin/security/unban', { method: 'POST', json: { ip: b.ip } }); } catch (e) { say($('#sec-msg'), 'err', e.message); }
+      loadSecurity();
+    } }))) : [el('p', { className: 'muted', textContent: 'keine' })]));
+  $('#sec-alerts').replaceChildren(...(j.alerts.length ? j.alerts.map(a => el('p', { className: 'muted',
+    textContent: `${fmtDate(a.ts)} · ${a.action === 'security.ban' ? 'gesperrt' : a.action === 'security.unban' ? 'entsperrt' : 'auffällig'} · ${a.target}` +
+      (a.detail && a.detail.ereignis ? ` · ${a.detail.ereignis} ${a.detail.pfad || ''}` : '') }))
+    : [el('p', { className: 'muted', textContent: 'keine' })]));
+}
+
 async function loadScheduler() {
   const s = await api('/api/admin/scheduler');
   $('#sch-list').replaceChildren(...(s.runs.length ? s.runs : [{ task: '–', detail: null }]).map(r => el('tr', {},

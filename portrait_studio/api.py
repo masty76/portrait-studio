@@ -92,6 +92,7 @@ from .pipeline import ai_provider, compose, enhance_local, enhance_openai, proce
 from .pipeline.detect import NoFaceError
 from .pipeline.io import AI_SOURCE_TYPE, InputError, encode_image, is_ai_marked, load_image
 from .proxy import ProxyHeaders
+from .security import BodyLimit, Monitor, csp_header, is_probe, security_headers
 
 # Keine öffentliche API-Doku (/docs, /openapi.json): App wird über NPM aus dem Internet erreichbar (SP-16)
 app = FastAPI(title="Portrait-Studio", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
@@ -187,21 +188,101 @@ def audited(action: str, target=None, detail=None):
     return deco
 
 
+# --- Schutzschicht Internet (SP-95) ------------------------------------------------------------------
+CSP = csp_header(STATIC)   # Hashes der Inline-Skripte – beim Start berechnet (Seiten ändern sich nur mit Deploy)
+_ALERT_MAIL_AT = [0.0]     # letzte Alarm-Mail (höchstens eine je 30 min, egal wie viele IPs)
+
+
+def _sec_alert(action: str, info: dict) -> None:
+    """Alarm aus dem Monitor: Audit-Eintrag + (gedrosselt) Mail an alle Admins mit Adresse. Mail im Hintergrund."""
+    _audit("security." + action, None, info["ip"], username="(Schutz)", score=info["score"], ereignis=info["event"],
+           pfad=info["path"], geschuetzt=info["protected"])
+    if time.time() - _ALERT_MAIL_AT[0] < 1800:
+        return
+    _ALERT_MAIL_AT[0] = time.time()
+
+    def mail():
+        try:
+            con = _auth_con()
+            if not mailer.configured(con):
+                return
+            admins = [u for u in auth.list_users(con) if u["role"] == "admin" and u["active"] and u["email"]]
+            what = "gesperrt" if action == "ban" else "auffällig"
+            text = (f"Portrait-Studio hat verdächtige Zugriffe erkannt.\n\nIP: {info['ip']} ({what})\n"
+                    f"Letztes Ereignis: {info['event']} {info['path']}\nPunkte (10 min): {info['score']}\n\n"
+                    "Details: Einstellungen -> Sicherheit bzw. Audit-Log. Weitere Mails frühestens in 30 Minuten.")
+            mailer.send(con, settings.secret_key,
+                        [(u["display_name"] or u["username"], u["email"], "Portrait-Studio: Sicherheitsalarm", text)
+                         for u in admins])
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).exception("Alarm-Mail fehlgeschlagen")
+    threading.Thread(target=mail, daemon=True).start()
+
+
+def _never_ban() -> set[str]:
+    # Proxys nie sperren: ist NPM (noch) nicht als vertrauenswürdig eingetragen, sähe die App alle Nutzer mit
+    # dessen IP – eine Sperre träfe alle. Der Sicherheits-Check meldet das stattdessen.
+    return _trusted_proxies() | set(PROXY_SEEN)
+
+
+MONITOR = Monitor(alert_at=settings.sec_alert_score, ban_at=settings.sec_ban_score,
+                  ban_minutes=settings.sec_ban_minutes, never_ban=_never_ban, on_alert=_sec_alert)
+
+
+def _sec_event(request: Request, status: int) -> str | None:
+    """Antwort -> Ereignisart für den Monitor (oder None). 401 bei GET zählt bewusst nicht (offene Tabs)."""
+    path = request.url.path
+    if is_probe(path, request.url.query):
+        return "probe"
+    if status == 429:
+        return "rate_limited"
+    if status == 413:
+        return "too_large"
+    if status == 401 and path in ("/api/login", "/api/login/2fa"):
+        return "login_failed"
+    if status in (401, 404, 410) and (path.startswith("/api/invite") or path.startswith("/p/")):
+        return "token_invalid"
+    if status == 401 and path.startswith("/api/v1/"):   # 404 = Person ohne Portrait, normal für Anbindungen
+        return "token_invalid"
+    return None
+
+
 @app.middleware("http")
 async def same_origin_writes(request: Request, call_next):
     """CSRF-Schutz zusätzlich zu SameSite=Lax: schreibende Anfragen mit fremdem Origin ablehnen.
-    Merkt außerdem die Client-IP für das Audit-Log (SP-42b)."""
-    _client_ip.set(request.client.host if request.client else "")
+    Merkt außerdem die Client-IP für das Audit-Log (SP-42b). SP-95: gesperrte IPs abweisen, Angriffsmuster
+    zählen, Sicherheits-Kopfzeilen setzen."""
+    ip = request.client.host if request.client else ""
+    _client_ip.set(ip)
+    if MONITOR.banned(ip):
+        return JSONResponse({"detail": "Zugriff vorübergehend gesperrt."}, status_code=403)
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         origin = request.headers.get("origin")
-        if origin and urlsplit(origin).netloc != request.headers.get("host"):
-            return JSONResponse({"detail": "Fremde Herkunft (Origin) abgelehnt."}, status_code=403)
+        # Sec-Fetch-Site (alle aktuellen Browser): "cross-site" = Anfrage kommt von einer fremden Website.
+        # Fehlt Origin (ältere Browser) greift das zweite Merkmal; API-Clients ohne Browser senden beides nicht.
+        cross = (origin and urlsplit(origin).netloc != request.headers.get("host")) or \
+            request.headers.get("sec-fetch-site") == "cross-site"
+        if cross:
+            MONITOR.record(ip, "origin", request.url.path)
+            return _harden(JSONResponse({"detail": "Fremde Herkunft (Origin) abgelehnt."}, status_code=403), request)
     response = await call_next(request)
+    if ev := _sec_event(request, response.status_code):
+        MONITOR.record(ip, ev, request.url.path)
+    _harden(response, request)
     # API-Antworten nie zwischenspeichern: Chromium speichert z. B. 410-Antworten ohne Cache-Angabe UNBEGRENZT,
     # und zwar nur nach URL (der Einladungs-Token steht im Header). Folge war: nach einem benutzten Link meldete
     # jeder neue Link auf demselben Gerät "bereits verwendet", ohne den Server zu fragen (Fehler 2026-11-13).
     if request.url.path.startswith("/api/") and "cache-control" not in response.headers:
         response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def _harden(response, request: Request):
+    """Sicherheits-Kopfzeilen (SP-95). CSP nur für HTML-Seiten (Bilder/JSON brauchen sie nicht)."""
+    for k, v in security_headers(request.url.scheme).items():
+        response.headers.setdefault(k, v)
+    if response.headers.get("content-type", "").startswith("text/html"):
+        response.headers.setdefault("Content-Security-Policy", CSP)
     return response
 
 
@@ -219,6 +300,14 @@ def _trusted_proxies() -> set[str]:
     return _proxy_cache[1]
 
 
+def _body_limit(path: str, content_type: str) -> int:
+    """SP-95: höchste Body-Größe je Anfrage. Datei-Uploads (multipart) etwas über max_upload_mb, sonst max_json_kb."""
+    if content_type.startswith("multipart/form-data"):
+        return (settings.max_upload_mb + 2) * 1024 * 1024
+    return settings.max_json_kb * 1024
+
+
+app.add_middleware(BodyLimit, limit_for=_body_limit)  # innen: nach ProxyHeaders, vor der App
 app.add_middleware(ProxyHeaders, trusted=_trusted_proxies, seen_untrusted=PROXY_SEEN)
 
 
@@ -2892,6 +2981,59 @@ def put_clothing_units(body: UnitsIn, _admin: User = Depends(require_admin)):
         return {"by_unit": clothing_styles.save_units(_auth_con(), body.by_unit)}
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+# --- Sicherheits-Check (SP-95) ----------------------------------------------------------------------------
+def _security_checks() -> list[dict]:
+    """Ampel für den Betrieb im Internet: was ist gut eingestellt, was fehlt? (nur lesend, ohne Geheimnisse)."""
+    con = _auth_con()
+    users = auth.list_users(con)
+    admins = [u for u in users if u["role"] == "admin" and u["active"]]
+    no2fa = [u["username"] for u in admins if not u.get("totp_enabled")]
+    ext = (appsettings.get(con, "external_url") or "").strip()
+    untrusted = sorted(ip for ip in PROXY_SEEN if ip not in _trusted_proxies())
+    req2fa = appsettings.get(con, "require_2fa_admin") == "1"
+
+    def c(key, ok, text, fix=""):
+        return {"key": key, "ok": bool(ok), "text": text, "fix": "" if ok else fix}
+    return [
+        c("https", ext.startswith("https://"), f"Externe Adresse über HTTPS ({ext or 'nicht gesetzt'})",
+          "Externe Adresse mit https:// eintragen; HTTPS am Reverse-Proxy (NPM) mit gültigem Zertifikat."),
+        c("proxy", not untrusted and _trusted_proxies() - {"127.0.0.1"},
+          "Reverse-Proxy eingetragen – echte Besucher-IP für Sperren und Rate-Limits",
+          "Proxy-IP oben bei „Vertrauenswürdige Reverse-Proxys“ eintragen"
+          + (f" (erkannt: {', '.join(untrusted)})" if untrusted else "") + "."),
+        c("secret_key", bool(settings.secret_key), "Schlüssel für gespeicherte Geheimnisse gesetzt (PS_SECRET_KEY)",
+          "PS_SECRET_KEY in .env setzen (Fernet-Schlüssel), Dienst neu starten."),
+        c("require_2fa", req2fa, "Zwei-Faktor-Anmeldung für Admins vorgeschrieben",
+          "Oben „Zwei-Faktor-Anmeldung für Admins“ auf „vorgeschrieben“ stellen."),
+        c("admins_2fa", not no2fa, f"Alle {len(admins)} Admins haben 2FA eingerichtet",
+          f"{len(no2fa)} von {len(admins)} Admins ohne 2FA: {', '.join(no2fa)} – im Profil einrichten "
+          "oder nicht benötigte Admin-Konten auf Editor/inaktiv setzen."),
+        c("alerts", mailer.configured(con) and any(u["email"] for u in admins),
+          "Alarm-Mails möglich (SMTP eingerichtet, Admin mit E-Mail-Adresse)",
+          "SMTP unter „E-Mail & Nachrichten“ einrichten und im Profil eine E-Mail-Adresse hinterlegen."),
+        c("session", settings.session_hours <= 12, f"Sitzungen enden nach {settings.session_hours:g} h", "PS_SESSION_HOURS ≤ 12"),
+    ]
+
+
+@app.get("/api/admin/security")
+def admin_security(_admin: User = Depends(require_admin)):
+    since = time.time() - 7 * 86400
+    alerts = audit.search(_auth_con(), action="security.", since=since, limit=50)
+    return {"checks": _security_checks(), "banned": MONITOR.banned_list(), "recent": list(MONITOR.recent)[-50:][::-1],
+            "alerts": alerts, "limits": {"alert": MONITOR.alert_at, "ban": MONITOR.ban_at,
+                                         "ban_minutes": MONITOR.ban_s / 60, "window_min": MONITOR.window_s / 60}}
+
+
+class UnbanIn(BaseModel):
+    ip: str
+
+
+@app.post("/api/admin/security/unban")
+@audited("security.unban", lambda k, r: k["body"].ip)
+def admin_security_unban(body: UnbanIn, _admin: User = Depends(require_admin)):
+    return {"ok": MONITOR.unban(body.ip.strip())}
 
 
 @app.get("/api/admin/settings")

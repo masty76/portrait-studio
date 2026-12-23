@@ -332,3 +332,17 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   aller Hautton-Gruppen (Lücke 60–68); Fairness-Test in tests/test_eyes.py. ADR-020 ist damit für „Augen zu“ ersetzt.
 - Folgen: Blick stark nach unten wird mitgemeldet (gewollt). Schwelle in den Einstellungen änderbar; bei mehr echten
   Fotos (SP-61-Prüflauf) nachkalibrieren.
+
+## ADR-037 Schutzschicht in der App statt nur am Proxy (2026-12-23, SP-95)
+- Kontext: Die App wird aus dem Internet erreichbar (NPM + Firewall davor). Hinter NPM sieht der Container nur die
+  Proxy-IP; eine Sperre per fail2ban/iptables im Container träfe alle Nutzer.
+- Entscheidung: Schutz in der App ohne neue Pakete (`security.py`): CSP mit Skript-Hashes, Sicherheits-Kopfzeilen,
+  Body-Grenze als ASGI-Middleware, Pixel-/Formatgrenze beim Laden, Angriffserkennung mit Punkten je echter
+  Besucher-IP (aus `X-Forwarded-For` des eingetragenen Proxys) und befristeter Sperre. 401 bei GET zählt nicht
+  (offene Tabs mit abgelaufener Sitzung hinter Büro-NAT). Proxys/Loopback werden nie gesperrt.
+  Passwortregeln (Sperrliste, NIST 800-63B) nur für neue Passwörter. 2FA-Pflicht für Admins bleibt eine Einstellung
+  (Q24), der Sicherheits-Check zeigt sie rot, solange sie aus ist.
+- Folgen: Sperren liegen im Speicher (Neustart leert sie). Netzweite Sperren und verteilte Angriffe: NPM-Host
+  (fail2ban/CrowdSec), siehe docs/SECURITY.md. Neue Seiten dürfen keine Inline-Event-Handler (`onclick="…"`)
+  verwenden – Test in tests/test_security.py.
+

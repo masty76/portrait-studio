@@ -7,6 +7,20 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 ### Geplant
 - SP-91 Freistellung im eigenen Prozess, SP-92 Kamera-Berechtigung ankündigen, SP-94 Hinweis „Handy senkrecht halten“, SP-84 EU-KI-Symbol (Q21), SP-87 Brillen-Spiegelung, SP-89 Microsoft-365-Profilfoto.
 
+## [1.23.0] – 2026-12-23
+### Sicherheit
+- **Schutzschicht für den Internet-Betrieb (SP-95)**, Details und Checkliste in `docs/SECURITY.md`:
+  - Content-Security-Policy ohne `unsafe-inline` für Skripte (Inline-Skripte per Hash), Clickjacking-Schutz,
+    `nosniff`, Referrer-/Permissions-Policy, HSTS über HTTPS.
+  - CSRF: zusätzlich `Sec-Fetch-Site: cross-site` abgelehnt (auch ohne Origin-Kopfzeile).
+  - Anfragen-Body wird vor dem Lesen begrenzt (Dateien 27 MB, sonst 2 MB); Bilder über 64 MP werden vor dem
+    Dekodieren abgelehnt (Pixelbombe), JPEG wird verkleinert dekodiert; nur noch JPEG/PNG/WebP/HEIC/AVIF.
+  - Angriffserkennung je IP (Scanner-Pfade, falsche Logins/2FA-Codes, ungültige Token, fremde Herkunft):
+    Alarm in Log/Audit/Mail an Admins, ab Schwelle IP 30 min gesperrt; Proxys/Loopback nie.
+  - Neue Passwörter: Sperrliste verbreiteter Passwörter, Benutzername nicht enthalten, höchstens 256 Zeichen.
+  - Einstellungen → Allgemein → „Sicherheit“: Ampel (HTTPS, Proxy, 2FA-Pflicht, Admins ohne 2FA, Alarm-Mails),
+    gesperrte IPs entsperren, Alarme der letzten 7 Tage. `scripts/audit-deps.sh` prüft Pakete (pip-audit).
+
 ## [1.22.0] – 2026-12-23
 ### Neu
 - **Aufnahme-Hinweise konkret (SP-85)**: Lehnt die Prüfung ein Einladungsfoto ab, steht oben genau eine Ursache

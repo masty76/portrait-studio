@@ -162,6 +162,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | NF-03 | **Speicherung:** dauerhaft nur der Master (`cutout.png`, `adjust.json`) und KI-Versionen; alle übrigen Versionen werden beim Abruf/Export berechnet (ADR-010) |
 | NF-04 | **Fairness:** Prüfungen und Normalisierung dürfen keine Hauttöne benachteiligen; Fairness-Tests am Testkorpus |
 | NF-05 | **Sicherheit:** Login mit Rate-Limit, 2FA, Rollen/Bereiche serverseitig geprüft, Geheimnisse verschlüsselt bzw. nur in `.env`, Einladungs-Token nur gehasht gespeichert |
+| NF-05b | **Internet-Betrieb (v1.23, SP-95):** CSP ohne Inline-Skripte, Sicherheits-Kopfzeilen, Body-/Pixelgrenzen, nur Fotoformate, Angriffserkennung mit IP-Sperre und Alarm, Passwort-Sperrliste, Sicherheits-Check; Anleitung `docs/SECURITY.md` |
 | NF-06 | **Qualitätssicherung:** `scripts/run-tests.sh` (Lint, Unit, API, Qualitätsmetriken) grün vor jedem Commit |
 | NF-07 | **Betrieb:** systemd-Dienst, Port 8000, hinter Nginx Proxy Manager; Hintergrund-Scheduler für Erinnerungen, Löschungen, Anbindungen |
 | NF-08 | **Bedienbarkeit:** Handy-tauglich, Tastaturbedienung und Fokus-Ringe, Texte auf Deutsch |

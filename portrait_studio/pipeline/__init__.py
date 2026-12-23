@@ -46,7 +46,7 @@ def process(data: bytes, cfg: Settings, background: str | None = None, enhance: 
         t0 = now
 
     W, H = cfg.output_width, cfg.output_height
-    rgb = io.load_image(data, cfg.max_input_side); lap("load")
+    rgb = io.load_image(data, cfg.max_input_side, int(cfg.max_input_megapixels * 1e6)); lap("load")
     face = detect.detect_face(rgb, cfg.models_dir / cfg.yunet_model, cfg.face_score_threshold); lap("detect")
     # Speicherbremse: bei knappem RAM leichtes Modell statt Dienst-Absturz (segment.choose_model)
     seg_model = segment.choose_model(cfg.seg_model, cfg.heavy_min_free_mb)
