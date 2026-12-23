@@ -1,6 +1,6 @@
 # Portrait-Studio – Anforderungsspezifikation
 
-Version der Spezifikation: **1.4** (gehört zu App-Version 1.4.0, Stand 2026-12-13).
+Version der Spezifikation: **1.23** (gehört zu App-Version 1.23.x, Stand 2026-12-23).
 Änderungen an Anforderungen werden hier gepflegt und im [CHANGELOG](../CHANGELOG.md) je App-Version vermerkt.
 Begründungen stehen als ADR in [DECISIONS.md](DECISIONS.md), Umsetzungsdetails in `docs/tasks/SP-xx-*.md`.
 
@@ -89,7 +89,6 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | BV-07 | Hinweis „Augen geschlossen“ (ADNet-Landmarken + OFIQ-EyesOpen), nicht sperrend, Schwelle einstellbar, hautton-fair geprüft | ✔ 1.21 (SP-53) |
 | BV-06 | Prüflauf über die gespeicherten Portraits (nur lesend, lokal): Ausschnitt-Einheitlichkeit + Freistellungsfehler, Vergleich je Modell | ✔ 1.20 (SP-61) |
 | BV-05 | Freistellungsmodell in den Einstellungen wählbar (Qualität / Tempo) | ✔ 1.5 (SP-54) |
-| BV-06 | Hinweis „Augen geschlossen?“ (fair über Hauttöne/Augenformen) | ○ SP-53 |
 
 ### 4.5 Versionen und Neu-Erzeugung
 | ID | Anforderung | Status |
@@ -164,6 +163,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | NF-05 | **Sicherheit:** Login mit Rate-Limit, 2FA, Rollen/Bereiche serverseitig geprüft, Geheimnisse verschlüsselt bzw. nur in `.env`, Einladungs-Token nur gehasht gespeichert |
 | NF-05b | **Internet-Betrieb (v1.23, SP-95):** CSP ohne Inline-Skripte, Sicherheits-Kopfzeilen, Body-/Pixelgrenzen, nur Fotoformate, Angriffserkennung mit IP-Sperre und Alarm, Passwort-Sperrliste, Sicherheits-Check; Anleitung `docs/SECURITY.md` |
 | NF-06 | **Qualitätssicherung:** `scripts/run-tests.sh` (Lint, Unit, API, Qualitätsmetriken) grün vor jedem Commit |
+| NF-08 | **Installation/Doku (v1.24, SP-96):** Installer für Debian/Ubuntu (curl oder Checkout, Update, Probelauf), öffentliche Doku (Handbuch, Installation, Hardware, Architektur, Tests, Lizenzen) |
 | NF-07 | **Betrieb:** systemd-Dienst, Port 8000, hinter Nginx Proxy Manager; Hintergrund-Scheduler für Erinnerungen, Löschungen, Anbindungen |
 | NF-08 | **Bedienbarkeit:** Handy-tauglich, Tastaturbedienung und Fokus-Ringe, Texte auf Deutsch |
 | NF-08a | **Barrierefreie Aufnahme:** Kamera-/Prüfhinweise als Statusmeldungen (WCAG 4.1.3), Live-Kamera-Ansagen gedrosselt, Fehler als Alarm, Schaltflächen ≥ 24 px (2.5.8) – ✔ 1.17 (SP-72) |

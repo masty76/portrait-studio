@@ -7,6 +7,20 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 ### Geplant
 - SP-91 Freistellung im eigenen Prozess, SP-92 Kamera-Berechtigung ankündigen, SP-94 Hinweis „Handy senkrecht halten“, SP-84 EU-KI-Symbol (Q21), SP-87 Brillen-Spiegelung, SP-89 Microsoft-365-Profilfoto.
 
+## [1.24.0] – 2026-12-23
+### Neu
+- **Installer (SP-96)** `scripts/install.sh`: Installation per `curl … | bash` oder aus einem Checkout auf
+  Debian 13/Ubuntu (VM, Proxmox-LXC, Server) – Systempakete, Dienstkonto, Python-Umgebung, Modelle, `.env` mit
+  erzeugtem `PS_SECRET_KEY`, erstes Admin-Konto, gehärteter systemd-Dienst, Funktionsprüfung; `--update`,
+  `--dry-run`, `--no-system` (ohne root). Freistellungsmodell wird nach Arbeitsspeicher gewählt.
+### Dokumentation
+- Öffentliche Dokumentation neu: README, Benutzerhandbuch, Installation und Betrieb, Hardware, Architektur,
+  Teststrategie und -katalog, Lizenzen Dritter (`THIRD_PARTY.md`).
+### Geändert
+- `scripts/fetch-models.sh` lädt die Freistellungsmodelle nur noch herunter (nicht mehr in den Speicher; BiRefNet
+  bräuchte sonst ~6.7 GB) und holt auch das Modell der KI-Freistellung; Ablage über `REMBG_HOME`.
+- Beispieladressen in der Oberfläche und Doku neutral (`portrait.example.org`, `192.0.2.x`).
+
 ## [1.23.0] – 2026-12-23
 ### Sicherheit
 - **Schutzschicht für den Internet-Betrieb (SP-95)**, Details und Checkliste in `docs/SECURITY.md`:

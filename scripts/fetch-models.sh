@@ -35,11 +35,18 @@ PY
     echo "5aed3eb5b6ecd3504e5216078a3db064f6c93f2a420f12d0e82f2184c64c9654  models/ADNet.onnx" | sha256sum -c -
 fi
 
-# rembg-Modell vorab laden (verhindert lange erste Anfrage)
+# rembg-Modelle vorab laden (verhindert lange erste Anfrage). Nur herunterladen, NICHT in den Speicher laden:
+# BiRefNet bräuchte dafür ~6.7 GB RAM (SP-96: Installation auch auf kleinen Maschinen). Ablageort: $REMBG_HOME
+# (Installer: models/rembg), sonst ~/.rembg. Geladen werden Standardmodell + Modell für die KI-Freistellung.
 . .venv/bin/activate
 python - <<'EOF'
+from rembg.sessions import sessions_class
+
 from portrait_studio.config import settings
-from portrait_studio.pipeline.segment import _session
-_session(settings.seg_model)
-print("rembg-Modell bereit:", settings.seg_model)
+
+want = {settings.seg_model, settings.cutout_seg_model}
+for cls in sessions_class:
+    if cls.name() in want:
+        cls.download_models()
+        print("rembg-Modell bereit:", cls.name())
 EOF

@@ -1,4 +1,7 @@
-"""SP-08: Testkorpus laden (frei lizenzierte Portraits von Wikimedia Commons, nur CC0/Public Domain).
+"""SP-08: Testkorpus laden (frei lizenzierte Portraits von Wikimedia Commons).
+
+Hauptkorpus (manifest.json): nur CC0/Public Domain. Satz „Augen geschlossen“ (eyes_manifest.json, SP-53): CC BY /
+CC BY-SA – Autor und Lizenz je Bild im Manifest (Namensnennung, siehe THIRD_PARTY.md).
 
 Eingabe:  tests/corpus/manifest.json  (Datei, Quelle, Lizenz, Autor, URL, sha256, Hautton-Gruppe, Tags)
 Ausgabe:  data/corpus/<datei>         (nicht im Git: hochauflösend, zusammen ~60 MB)

@@ -1,6 +1,6 @@
 # Sicherheit – Betrieb aus dem Internet
 
-Stand: v1.23.0 (SP-95, 2026-12-23). Ziel: Die App selbst folgt gängigen Regeln für sichere Web-Apps
+Stand: v1.23.0 (SP-95, 2026-12-23). Beispieladressen: Dienst 192.0.2.10:8000, Proxy 192.0.2.15. Ziel: Die App selbst folgt gängigen Regeln für sichere Web-Apps
 (OWASP ASVS / Top 10). Firewall und Reverse-Proxy (NPM) sind eine **zusätzliche** Schicht und kein Ersatz.
 
 ## Was die App selbst tut
@@ -29,8 +29,8 @@ Stand: v1.23.0 (SP-95, 2026-12-23). Ziel: Die App selbst folgt gängigen Regeln 
 ## Checkliste vor dem Freischalten
 1. **Einstellungen → Sicherheit: alles grün.** Insbesondere 2FA-Pflicht für Admins einschalten und nicht benötigte
    Admin-Konten zu Editor/inaktiv machen.
-2. **Port 8000 nur vom Proxy erreichbar.** Proxmox-Firewall für LXC: eingehend TCP 8000 nur von der NPM-IP
-   (192.0.2.15) und ggf. dem Admin-Netz; alles andere verwerfen. Sonst umgeht jemand im LAN den Proxy.
+2. **Port 8000 nur vom Proxy erreichbar.** Firewall des Servers (z. B. Proxmox-Firewall der VM/des Containers): eingehend TCP 8000 nur von der NPM-IP
+   (z. B. 192.0.2.15) und ggf. dem Admin-Netz; alles andere verwerfen. Sonst umgeht jemand im LAN den Proxy.
 3. **NPM (Proxy Host portrait.example.org):** „Force SSL“, „HTTP/2“, „HSTS“ an; „Block Common Exploits“ an.
    Unter *Advanced* (Custom Nginx Configuration):
    ```nginx

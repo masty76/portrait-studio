@@ -6,12 +6,12 @@ lokalen Netz** rechnen lassen. Unterstützt sind **Qwen-Image-Edit (2509)** und 
 
 ## Warum ein eigener Rechner?
 Beide Modelle brauchen eine Grafikkarte mit **mind. 16 GB VRAM (fp8), besser 24 GB**. Der Portrait-Studio-Container
-(LXC, 8 GB RAM, ohne dedizierte GPU) kann sie nicht ausführen. Der GPU-Rechner muss nur von LXC per HTTP
+(z. B. ein Container mit 8 GB RAM, ohne dedizierte GPU) kann sie nicht ausführen. Der GPU-Rechner muss nur vom Portrait-Studio-Server per HTTP
 erreichbar sein (Standard-Port 8188) – **nicht** aus dem Internet.
 
 ## 1. ComfyUI installieren (GPU-Rechner)
 - ComfyUI (aktuelle Version, mit Qwen-Image-Edit-Plus- und Flux-Kontext-Knoten) installieren und mit
-  `--listen 0.0.0.0 --port 8188` starten. Zugriff per Firewall auf die IP von LXC (192.0.2.10) beschränken.
+  `--listen 0.0.0.0 --port 8188` starten. Zugriff per Firewall auf die IP des Portrait-Studio-Servers beschränken.
 - Ergebnisse/Uploads liegen in `ComfyUI/input` und `ComfyUI/output` (Dateinamen `ps-…`). Das sind **Personenfotos** –
   regelmäßig löschen (z. B. täglicher Cronjob `find input output -name 'ps-*' -mtime +1 -delete`).
 
