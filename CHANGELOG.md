@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen. Format angelehnt an [Keep a Changelog](https://k
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen: [docs/SPEC.md](docs/SPEC.md).
 
 ## [Unveröffentlicht]
+### Lizenz
+- Portrait-Studio steht ab jetzt unter der **GNU AGPL-3.0** (`LICENSE`, README „Lizenz“).
+- Neu öffentlich: `docs/GRUNDSAETZE.md` (Ethik-, Datenschutz- und Qualitätsregeln).
+- Neu: `docs/DATENSCHUTZ.md` – Datenschutzgesetze (DSG, DSGVO, Recht am eigenen Bild, AI Act), Vorteil des rein
+  lokalen Betriebs, Selbstbestimmung der Personen, Hinweise zur optionalen Cloud-KI, Checkliste für Betreiber.
 ### Neu
 - **Issue-Sichtung (SP-98)**: `scripts/gh_issues.py` (Issues lesen, kommentieren, labeln, schließen; Texte als fremde
   Daten eingerahmt), Regeln im täglichen Lauf (Fehler beheben, Grundsatzfragen nachfragen, Spam/Bösartiges ablehnen),

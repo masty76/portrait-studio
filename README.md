@@ -58,8 +58,14 @@ demand. Skin tone is never "normalised". Generative AI is optional and always la
   Hintergrund. Jede Prüfung und Normalisierung ist mit Fairness-Tests über Hautton-Gruppen abgesichert.
 - **Keine Identitätsveränderung** durch generative KI ohne ausdrückliche Option; KI-Bilder sind gekennzeichnet
   (EU AI Act Art. 50).
-- **Datensparsam:** Fotos bleiben auf dem eigenen Server; nur der Master wird gespeichert; Fristen und Löschung
-  sind eingebaut; an KI-Dienste gehen nie Namen.
+- **Datenschutz durch lokalen Betrieb:** Portraits sind besonders sensible Personendaten (DSG Schweiz, DSGVO,
+  Recht am eigenen Bild). Portrait-Studio läuft **komplett auf eigener Hardware** – Gesichtserkennung, Freistellung
+  und Prüfung lokal auf der CPU, ohne Cloud-Zwang, Hersteller-Konto oder Telemetrie. Fotos verlassen das eigene
+  Netz nicht, solange die optionale Cloud-KI aus ist (Werkseinstellung). Nur der Master wird gespeichert; Fristen und
+  Löschung sind eingebaut; an KI-Dienste gehen nie Namen.
+- **Die Person entscheidet selbst:** Sie sieht ihr fertiges Portrait vor der Abgabe, wird über Zwecke und
+  KI-Bearbeitung informiert, willigt nachweisbar ein – oder verzichtet („Ich möchte kein Foto“, Avatar).
+  Details und Checkliste für Betreiber: [`docs/DATENSCHUTZ.md`](docs/DATENSCHUTZ.md).
 - **Sicher im Internet:** Content-Security-Policy, Rate-Limits, 2FA, Angriffserkennung mit IP-Sperre,
   Body-/Pixelgrenzen, Sicherheits-Check in der Oberfläche ([`docs/SECURITY.md`](docs/SECURITY.md)).
 
@@ -105,7 +111,8 @@ Keine GPU nötig. Details und Messwerte: [`docs/HARDWARE.md`](docs/HARDWARE.md).
 | [Lokale KI](docs/LOKALE-KI.md) | Veredelung über ein eigenes ComfyUI statt OpenAI |
 | [Lizenzen Dritter](THIRD_PARTY.md) | Bibliotheken, Modelle, Testbilder |
 | [Änderungen](CHANGELOG.md) | was sich je Version geändert hat |
-| [Backlog](docs/tasks/BACKLOG.md) | Teilprojekte (SP-xx) mit Status und Quellen; Details je SP in `docs/tasks/` |
+| [Datenschutz](docs/DATENSCHUTZ.md) | Rechtlicher Rahmen (DSG, DSGVO, Recht am eigenen Bild, AI Act), Vorteil des lokalen Betriebs, Checkliste für Betreiber |
+| [Grundsätze](docs/GRUNDSAETZE.md) | Ethik-, Datenschutz- und Qualitätsregeln (z. B. Hautton wird nie angeglichen) |
 
 ## Qualitätssicherung
 
@@ -126,9 +133,14 @@ scripts/run-tests.sh                             # vor jedem Commit grün
 - Neue Anforderungen in `docs/SPEC.md`, Entscheidungen als ADR in `docs/DECISIONS.md`, Version in
   `portrait_studio/__init__.py` + `CHANGELOG.md`.
 - Daten (`data/`), Modelle und `.env` sind bewusst **nicht** im Repository.
-- `CLAUDE.md` enthält die Arbeitsanweisung für die KI-gestützte Entwicklung dieses Projekts.
+- Fehler und Wünsche bitte als GitHub-Issue melden, Sicherheitslücken privat (siehe [SECURITY.md](docs/SECURITY.md)).
 
 ## Lizenz
 
-Für den Quellcode dieses Projekts ist noch keine Lizenz festgelegt (alle Rechte vorbehalten). Lizenzen der
-verwendeten Bibliotheken, Modelle und Testbilder: [`THIRD_PARTY.md`](THIRD_PARTY.md).
+Portrait-Studio ist freie Software unter der **GNU Affero General Public License, Version 3** (AGPL-3.0-only),
+siehe [`LICENSE`](LICENSE). Kurz: Nutzung, Änderung und Weitergabe sind erlaubt. Wer eine **geänderte** Fassung
+weitergibt oder Dritten über das Netz zur Nutzung anbietet, muss deren Quellcode unter derselben Lizenz zugänglich
+machen (AGPL §13). Es gibt keine Gewährleistung.
+
+Lizenzen der verwendeten Bibliotheken, Modelle und Testbilder: [`THIRD_PARTY.md`](THIRD_PARTY.md) – sie gelten
+unabhängig davon und sind mit der AGPL-3.0 vereinbar.

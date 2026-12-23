@@ -1,4 +1,5 @@
 # Werkzeug-Konfiguration (keine Paketierung nötig; App läuft aus dem Repo)
+# Lizenz des Projekts: AGPL-3.0-only (siehe LICENSE)
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"

@@ -85,7 +85,7 @@ needs_data = pytest.mark.skipif(
 @needs_data
 @pytest.mark.slow
 def test_open_and_closed_eyes_separated_fairly_across_skin_tones():
-    """Fairness (CLAUDE.md, ADR-020/025): offene Augen lösen in KEINER Hautton-Gruppe einen Hinweis aus,
+    """Fairness (docs/GRUNDSAETZE.md, ADR-020/025): offene Augen lösen in KEINER Hautton-Gruppe einen Hinweis aus,
     geschlossene Augen werden in JEDER Gruppe erkannt."""
     thr = CFG.eyes_open_min
     false_hint = {i["file"]: _score(CORPUS / i["file"]) for i in OPEN if Path(i["file"]).stem not in OPEN_BUT_HINT}

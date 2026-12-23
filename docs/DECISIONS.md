@@ -113,7 +113,7 @@ Wechsel/„Qualitätsmodus“ erst nach SP-08 (hochauflösende, diverse Fotos). 
 
 ## ADR-016 Belichtung nach der Szene, nicht nach dem Gesicht (2026-12-10, SP-08)
 Kontext: Der Testkorpus zeigte, dass die Normalisierung Hauttöne angleicht – Verstoß gegen die Ethikregel in
-CLAUDE.md: (1) Belichtung zielte auf eine feste Gesichtshelligkeit (dunkle Gesichter bis Faktor 1.35, L* 20 -> 34),
+GRUNDSAETZE.md: (1) Belichtung zielte auf eine feste Gesichtshelligkeit (dunkle Gesichter bis Faktor 1.35, L* 20 -> 34),
 (2) CLAHE hob dunkle Gesichter lokal um bis zu +15 L*, (3) `too_dark` (Gesichtshelligkeit < 0.22) lag knapp über
 normal belichteter dunkler Haut.
 Entscheidung: Belichtungsfaktor aus den Lichtern des ganzen Fotos (98-%-Quantil -> 0.95), linear auf L*, begrenzt
@@ -130,7 +130,7 @@ nur eine Freistellung gleichzeitig (Lock, ADR-015). Rückweg ohne Codeänderung:
 in .env (dann überspringen die Golden-Tests). Frage an den Auftraggeber: Q14.
 
 ## ADR-018 Leichte Retusche nur auf Feinstruktur, als Retusche-Typ im Ausgabeprofil (2026-12-10, SP-20/SP-22)
-Kontext: Vorbild betterportrait bietet Retusche; CLAUDE.md verbietet, den Hautton anzugleichen.
+Kontext: Vorbild betterportrait bietet Retusche; GRUNDSAETZE.md verbietet, den Hautton anzugleichen.
 Entscheidung: `pipeline/retouch.py`, Stufen `none`/`light`, angewendet beim Rendern (Vorlage bleibt unverändert,
 ADR-010), pro Ausgabeprofil (`output_presets.retouch`) oder ad hoc im Export wählbar. `light` = (1) nur der
 Hochfrequenz-Anteil von L* in der Haut wird um 55 % gemindert (a*/b* und mittlere Helligkeit bleiben), (2) Glanz
@@ -163,10 +163,10 @@ Einheitlich ist bereits: Hintergrund (identisch komponiert), Weißabgleich auf n
 (ADR-005), Belichtung nach der Szene (ADR-016), Ausschnitt/Augenposition. Was nach diesen Schritten zwischen den
 Bildern noch verschieden ist, ist im Wesentlichen die Person selbst (Hautton, Haare, Kleidung).
 Entscheidung: Kein zusätzlicher Gruppenabgleich – er würde genau diese Unterschiede angleichen und damit die
-Hautton-Regel aus CLAUDE.md verletzen. SP-13 wird geschlossen; Ausreißer zeigt die Fotoprüfung (SP-21).
+Hautton-Regel aus GRUNDSAETZE.md verletzen. SP-13 wird geschlossen; Ausreißer zeigt die Fotoprüfung (SP-21).
 
 ## ADR-022 Generative Kleidungsänderung nur als ausdrückliche Studio-Option (2026-12-10, SP-29)
-Kontext: betterportrait bietet KI-Kleidungswechsel. CLAUDE.md: keine Identitätsveränderung durch generative KI
+Kontext: betterportrait bietet KI-Kleidungswechsel. GRUNDSAETZE.md: keine Identitätsveränderung durch generative KI
 ohne ausdrückliche Option.
 Entscheidung: Häkchen „Kleidung vereinheitlichen“ pro Foto, nur im Studio (angemeldet), nur zusammen mit der
 KI-Veredelung; Zusatz-Prompt in den Einstellungen (Standard: dunkles Sakko, Gesicht/Hautton/Haare unverändert).
@@ -312,7 +312,7 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   Einladungen: vorgewählte Stile nach der Abgabe im Hintergrund (Abgabe wartet nicht auf die KI); Studio: vorangekreuzt,
   synchron wie bisher. Export: `variants` als strikter Filter, `variant` (alt) bleibt mit Rückfall auf den Master.
 - Ethik: Die Vorauswahl je Bereich durch die Administration ist die „ausdrückliche Option“ für generative Kleidung
-  (CLAUDE.md); ADR-022 („nur pro Foto“) wird dadurch erweitert. Prompts verbieten weiterhin Änderungen an Gesicht,
+  (GRUNDSAETZE.md); ADR-022 („nur pro Foto“) wird dadurch erweitert. Prompts verbieten weiterhin Änderungen an Gesicht,
   Identität und Hautton; jede Kleidungs-Version ist als KI gekennzeichnet.
 - Folgen: Je vorgewähltem Stil ein zusätzlicher KI-Aufruf pro Foto (Kosten); gelöschte Stile hinterlassen Versionen, die
   nur noch entfernt werden können. Avatare in Anbindungen/öffentlichen URLs/Druckbogen bleiben SP-74.
@@ -346,3 +346,13 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   (fail2ban/CrowdSec), siehe docs/SECURITY.md. Neue Seiten dürfen keine Inline-Event-Handler (`onclick="…"`)
   verwenden – Test in tests/test_security.py.
 
+
+## ADR-038 Öffentliches Repository unter AGPL-3.0, Entwicklung privat getrennt (2026-12-23, SP-99)
+- Kontext: Das Repository ist öffentlich. Endbenutzer und Admins brauchen Code und Doku, aber nicht die
+  Arbeitsunterlagen der KI-gestützten Entwicklung (Aufgabenlisten, Sitzungsprotokolle, Agent-Konfiguration).
+- Entscheidung: Lizenz **AGPL-3.0-only** (Entscheid Maintainer). Sie hält auch über das Netz angebotene, geänderte
+  Fassungen offen (§13) – passend zu einer Web-App, die personenbezogene Bilder verarbeitet. Alle Abhängigkeiten
+  (MIT/BSD/Apache-2.0/LGPL-2.1) sind verträglich. Entwicklungsunterlagen liegen in einem getrennten, privaten
+  Repository; die öffentlichen Regeln stehen in `docs/GRUNDSAETZE.md`.
+- Folgen: Beiträge Dritter stehen ebenfalls unter AGPL-3.0. Betreiber geänderter Fassungen müssen ihren Quellcode
+  anbieten (geplant: Link „Quellcode“ in der Oberfläche).

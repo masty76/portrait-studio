@@ -2,7 +2,7 @@
 
 Version der Spezifikation: **1.23** (gehört zu App-Version 1.23.x, Stand 2026-12-23).
 Änderungen an Anforderungen werden hier gepflegt und im [CHANGELOG](../CHANGELOG.md) je App-Version vermerkt.
-Begründungen stehen als ADR in [DECISIONS.md](DECISIONS.md), Umsetzungsdetails in `docs/tasks/SP-xx-*.md`.
+Begründungen stehen als ADR in [DECISIONS.md](DECISIONS.md); die Grundsätze in [GRUNDSAETZE.md](GRUNDSAETZE.md).
 
 Status je Anforderung: **✔** umgesetzt · **◐** teilweise · **○** geplant (Backlog) · **✕** bewusst nicht.
 

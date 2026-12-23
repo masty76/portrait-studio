@@ -7,3 +7,16 @@ models/*.onnx
 .pytest_cache/
 .ruff_cache/
 models/rembg/
+
+# Entwicklungsteile: liegen im privaten Repo (Checkout in dev/), hier nur als Verknüpfungen
+/dev/
+/CLAUDE.md
+/.claude/
+/develop-app.sh
+/scripts/start-dev-session.sh
+/deploy/portrait-dev-remote.service
+/docs/STATUS.md
+/docs/QUESTIONS.md
+/docs/tasks
+/docs/GAP-betterportrait.md
+/docs/spikes

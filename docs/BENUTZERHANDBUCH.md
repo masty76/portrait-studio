@@ -815,7 +815,8 @@ und Benutzern, Sicherheitsalarme und Sperren.
 
 ## 15. Datenschutz und Ethik in der Bedienung
 
-Fotos sind **personenbezogene Daten**. Die App ist so gebaut, dass die übliche Bedienung datensparsam bleibt:
+Fotos sind **personenbezogene Daten**. Die App ist so gebaut, dass die übliche Bedienung datensparsam bleibt.
+Rechtlicher Rahmen (DSG, DSGVO, Recht am eigenen Bild) und Checkliste für Betreiber: [DATENSCHUTZ.md](DATENSCHUTZ.md).
 
 | Grundsatz | Was das in der Bedienung heißt |
 |---|---|

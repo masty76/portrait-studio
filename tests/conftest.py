@@ -48,7 +48,7 @@ def _mem_guard() -> None:
         rss = _mem_mb().get("VmRSS", 0)
         if rss > MEM_LIMIT_MB:
             os.write(2, f"\n\n*** Speicherwächter: pytest belegt {rss} MB > {MEM_LIMIT_MB} MB – Abbruch "
-                        "(LXC hat 8 GB, siehe CLAUDE.md) ***\n".encode())
+                        "(Testlauf-Speichergrenze, siehe docs/TESTS.md) ***\n".encode())
             os._exit(3)
         time.sleep(0.05)
 

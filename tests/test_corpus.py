@@ -6,7 +6,7 @@ Kontaktbogen data/qa/corpus_sheet.jpg vorher ansehen!).
 
 Zwei Arten von Prüfungen:
 1. Regression gegen Golden-Werte mit Toleranzen (Prüfbefunde exakt, Kennzahlen mit Spielraum).
-2. Feste Invarianten unabhängig von Golden-Werten – v. a. Hautton-Fairness (CLAUDE.md, ADR-016):
+2. Feste Invarianten unabhängig von Golden-Werten – v. a. Hautton-Fairness (docs/GRUNDSAETZE.md, ADR-016):
    dunkle Hauttöne werden weder aufgehellt noch strenger geprüft als helle.
 """
 from __future__ import annotations

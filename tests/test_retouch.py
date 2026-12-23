@@ -1,6 +1,6 @@
 """SP-22/SP-20: Leichte Retusche (pipeline/retouch.py) + Retusche-Typ in Ausgabeprofilen und Export.
 
-Kern-Invariante (CLAUDE.md-Ethikregel): der Hautton bleibt – a*/b* der Haut unverändert, mittlere Helligkeit
+Kern-Invariante (Ethikregel, docs/GRUNDSAETZE.md): der Hautton bleibt – a*/b* der Haut unverändert, mittlere Helligkeit
 praktisch gleich, für helle und dunkle Haut gleich behandelt. Aufgehellt werden nur Augenweiß/Zähne, und nur wenn
 sie deutlich heller als die Haut der Person sind.
 """
