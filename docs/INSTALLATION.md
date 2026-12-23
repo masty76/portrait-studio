@@ -184,10 +184,60 @@ Weitere Härtung am Proxy (Login-Rate-Limit, Verwaltung nur intern, fail2ban/Cro
 
 ## Firewall
 
-- Am Server: Port 8000 **nur** vom Reverse-Proxy (und ggf. dem Admin-Netz) zulassen, sonst kann der Proxy umgangen
-  werden. Beispiel mit nftables bzw. der Proxmox-Firewall der VM/des Containers: eingehend TCP 8000 von der
-  Proxy-IP erlauben, alles andere eingehend verwerfen (SSH nach Bedarf).
-- Nach außen nur 443 (und 80 für Zertifikate) am Proxy freigeben.
+Grundregel: Aus dem Internet ist **nur der Reverse-Proxy** erreichbar. Der Dienst selbst (Port 8000) nimmt
+Verbindungen nur vom Proxy an – sonst ließe sich der Proxy mit seinen Schutzfunktionen (HTTPS, Rate-Limits,
+Zugriffslisten) umgehen, und die App sähe falsche Besucher-IPs.
+
+### Eingehend
+
+| Wo | Port | Von | Wofür | Pflicht |
+|---|---|---|---|---|
+| Reverse-Proxy | 443/TCP | Internet bzw. Nutzer | HTTPS zur App | ja |
+| Reverse-Proxy | 80/TCP | Internet | Let's-Encrypt-Prüfung (HTTP-01) und Umleitung auf HTTPS; entfällt bei DNS-01 oder eigenem Zertifikat | meist |
+| Portrait-Studio-Server | 8000/TCP (bzw. `--port`) | **nur** IP des Reverse-Proxys (ggf. Admin-Netz) | App (HTTP) | ja |
+| Portrait-Studio-Server | 22/TCP | nur Admin-Netz/VPN | SSH-Wartung | nach Bedarf |
+
+Alles andere eingehend verwerfen. Läuft der Proxy auf demselben Server, den Dienst mit `--host 127.0.0.1`
+installieren; dann ist Port 8000 von außen gar nicht erreichbar.
+
+### Ausgehend (vom Portrait-Studio-Server)
+
+Nur nötig, wenn ausgehender Verkehr gefiltert wird. Bei SMTP, Anbindungen und lokaler KI gilt der Port, der in
+den Einstellungen eingetragen ist; die Tabelle nennt die üblichen Werte.
+
+| Port | Ziel | Wofür | Wann |
+|---|---|---|---|
+| 53/UDP+TCP | DNS-Server | Namensauflösung | immer |
+| 123/UDP | NTP-Server | genaue Uhrzeit – **wichtig für 2FA-Codes** (TOTP) und Ablaufzeiten | immer |
+| 443/TCP | Debian-Spiegel, pypi.org, files.pythonhosted.org, github.com, raw.githubusercontent.com, objects.githubusercontent.com, release-assets.githubusercontent.com, resources.eulisa.europa.eu | Installation, Updates, Modell-Downloads | Installation/Update |
+| 80/TCP | Debian-Spiegel (falls nicht per HTTPS) | Systempakete | Installation/Update |
+| 443/TCP | api.openai.com | KI-Veredelung | nur wenn eingeschaltet |
+| 587/TCP (STARTTLS) oder 465/TCP (SSL) | SMTP-Server | Einladungen, Erinnerungen, Sicherheitsalarme | wenn E-Mail eingerichtet (Standard 587) |
+| 445/TCP | Dateiserver | Anbindung SMB | nur wenn eingerichtet |
+| 22/TCP | SFTP-Server | Anbindung SFTP | nur wenn eingerichtet |
+| 443/TCP (bzw. 80) | WebDAV-Server, Webhook-Ziel | Anbindungen WebDAV/Webhook | nur wenn eingerichtet |
+| 8188/TCP | eigener GPU-Rechner mit ComfyUI | lokale KI-Veredelung | nur wenn eingerichtet |
+
+Fremdsysteme, die Portraits **abholen** (Lese-API, öffentliche Bild-URLs), kommen wie Nutzer über den
+Reverse-Proxy (443) und brauchen keine eigene Freigabe.
+
+### Beispiel nftables (Server ohne eigenen Proxy)
+
+```nft
+table inet portrait {
+  chain input {
+    type filter hook input priority 0; policy drop;
+    ct state established,related accept
+    iif lo accept
+    ip saddr 192.0.2.15 tcp dport 8000 accept      # Reverse-Proxy
+    ip saddr 198.51.100.0/24 tcp dport 22 accept   # Admin-Netz (anpassen)
+    icmp type echo-request accept
+  }
+}
+```
+
+Auf Proxmox dasselbe über die Firewall der VM bzw. des Containers (Regel „IN ACCEPT, Quelle Proxy-IP,
+Port 8000“, Eingangsrichtlinie DROP).
 
 ## Erste Schritte nach der Installation
 

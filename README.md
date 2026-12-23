@@ -74,7 +74,7 @@ curl -fsSL https://raw.githubusercontent.com/masty76/portrait-studio/main/script
 Der Installer richtet Pakete, Dienstkonto, Python-Umgebung, Modelle, Schlüssel, das erste Admin-Konto und den
 systemd-Dienst ein und zeigt am Ende Adresse und Admin-Passwort. Danach einen HTTPS-Reverse-Proxy davor setzen
 und unter *Einstellungen → Allgemein → Sicherheit* prüfen, dass alles grün ist.
-Alle Optionen, Installation von Hand, Proxmox, Reverse-Proxy, Updates und Backups:
+Alle Optionen, Installation von Hand, Proxmox, Reverse-Proxy, **Firewall-Ports**, Updates und Backups:
 [`docs/INSTALLATION.md`](docs/INSTALLATION.md).
 
 ## Systemanforderungen

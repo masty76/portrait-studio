@@ -52,7 +52,8 @@ Beispiel: 500 Personen mit je einem Portrait und einer KI-Version ergeben etwa 2
 ## Netzwerk
 
 - Eingehend: Port des Dienstes (Standard 8000) **nur vom Reverse-Proxy**. Nach außen nur 443 (und 80 für
-  Let's Encrypt) am Proxy.
+  Let's Encrypt) am Proxy. Vollständige Port-Tabelle (ein- und ausgehend):
+  [`INSTALLATION.md` → Firewall](INSTALLATION.md#firewall).
 - **HTTPS ist Pflicht** für die Live-Kamera im Browser und für den Betrieb im Internet.
 - Ausgehend: bei der Installation PyPI, GitHub und die Modell-Downloads (GitHub, eu-LISA). Im Betrieb optional
   SMTP, OpenAI-API und die Ziele der Anbindungen (SMB/SFTP/WebDAV/Webhook).

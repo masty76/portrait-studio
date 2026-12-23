@@ -4,6 +4,8 @@ Alle nennenswerten Änderungen. Format angelehnt an [Keep a Changelog](https://k
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen: [docs/SPEC.md](docs/SPEC.md).
 
 ## [Unveröffentlicht]
+### Dokumentation
+- Firewall: vollständige Tabelle der ein- und ausgehenden Ports mit nftables-Beispiel (`docs/INSTALLATION.md#firewall`), verlinkt aus Hardware, Sicherheit und README.
 ### Geplant
 - SP-91 Freistellung im eigenen Prozess, SP-92 Kamera-Berechtigung ankündigen, SP-94 Hinweis „Handy senkrecht halten“, SP-84 EU-KI-Symbol (Q21), SP-87 Brillen-Spiegelung, SP-89 Microsoft-365-Profilfoto.
 

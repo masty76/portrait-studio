@@ -31,6 +31,7 @@ Stand: v1.23.0 (SP-95, 2026-12-23). Beispieladressen: Dienst 192.0.2.10:8000, Pr
    Admin-Konten zu Editor/inaktiv machen.
 2. **Port 8000 nur vom Proxy erreichbar.** Firewall des Servers (z. B. Proxmox-Firewall der VM/des Containers): eingehend TCP 8000 nur von der NPM-IP
    (z. B. 192.0.2.15) und ggf. dem Admin-Netz; alles andere verwerfen. Sonst umgeht jemand im LAN den Proxy.
+   Alle ein- und ausgehenden Ports: [`INSTALLATION.md` → Firewall](INSTALLATION.md#firewall).
 3. **NPM (Proxy Host portrait.example.org):** „Force SSL“, „HTTP/2“, „HSTS“ an; „Block Common Exploits“ an.
    Unter *Advanced* (Custom Nginx Configuration):
    ```nginx
