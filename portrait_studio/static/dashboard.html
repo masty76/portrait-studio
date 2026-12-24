@@ -6,8 +6,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+<meta name="theme-color" content="#181425">
+<link rel="manifest" href="/manifest.webmanifest">
 <title>Übersicht – Portrait-Studio</title>
-<link rel="stylesheet" href="/app.css?v=54">
+<link rel="stylesheet" href="/app.css?v=55">
 <style>
   .tiles { display:grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
   a.tile { display:block; padding: 16px 18px; text-decoration:none; color: var(--fg); }
@@ -44,7 +49,7 @@
   </div>
   <p class="muted" id="ai"></p>
 </main>
-<script src="/app.js?v=54"></script>
+<script src="/app.js?v=55"></script>
 <script>
 nav('dashboard.html');
 const pct = (a, b) => b ? Math.round(100 * a / b) : 0;

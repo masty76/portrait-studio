@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wordmark-dark.webp">
+    <img alt="Portrait Studio" src="docs/assets/wordmark-light.webp" width="440">
+  </picture>
+</p>
+
 # Portrait-Studio
 
 **Aus Handyfotos werden einheitliche Portraits** – gleicher Bildausschnitt, gerade ausgerichtet, ausgeglichene

@@ -6,11 +6,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+<meta name="theme-color" content="#181425">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Neues Portrait-Foto anfordern</title>
 <style>
-  :root { --bg:#0f172a; --card:#1e293b; --fg:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#4ade80; --err:#f87171; }
+  :root { --bg:#181425; --card:#241f36; --fg:#FFF4E8; --muted:#b3aac6; --accent:#FF5A36; /* SP-101 Markenfarben */ --ok:#4ade80; --err:#f87171; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--fg); }
   main { max-width: 520px; margin: 0 auto; padding: 16px; }
@@ -18,16 +22,18 @@
   p.hint { color: var(--muted); font-size: .95rem; }
   .card { background: var(--card); border-radius: 14px; padding: 16px; margin: 14px 0; }
   label { display:block; margin-top: 10px; color: var(--muted); font-size: .92rem; }
-  input { width:100%; padding:11px; border-radius:8px; background:#0b1220; color:var(--fg); border:1px solid #334155;
+  input { width:100%; padding:11px; border-radius:8px; background:#120f1c; color:var(--fg); border:1px solid #3a3350;
     font-size:1rem; margin-top:4px; }
   button { display:block; width:100%; padding:15px; border-radius:10px; border:0; font-size:1.05rem; font-weight:600;
-    background:var(--accent); color:#0b1220; cursor:pointer; margin-top:16px; }
+    background:var(--accent); color:#181425; cursor:pointer; margin-top:16px; }
   .or { text-align:center; color: var(--muted); margin: 14px 0 0; }
   .ok { color: var(--ok); } .err { color: var(--err); }
+  img.brandmark { display:block; width:36px; height:45px; margin: 14px 0 6px; }
 </style>
 </head>
 <body>
 <main>
+  <img class="brandmark" src="/brand/mark-coral.svg" alt="" width="36" height="45">
   <h1>Neues Portrait-Foto anfordern</h1>
   <p class="hint" id="intro">Du brauchst ein neues Foto für Ausweis, Teamseite oder Dokumentation? Gib deine Daten ein –
     du bekommst einen persönlichen Link, mit dem du das Foto direkt mit dem Handy aufnimmst.</p>

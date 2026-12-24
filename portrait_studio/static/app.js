@@ -104,7 +104,7 @@ async function nav(active) {
   const name = me.display_name || me.username;
   const initials = name.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('') || '?';
   const side = el('nav', { className: 'side', ariaLabel: 'Hauptnavigation' },
-    el('a', { className: 'brand', href: '/dashboard.html' }, el('span', { className: 'logo', textContent: 'PS' }), 'Portrait-Studio'),
+    el('a', { className: 'brand', href: '/dashboard.html' }, el('img', { src: '/brand/mark-coral.svg', alt: '', width: 26, height: 32 }), 'Portrait Studio'),
     el('div', { className: 'sec', textContent: 'Arbeitsbereich' }), ...visible.map(item),
     admin.length ? el('div', { className: 'sec', textContent: 'Verwaltung' }) : null, ...admin.map(item),
     conf.length ? el('div', { className: 'sec', textContent: 'Einstellungen' }) : null, ...conf.map(item),
@@ -116,7 +116,7 @@ async function nav(active) {
   const current = [...work, ...admin, ...conf, ['/profile.html', 'Profil', 'profile.html']].find(([, , page]) => page === active);
   const head = el('header', { className: 'mobile' },
     el('button', { type: 'button', ariaLabel: 'Menü öffnen', onclick: () => document.body.classList.toggle('menu-open') }, icon('menu')),
-    el('b', { textContent: 'Portrait-Studio' }), el('span', { className: 'title', textContent: current ? current[1] : '' }));
+    el('b', {}, el('img', { src: '/brand/mark-coral.svg', alt: '', width: 18, height: 22 }), 'Portrait Studio'), el('span', { className: 'title', textContent: current ? current[1] : '' }));
   document.body.classList.add('has-side');
   document.body.prepend(head, side);
   // Klick auf den abgedunkelten Bereich schließt das mobile Menü

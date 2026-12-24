@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen. Format angelehnt an [Keep a Changelog](https://k
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen: [docs/SPEC.md](docs/SPEC.md).
 
 ## [Unveröffentlicht]
+### Geplant
+- SP-91 Freistellung im eigenen Prozess, SP-92 Kamera-Berechtigung ankündigen, SP-94 Hinweis „Handy senkrecht halten“, SP-84 EU-KI-Symbol (Q21), SP-87 Brillen-Spiegelung, SP-89 Microsoft-365-Profilfoto, SP-100 Quellcode-Link (AGPL §13).
+
+## [1.25.0] – 2026-12-24
+### Neu
+- **Erscheinungsbild (SP-101)**: neues Logo in Seitenleiste, mobiler Kopfzeile, Anmeldung, Einladungs- und
+  Anforderungsseite; Markenfarben Koralle/Tinte/Creme (Akzent für Text und Schaltflächen abgedunkelt auf #C93A18,
+  damit der Kontrast WCAG AA erfüllt). Favicon (SVG + ICO), Homescreen-Icons (iOS/Android, maskable) und
+  Web-App-Manifest für angemeldete Seiten. Logo im README (hell/dunkel). Die Arbeitsfläche bleibt neutral grau,
+  damit Farben und Weißabgleich der Portraits unverfälscht beurteilt werden.
 ### Lizenz
 - Portrait-Studio steht ab jetzt unter der **GNU AGPL-3.0** (`LICENSE`, README „Lizenz“).
 - Neu öffentlich: `docs/GRUNDSAETZE.md` (Ethik-, Datenschutz- und Qualitätsregeln).
@@ -17,8 +27,6 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
   Ausnahme Sicherheitsfix bzw. ausdrücklicher Wunsch (`PS_PUSH_REASON`).
 ### Dokumentation
 - Firewall: vollständige Tabelle der ein- und ausgehenden Ports mit nftables-Beispiel (`docs/INSTALLATION.md#firewall`), verlinkt aus Hardware, Sicherheit und README.
-### Geplant
-- SP-91 Freistellung im eigenen Prozess, SP-92 Kamera-Berechtigung ankündigen, SP-94 Hinweis „Handy senkrecht halten“, SP-84 EU-KI-Symbol (Q21), SP-87 Brillen-Spiegelung, SP-89 Microsoft-365-Profilfoto.
 
 ## [1.24.0] – 2026-12-23
 ### Neu
@@ -316,7 +324,7 @@ Erste versionierte Ausgabe (Grundlage für das GitHub-Repository). Enthält alle
 - Betrieb: 8-GB-Grenze mit Speicherwächter in den Tests (SP-49); Spikes iGPU/NPU, leichte Modelle, OFIQ
   (SP-48, SP-50, SP-51).
 
-[Unveröffentlicht]: https://github.com/masty76/portrait-studio/compare/v1.4.1...HEAD
+[Unveröffentlicht]: https://github.com/masty76/portrait-studio/compare/v1.25.0...HEAD
 [1.4.1]: https://github.com/masty76/portrait-studio/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/masty76/portrait-studio/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/masty76/portrait-studio/compare/v1.3.0...v1.3.1

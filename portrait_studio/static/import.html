@@ -4,8 +4,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+<meta name="theme-color" content="#181425">
+<link rel="manifest" href="/manifest.webmanifest">
 <title>Bestandsfotos – Portrait-Studio</title>
-<link rel="stylesheet" href="/app.css?v=54">
+<link rel="stylesheet" href="/app.css?v=55">
 <style>
   table.preview td { padding: 4px 8px; }
 </style>
@@ -28,7 +33,7 @@
   </div>
 
 </main>
-<script src="/app.js?v=54"></script>
+<script src="/app.js?v=55"></script>
 <script>
 nav('import.html').then(me => {
   if (me.role !== 'admin') return say($('#denied'), 'err', 'Nur für Administration.');

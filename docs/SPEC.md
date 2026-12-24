@@ -1,6 +1,6 @@
 # Portrait-Studio – Anforderungsspezifikation
 
-Version der Spezifikation: **1.23** (gehört zu App-Version 1.23.x, Stand 2026-12-23).
+Version der Spezifikation: **1.25** (gehört zu App-Version 1.25.x, Stand 2026-12-24).
 Änderungen an Anforderungen werden hier gepflegt und im [CHANGELOG](../CHANGELOG.md) je App-Version vermerkt.
 Begründungen stehen als ADR in [DECISIONS.md](DECISIONS.md); die Grundsätze in [GRUNDSAETZE.md](GRUNDSAETZE.md).
 
@@ -163,9 +163,11 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | NF-05 | **Sicherheit:** Login mit Rate-Limit, 2FA, Rollen/Bereiche serverseitig geprüft, Geheimnisse verschlüsselt bzw. nur in `.env`, Einladungs-Token nur gehasht gespeichert |
 | NF-05b | **Internet-Betrieb (v1.23, SP-95):** CSP ohne Inline-Skripte, Sicherheits-Kopfzeilen, Body-/Pixelgrenzen, nur Fotoformate, Angriffserkennung mit IP-Sperre und Alarm, Passwort-Sperrliste, Sicherheits-Check; Anleitung `docs/SECURITY.md` |
 | NF-06 | **Qualitätssicherung:** `scripts/run-tests.sh` (Lint, Unit, API, Qualitätsmetriken) grün vor jedem Commit |
-| NF-08 | **Installation/Doku (v1.24, SP-96):** Installer für Debian/Ubuntu (curl oder Checkout, Update, Probelauf), öffentliche Doku (Handbuch, Installation, Hardware, Architektur, Tests, Lizenzen) |
+| NF-07b | **Installation/Doku (v1.24, SP-96):** Installer für Debian/Ubuntu (curl oder Checkout, Update, Probelauf), öffentliche Doku (Handbuch, Installation, Hardware, Architektur, Tests, Lizenzen) |
+| NF-07c | **Lizenz/Datenschutz-Doku (v1.25, SP-99):** AGPL-3.0, `docs/DATENSCHUTZ.md`, `docs/GRUNDSAETZE.md`; Entwicklungsunterlagen nicht im öffentlichen Repo – ✔ 1.25 |
 | NF-07 | **Betrieb:** systemd-Dienst, Port 8000, hinter Nginx Proxy Manager; Hintergrund-Scheduler für Erinnerungen, Löschungen, Anbindungen |
 | NF-08 | **Bedienbarkeit:** Handy-tauglich, Tastaturbedienung und Fokus-Ringe, Texte auf Deutsch |
+| NF-08b | **Erscheinungsbild (v1.25, SP-101):** Logo (Koralle/Tinte/Creme) in Navigation, Anmeldung, Einladung, README; Favicon, Touch-Icon, Web-App-Manifest; Akzentfarben erfüllen WCAG AA (Test `tests/test_branding.py`); Arbeitsfläche bleibt neutral grau (Farbbeurteilung der Portraits) – ✔ 1.25 |
 | NF-08a | **Barrierefreie Aufnahme:** Kamera-/Prüfhinweise als Statusmeldungen (WCAG 4.1.3), Live-Kamera-Ansagen gedrosselt, Fehler als Alarm, Schaltflächen ≥ 24 px (2.5.8) – ✔ 1.17 (SP-72) |
 
 ## 6. Ablauf (Soll)

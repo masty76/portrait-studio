@@ -7,8 +7,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+<meta name="theme-color" content="#181425">
+<link rel="manifest" href="/manifest.webmanifest">
 <title>Galerie – Portrait-Studio</title>
-<link rel="stylesheet" href="/app.css?v=54">
+<link rel="stylesheet" href="/app.css?v=55">
 <style>
   .ver { margin: 10px 0; padding: 12px; background: var(--sunken); border-radius: 10px; }
   .ver figure { margin: 0; } .ver figure img { border-radius: 8px; cursor: pointer; }
@@ -129,7 +134,7 @@
   <button id="d-exit" type="button" class="edit-only danger">🚪 Person ausgetreten – alle Bilder löschen</button>
 </dialog>
 
-<script src="/app.js?v=54"></script>
+<script src="/app.js?v=55"></script>
 <script>
 let items = [], selected = new Set(), current = null, isAdmin = false;
 const SRC = { studio: 'Studio', invite: 'Einladung', import: 'Bestandsfoto (Import)' };
