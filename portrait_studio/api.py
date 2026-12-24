@@ -1297,6 +1297,7 @@ def _remove_portrait(pid: str) -> None:
 
 # --- SP-65: Master + Versionen, KI-Versionen neu erzeugen (ADR-027) -------------------------------------------
 REGEN_JOBS: dict[str, dict] = {}       # Auftrags-ID -> Fortschritt (prozesslokal)
+REGEN_OWNER: dict[str, int] = {}       # Auftrags-ID -> Benutzer-ID (wer den Status sehen darf)
 _REGEN_LOCK = threading.Lock()         # höchstens EIN Auftrag gleichzeitig (Kosten, Reihenfolge)
 
 
@@ -1445,6 +1446,7 @@ def regen_start(body: RegenIn, user: User = Depends(require_editor)):
         raise HTTPException(409, "Es läuft bereits eine Neu-Erzeugung – bitte warten.")
     job = uuid.uuid4().hex[:12]
     REGEN_JOBS[job] = {"job": job, "total": len(todo), "done": 0, "ok": 0, "running": True, "results": []}
+    REGEN_OWNER[job] = user.id   # SP-97: Ergebnisse (mit Personennamen) nur für Auftraggeber/Admins
     threading.Thread(target=_run_regen, args=(job, todo, cfg, user.id), daemon=True).start()
     return REGEN_JOBS[job]
 
@@ -1480,9 +1482,9 @@ def _run_regen(job: str, todo: list[tuple[dict, str]], cfg, user_id: int) -> Non
 
 
 @app.get("/api/versions/regenerate/{job}")
-def regen_status(job: str, _user: User = Depends(require_editor)):
+def regen_status(job: str, user: User = Depends(require_editor)):
     st = REGEN_JOBS.get(job)
-    if st is None:
+    if st is None or not (user.is_admin or REGEN_OWNER.get(job) == user.id):
         raise HTTPException(404)
     return st
 
@@ -1737,7 +1739,8 @@ class DeclinedIn(BaseModel):
 @app.post("/api/persons/{pid}/declined")
 @audited("person.declined", lambda k, r: r["name"], lambda k, r: {"verzichtet": k["body"].declined, "avatar": r["avatar"]})
 def set_person_declined(pid: int, body: DeclinedIn, user: User = Depends(require_editor)):
-    """SP-45: "Kein Foto" vermerken (z. B. mündlich mitgeteilt) oder aufheben. Offene Links bleiben bestehen."""
+    """SP-45: "Kein Foto" vermerken (z. B. mündlich mitgeteilt) oder aufheben. Beim Vermerken werden offene
+    Einladungslinks der Person ungültig (keine Erinnerungen mehr); beim Aufheben bleibt alles, wie es ist."""
     con = _auth_con()
     p = persons.get(con, pid)
     if p is None or not (user.sees_all() or p["unit"] in user.units):

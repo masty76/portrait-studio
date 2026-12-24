@@ -74,7 +74,7 @@
 <script src="/app.js?v=55"></script>
 <script>
 nav('profile.html').then(me => {
-  $('#info').textContent = `Benutzername: ${me.username} · Rolle: ${me.role === 'admin' ? 'Admin' : 'Benutzer'} · letzte Anmeldung: ${fmtDate(me.last_login)}`;
+  $('#info').textContent = `Benutzername: ${me.username} · Rolle: ${ROLE[me.role] || me.role} · letzte Anmeldung: ${fmtDate(me.last_login)}`;
   $('#dn').value = me.display_name; $('#em').value = me.email; $('#un').value = me.username;
 });
 // --- SP-42c: Zwei-Faktor-Anmeldung ---

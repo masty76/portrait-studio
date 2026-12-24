@@ -143,3 +143,24 @@ def test_cli_add_list_passwd_delete(tmp_path, monkeypatch, capsys):
     assert users.main(["list"]) == 0 and "pat" in capsys.readouterr().out
     assert users.main(["delete", "pat"]) == 0
     assert users.main(["delete", "pat"]) == 1
+
+
+def test_cli_reset_2fa_disables_totp_ends_sessions_and_audits(tmp_path, monkeypatch, capsys):
+    """SP-97: Notfall-Reset, wenn der einzige Admin Handy und Wiederherstellungscodes verloren hat."""
+    from portrait_studio import audit
+    from scripts import users
+    db = tmp_path / "cli.db"
+    monkeypatch.setattr(users.settings, "auth_db", db)
+    con = auth.connect(db)
+    auth.add_user(con, "chef", "ein-langes-passwort-42", "admin")
+    uid = con.execute("SELECT id FROM users WHERE username = 'chef'").fetchone()[0]
+    con.execute("UPDATE users SET totp_secret = 'x', totp_enabled = 1, recovery_codes = '[\"a\"]' WHERE id = ?", (uid,))
+    con.commit()
+    auth.create_session(con, auth.authenticate(con, "chef", "ein-langes-passwort-42"), 1)
+    assert users.main(["reset-2fa", "chef"]) == 0
+    row = con.execute("SELECT totp_enabled, totp_secret, recovery_codes FROM users WHERE id = ?", (uid,)).fetchone()
+    assert tuple(row) == (0, "", "[]")
+    assert con.execute("SELECT COUNT(*) FROM sessions WHERE user_id = ?", (uid,)).fetchone()[0] == 0
+    assert con.execute("SELECT target FROM audit_log WHERE action = 'user.2fa_reset_cli'").fetchone()[0] == "chef"
+    assert "user.2fa_reset_cli" in audit.LABELS
+    assert users.main(["reset-2fa", "niemand"]) == 1

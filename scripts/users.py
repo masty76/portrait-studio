@@ -5,6 +5,9 @@ Aufruf (im Projektverzeichnis):
   .venv/bin/python -m scripts.users add <name> --password-stdin < datei
   .venv/bin/python -m scripts.users passwd <name>           # neues Zufallspasswort, beendet alle Sessions
   .venv/bin/python -m scripts.users list | disable <name> | enable <name> | delete <name>
+  .venv/bin/python -m scripts.users reset-2fa <name>        # SP-97: Notfall, wenn Handy UND Codes fehlen
+Der 2FA-Reset ist bewusst nur hier (Shell-Zugang zum Server = höchste Berechtigung) und nicht über das Web möglich;
+er schaltet die Zwei-Faktor-Anmeldung aus, löscht die Wiederherstellungscodes und beendet alle Sessions der Person.
 Passwörter werden nie gespeichert oder geloggt, nur ihr scrypt-Hash (portrait_studio/auth.py).
 """
 import argparse
@@ -30,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--password-stdin", action="store_true")
     p = sub.add_parser("passwd"); p.add_argument("name"); p.add_argument("--password-stdin", action="store_true")
     sub.add_parser("list")
-    for c in ("disable", "enable", "delete"):
+    for c in ("disable", "enable", "delete", "reset-2fa"):
         sub.add_parser(c).add_argument("name")
     args = ap.parse_args(argv)
     con = auth.connect(settings.auth_db)
@@ -61,6 +64,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd in ("disable", "enable"):
             auth.set_active(con, args.name, args.cmd == "enable")
             print(f"'{args.name}' {'entsperrt' if args.cmd == 'enable' else 'gesperrt (Sessions beendet)'}.")
+        elif args.cmd == "reset-2fa":
+            auth.reset_2fa(con, args.name)
+            print(f"Zwei-Faktor-Anmeldung für '{args.name}' zurückgesetzt, alle Sessions beendet. "
+                  "Bitte nach der Anmeldung im Profil neu einrichten.")
         elif args.cmd == "delete":
             auth.delete_user(con, args.name)
             print(f"'{args.name}' gelöscht.")

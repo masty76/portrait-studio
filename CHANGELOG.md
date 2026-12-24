@@ -14,6 +14,16 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
   damit der Kontrast WCAG AA erfüllt). Favicon (SVG + ICO), Homescreen-Icons (iOS/Android, maskable) und
   Web-App-Manifest für angemeldete Seiten. Logo im README (hell/dunkel). Die Arbeitsfläche bleibt neutral grau,
   damit Farben und Weißabgleich der Portraits unverfälscht beurteilt werden.
+- `scripts.users reset-2fa <name>`: Notfall-Reset der Zwei-Faktor-Anmeldung auf der Kommandozeile (z. B. einziger
+  Admin ohne Handy und Wiederherstellungscodes); beendet alle Sessions, wird im Protokoll vermerkt.
+### Sicherheit
+- Fortschritt einer KI-Neuerzeugung (enthält Personennamen) sehen nur noch das Konto, das sie gestartet hat, und
+  Admins (vorher jedes Bearbeitungskonto mit der Auftrags-ID).
+### Behoben
+- Profil zeigt die tatsächliche Rolle (Administration/Bearbeitung/Nur lesen) statt nur „Admin/Benutzer“.
+### Qualität
+- Neue Regressionstests: barrierefreie Anmeldung (WCAG 2.2 SC 3.3.8 – Passwortmanager, kein Einfüge-Verbot) und
+  kein Service Worker (keine Portraits im Browser-Speicher).
 ### Lizenz
 - Portrait-Studio steht ab jetzt unter der **GNU AGPL-3.0** (`LICENSE`, README „Lizenz“).
 - Neu öffentlich: `docs/GRUNDSAETZE.md` (Ethik-, Datenschutz- und Qualitätsregeln).

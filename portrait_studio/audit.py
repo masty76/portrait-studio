@@ -54,7 +54,7 @@ LABELS = {
     "user.create": "Konto angelegt", "user.update": "Konto geändert", "user.delete": "Konto gelöscht",
     "user.password_reset": "Passwort zurückgesetzt", "me.password": "Eigenes Passwort geändert",
     "me.logout_all": "Überall abgemeldet", "me.2fa_on": "2FA eingerichtet", "me.2fa_off": "2FA ausgeschaltet",
-    "user.2fa_reset": "2FA eines Kontos zurückgesetzt",
+    "user.2fa_reset": "2FA eines Kontos zurückgesetzt", "user.2fa_reset_cli": "2FA per Kommandozeile zurückgesetzt",
     "target.save": "Anbindung gespeichert", "target.delete": "Anbindung gelöscht",
     "target.sync_all": "Anbindung: alle übertragen",
     "apitoken.create": "API-Token erstellt", "apitoken.delete": "API-Token gelöscht",

@@ -182,6 +182,23 @@ def set_active(con: sqlite3.Connection, username: str, active: bool) -> None:
         raise KeyError(username)
 
 
+def reset_2fa(con: sqlite3.Connection, username: str) -> None:
+    """SP-97: Notfall-Reset der 2FA (nur Kommandozeile): TOTP aus, Wiederherstellungscodes weg, Sessions beendet.
+    Wird im Audit-Protokoll vermerkt, damit ein Reset nachvollziehbar bleibt."""
+    row = con.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
+    if row is None:
+        raise KeyError(username)
+    totp_disable(con, row[0])
+    with con:
+        con.execute("DELETE FROM sessions WHERE user_id = ?", (row[0],))
+    try:
+        from . import audit
+        audit.init(con)   # Tabelle anlegen, falls die Kommandozeile vor dem ersten Dienststart läuft
+        audit.log(con, "user.2fa_reset_cli", None, "Kommandozeile", username)
+    except Exception:  # noqa: BLE001 – Protokoll darf den Notfall-Reset nicht verhindern
+        pass
+
+
 def delete_user(con: sqlite3.Connection, username: str) -> None:
     with con:
         if not con.execute("DELETE FROM users WHERE username = ?", (username,)).rowcount:

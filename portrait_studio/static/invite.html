@@ -133,6 +133,9 @@
     <form id="review" class="consent" hidden>
       <h2>Bist du mit diesem Bild einverstanden?</h2>
       <div id="consent-box">
+        <!-- SP-97: Einwilligung durch Vertretung – derzeit bewusst nie sichtbar: abgefragt wird nur bei Mitarbeitenden
+             (Q9: Bewohnende vertraglich geregelt). Die API kann es weiterhin (consent_by="representative"), falls
+             eine Gruppe mit Vertretung künftig wieder eine Einwilligung braucht. -->
         <div id="by-box" hidden>
           <label><input type="radio" name="by" value="self" checked> Ich willige selbst ein</label>
           <label><input type="radio" name="by" value="representative"> Ich willige als vertretungsberechtigte Person ein</label>

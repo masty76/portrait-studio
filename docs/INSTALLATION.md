@@ -311,7 +311,7 @@ und getrennt vom Server aufbewahren. Wiederherstellen: Dienst stoppen, `data/` u
 | Alle Nutzer haben dieselbe IP im Audit-Log | Reverse-Proxy unter Einstellungen → Allgemein eintragen |
 | „Zugriff vorübergehend gesperrt“ | Angriffserkennung; Admin entsperrt unter Einstellungen → Allgemein → Sicherheit |
 | BiRefNet eingestellt, isnet rechnet | Speicherbremse: zu wenig freier RAM (Anzeige in Einstellungen → Fotoprüfung) |
-| Passwort/2FA verloren | anderer Admin setzt zurück (Benutzer), sonst `.venv/bin/python -m scripts.users passwd <name>` als Dienstkonto |
+| Passwort/2FA verloren | anderer Admin setzt zurück (Benutzer), sonst als Dienstkonto: Passwort `.venv/bin/python -m scripts.users passwd <name>`, Zwei-Faktor `.venv/bin/python -m scripts.users reset-2fa <name>` (danach im Profil neu einrichten) |
 
 Gesundheitscheck für Monitoring: `GET /healthz` (Version, eingestelltes und tatsächlich genutztes Modell).
 Sicherheitsereignisse im Journal haben die Form `SECURITY action=… ip=…`.
