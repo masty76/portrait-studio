@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#181425">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Profil – Portrait-Studio</title>
-<link rel="stylesheet" href="/app.css?v=55">
+<link rel="stylesheet" href="/app.css?v=56">
 </head>
 <body>
 <main>
@@ -71,7 +71,7 @@
     <button id="all" class="secondary" type="button">Überall abmelden</button>
   </div>
 </main>
-<script src="/app.js?v=55"></script>
+<script src="/app.js?v=56"></script>
 <script>
 nav('profile.html').then(me => {
   $('#info').textContent = `Benutzername: ${me.username} · Rolle: ${ROLE[me.role] || me.role} · letzte Anmeldung: ${fmtDate(me.last_login)}`;

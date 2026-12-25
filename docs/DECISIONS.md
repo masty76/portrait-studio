@@ -355,4 +355,4 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   (MIT/BSD/Apache-2.0/LGPL-2.1) sind verträglich. Entwicklungsunterlagen liegen in einem getrennten, privaten
   Repository; die öffentlichen Regeln stehen in `docs/GRUNDSAETZE.md`.
 - Folgen: Beiträge Dritter stehen ebenfalls unter AGPL-3.0. Betreiber geänderter Fassungen müssen ihren Quellcode
-  anbieten (geplant: Link „Quellcode“ in der Oberfläche).
+  anbieten – dafür seit v1.26 Link „Quellcode (AGPL-3.0)“ in der Oberfläche, Ziel einstellbar (SP-100).

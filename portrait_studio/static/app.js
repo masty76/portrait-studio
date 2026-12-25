@@ -109,6 +109,8 @@ async function nav(active) {
     admin.length ? el('div', { className: 'sec', textContent: 'Verwaltung' }) : null, ...admin.map(item),
     conf.length ? el('div', { className: 'sec', textContent: 'Einstellungen' }) : null, ...conf.map(item),
     el('div', { className: 'grow' }),
+    // SP-100 AGPL §13: Quellcode-Angebot für alle, die die App über das Netzwerk benutzen
+    el('a', { className: 'src', href: '/source', target: '_blank', rel: 'noopener', textContent: 'Quellcode (AGPL-3.0)' }),
     el('div', { className: 'me' }, el('span', { className: 'avatar', textContent: initials }),
       el('div', { className: 'who' }, el('span', { textContent: name }), el('small', { textContent: (ROLE[me.role] || me.role) + (me.version ? ' · v' + me.version : '') })),
       el('a', { href: '/profile.html', title: 'Profil', ariaLabel: 'Profil', id: 'nav-profile', className: active === 'profile.html' ? 'on' : '' }, icon('profile')),

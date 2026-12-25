@@ -27,6 +27,7 @@
   button:disabled { opacity: .6; }
   .err { color: var(--err); min-height: 1.2em; }
   img.brandmark { display:block; width:36px; height:45px; margin: 14px 0 6px; }
+  p.src { text-align:center; font-size:.75rem; margin:18px 0; } p.src a { color: var(--muted); }
 </style>
 </head>
 <body>
@@ -50,6 +51,7 @@
     <p id="msg2" class="err" role="alert"></p>
   </form>
 </main>
+<p class="src"><a href="/source" target="_blank" rel="noopener">Quellcode (AGPL-3.0)</a></p>
 <script>
 const $ = (s) => document.querySelector(s);
 let ticket = null;

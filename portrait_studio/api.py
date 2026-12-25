@@ -537,6 +537,15 @@ def healthz():
             "openai": ai_provider.available(_ai_cfg())}
 
 
+@app.get("/source", include_in_schema=False)
+def source():
+    """SP-100 (AGPL §13): öffentlicher Link „Quellcode“ – leitet auf das in den Einstellungen hinterlegte
+    Repository weiter (Vorgabe: öffentliches Projekt-Repository). Ohne Anmeldung, da auch Eingeladene die App
+    über das Netzwerk benutzen. Ziel ist nur durch Admins änderbar und auf http(s) geprüft (kein offener Redirect)."""
+    url = (appsettings.get(_auth_con(), "source_url") or "").strip() or appsettings.SOURCE_URL_DEFAULT
+    return RedirectResponse(url, status_code=302)
+
+
 class LoginIn(BaseModel):
     username: str
     password: str
@@ -3079,6 +3088,8 @@ def put_settings(body: dict, _admin: User = Depends(require_admin)):
         value = "" if value is None else str(value).strip()
         if key == "external_url" and value and not re.fullmatch(r"https?://[\w.-]+(:\d+)?(/[\w./-]*)?", value):
             raise HTTPException(400, "Externe Adresse bitte als https://name.domain angeben.")
+        if key == "source_url" and value and not re.fullmatch(r"https?://[\w.-]+(:\d+)?(/[\w./~%+-]*)?", value):
+            raise HTTPException(400, "Quellcode-Adresse bitte als https://… angeben (z. B. Link zum eigenen Repository).")
         if key == "trusted_proxies" and value and not all(
                 re.fullmatch(r"[0-9a-fA-F:.]+", h.strip()) for h in value.split(",")):
             raise HTTPException(400, "Proxy-Adressen: IP-Adressen, mit Komma getrennt.")

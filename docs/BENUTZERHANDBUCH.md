@@ -666,6 +666,7 @@ ein leeres Geheimnis-Feld bedeutet „unverändert“.
 | Einstellung | Bedeutung | Standard |
 |---|---|---|
 | Externe Adresse | Basisadresse für Links in Mails und WhatsApp, z. B. `https://portrait.example.org` | leer |
+| Quellcode-Link | Ziel des Links „Quellcode (AGPL-3.0)“. Nur ändern, wenn ihr den Code angepasst habt – dann euer eigenes Repository (AGPL §13) | Projekt-Repository |
 | Vertrauenswürdige Reverse-Proxys | IP-Adressen des vorgeschalteten Proxys (Komma-getrennt). Nötig, damit Sperren und Rate-Limits die echte Besucher-IP sehen. Unbekannte Proxys werden darunter als Warnung angezeigt. | aus der Server-Konfiguration |
 | Zwei-Faktor-Anmeldung für Admins | *freiwillig* oder *vorgeschrieben* | freiwillig |
 | Nachfrist nach Austritt (Tage) | danach werden Person und Portraits gelöscht | 30 |

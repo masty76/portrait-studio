@@ -13,7 +13,7 @@
 <meta name="theme-color" content="#181425">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Einstellungen – Portrait-Studio</title>
-<link rel="stylesheet" href="/app.css?v=55">
+<link rel="stylesheet" href="/app.css?v=56">
 <style>
   .bgs { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
   .bg { background:var(--sunken); border:2px solid transparent; border-radius:12px; overflow:hidden; }
@@ -44,6 +44,8 @@
     <h2>Allgemein</h2>
     <label for="external_url">Externe Adresse (für Links in Mails/WhatsApp)</label>
     <input type="text" id="external_url" data-key="external_url" placeholder="https://portrait.example.org">
+    <label for="source_url">Quellcode-Link (AGPL-3.0; nur ändern, wenn ihr den Code angepasst habt – dann euer Repository)</label>
+    <input type="text" id="source_url" data-key="source_url" placeholder="https://github.com/masty76/portrait-studio">
     <label for="trusted_proxies">Vertrauenswürdige Reverse-Proxys (NPM), IP-Adressen mit Komma</label>
     <input type="text" id="trusted_proxies" data-key="trusted_proxies" placeholder="z. B. 192.0.2.10">
     <label for="require_2fa_admin">Zwei-Faktor-Anmeldung für Admins</label>
@@ -419,7 +421,7 @@
     <div id="up-msg"></div>
   </form>
 </main>
-<script src="/app.js?v=55"></script>
+<script src="/app.js?v=56"></script>
 <script>
 // 1.3: Einstellungen in Bereiche geteilt – jeder Bereich ist ein eigener Menüpunkt (settings.html?s=<bereich>)
 const SECTIONS = {

@@ -148,6 +148,8 @@ Portrait-Studio ist freie Software unter der **GNU Affero General Public License
 siehe [`LICENSE`](LICENSE). Kurz: Nutzung, Änderung und Weitergabe sind erlaubt. Wer eine **geänderte** Fassung
 weitergibt oder Dritten über das Netz zur Nutzung anbietet, muss deren Quellcode unter derselben Lizenz zugänglich
 machen (AGPL §13). Es gibt keine Gewährleistung.
+Die Oberfläche zeigt dafür überall den Link „Quellcode (AGPL-3.0)“; wer den Code anpasst, trägt unter
+Einstellungen → Allgemein → „Quellcode-Link“ das eigene Repository ein.
 
 Lizenzen der verwendeten Bibliotheken, Modelle und Testbilder: [`THIRD_PARTY.md`](THIRD_PARTY.md) – sie gelten
 unabhängig davon und sind mit der AGPL-3.0 vereinbar.

@@ -50,6 +50,8 @@ nav.side a.item.on { background: var(--side-on); color:#fff; font-weight:600; }
 nav.side a.item.on svg { opacity: 1; }
 nav.side a.item .badge { margin-left:auto; }
 nav.side .grow { flex: 1; }
+nav.side a.src { color: var(--side-muted); font-size:.75rem; padding:4px 6px; text-decoration:underline; }
+nav.side a.src:hover { color:#fff; }
 nav.side .me { border-top: 1px solid #2c2640; margin-top: 12px; padding: 12px 6px 0; display:flex; align-items:center; gap:10px; }
 nav.side .me .avatar { background:#2c2640; color:var(--brand-cream); width:32px; height:32px; font-size:.8rem; }
 nav.side .me .who { flex:1; min-width:0; font-size:.85rem; color:#e2e8f0; }

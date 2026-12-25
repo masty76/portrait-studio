@@ -31,6 +31,8 @@ SEG_MODELS: dict[str, str] = {
     "isnet-general-use": "Tempo (isnet, ca. 1 s, ~1.4 GB)",
 }
 
+SOURCE_URL_DEFAULT = "https://github.com/masty76/portrait-studio"
+
 DEFAULTS: dict[str, str] = {
     "seg_model": "",               # SP-54: leer = config.seg_model (.env PS_SEG_MODEL)
     # SP-33 Bild-KI: leer = Werte aus .env (PS_OPENAI_ENABLED, OPENAI_API_KEY, PS_OPENAI_IMAGE_MODEL)
@@ -44,6 +46,9 @@ DEFAULTS: dict[str, str] = {
     "local_ai_timeout": "",
     "ai_model": "",
     "external_url": "",            # z. B. https://portrait.example.org – für Links in Mails/WhatsApp
+    # SP-100 AGPL §13: wohin „Quellcode (AGPL-3.0)“ führt; leer = SOURCE_URL_DEFAULT. Wer den Code ändert, trägt
+    # hier das eigene Repository ein (Pflicht nach AGPL §13 für Nutzer über das Netzwerk).
+    "source_url": "",
     "trusted_proxies": "",         # leer -> config.trusted_proxies
     "prompt_mitarbeitende": PROMPT_STAFF,
     "prompt_bewohnende": PROMPT_RESIDENTS,

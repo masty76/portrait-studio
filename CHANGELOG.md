@@ -5,7 +5,13 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 
 ## [Unveröffentlicht]
 ### Geplant
-- SP-91 Freistellung im eigenen Prozess, SP-92 Kamera-Berechtigung ankündigen, SP-94 Hinweis „Handy senkrecht halten“, SP-84 EU-KI-Symbol (Q21), SP-87 Brillen-Spiegelung, SP-89 Microsoft-365-Profilfoto, SP-100 Quellcode-Link (AGPL §13).
+- SP-91 Freistellung im eigenen Prozess, SP-92 Kamera-Berechtigung ankündigen, SP-94 Hinweis „Handy senkrecht halten“, SP-84 EU-KI-Symbol (Q21), SP-87 Brillen-Spiegelung, SP-89 Microsoft-365-Profilfoto.
+
+## [1.26.0] – 2026-12-25
+### Neu
+- **Quellcode-Link (SP-100, AGPL §13)**: „Quellcode (AGPL-3.0)“ in der Seitenleiste sowie auf Anmelde-, Einladungs-
+  und Anfrageseite. Der Link führt über `/source` (ohne Anmeldung) zum Projekt-Repository; wer den Code anpasst,
+  trägt unter Einstellungen → Allgemein → „Quellcode-Link“ das eigene Repository ein (nur http/https).
 
 ## [1.25.0] – 2026-12-24
 ### Neu
