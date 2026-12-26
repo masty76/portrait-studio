@@ -35,7 +35,7 @@ def ask(**body):
 
 
 def test_off_by_default(env):
-    assert TestClient(api.app).get("/api/self-service").json() == {"enabled": False}
+    assert TestClient(api.app).get("/api/self-service").json()["enabled"] is False
     assert ask(number="4711", last_name="Muster").status_code == 404
     assert TestClient(api.app).get("/neu").status_code == 200
 

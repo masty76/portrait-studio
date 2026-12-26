@@ -7,6 +7,7 @@ Geheimnisse nie zurück, nur "gesetzt ja/nein" (write-only).
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 
 SCHEMA = "CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
@@ -49,6 +50,8 @@ DEFAULTS: dict[str, str] = {
     # SP-100 AGPL §13: wohin „Quellcode (AGPL-3.0)“ führt; leer = SOURCE_URL_DEFAULT. Wer den Code ändert, trägt
     # hier das eigene Repository ein (Pflicht nach AGPL §13 für Nutzer über das Netzwerk).
     "source_url": "",
+    # SP-58a: Name der Organisation – auf Einladungs-/Anfrageseite und als {organisation} in Nachrichten
+    "org_name": "",
     "trusted_proxies": "",         # leer -> config.trusted_proxies
     "prompt_mitarbeitende": PROMPT_STAFF,
     "prompt_bewohnende": PROMPT_RESIDENTS,
@@ -127,6 +130,16 @@ PROVIDERS = {"openai": "OpenAI (gpt-image)",
              "comfyui-qwen": "Lokal: Qwen-Image-Edit (ComfyUI) – vorbereitet",
              "comfyui-flux": "Lokal: FLUX.1 Kontext (ComfyUI) – vorbereitet"}
 LOCAL_WORKFLOW_KEY = {"comfyui-qwen": "local_ai_workflow_qwen", "comfyui-flux": "local_ai_workflow_flux"}
+
+
+def org_name(con: sqlite3.Connection) -> str:
+    """SP-58a: Organisationsname (leer = keiner). Für Gäste sichtbar – daher nur dieser eine Text, nichts Internes."""
+    return (get(con, "org_name") or "").strip()
+
+
+def fill(template: str, values: dict[str, str], keys: tuple[str, ...]) -> str:
+    """Nur bekannte Platzhalter ersetzen (andere geschweifte Klammern bleiben stehen, kein format()-Risiko)."""
+    return re.sub(r"\{(" + "|".join(map(re.escape, keys)) + r")\}", lambda m: values.get(m.group(1), ""), template)
 
 
 def init(con: sqlite3.Connection) -> None:

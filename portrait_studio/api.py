@@ -1030,6 +1030,7 @@ def invite_info(g: _Guest = Depends(open_invite)):
             "has_draft": (g.draft / "meta.json").exists(), "consent_required": _consent_required(g.invite.group),
             "consent_text": _consent_text(g.invite.group)[1],
             "ai": ai_provider.available(_ai_cfg()),  # ADR-014: Hinweis auf KI-Bearbeitung anzeigen
+            "org": appsettings.org_name(_auth_con()),  # SP-58a: wer einlädt
             "styling": [ln.strip() for ln in (appsettings.get(_auth_con(), "styling_hints") or "").splitlines()
                         if ln.strip() not in ("", "-")][:12]}  # SP-24 ("-" = keine)
 
@@ -1966,8 +1967,9 @@ class SendIn(BaseModel):
 
 
 def _fill(template: str, values: dict[str, str]) -> str:
-    """Nur bekannte Platzhalter ersetzen (andere geschweifte Klammern bleiben stehen, kein format()-Risiko)."""
-    return re.sub(r"\{(name|link|gueltig_bis|grund)\}", lambda m: values.get(m.group(1), ""), template)
+    """Nur bekannte Platzhalter ersetzen; {organisation} kommt aus den Einstellungen (SP-58a)."""
+    values = {"organisation": appsettings.org_name(_auth_con()), **values}
+    return appsettings.fill(template, values, ("name", "link", "gueltig_bis", "grund", "organisation"))
 
 
 @app.post("/api/persons/invite")
@@ -3088,6 +3090,8 @@ def put_settings(body: dict, _admin: User = Depends(require_admin)):
         value = "" if value is None else str(value).strip()
         if key == "external_url" and value and not re.fullmatch(r"https?://[\w.-]+(:\d+)?(/[\w./-]*)?", value):
             raise HTTPException(400, "Externe Adresse bitte als https://name.domain angeben.")
+        if key == "org_name" and (len(value) > 80 or any(ch in value for ch in "\r\n<>")):
+            raise HTTPException(400, "Organisationsname: höchstens 80 Zeichen, eine Zeile, ohne < >.")
         if key == "source_url" and value and not re.fullmatch(r"https?://[\w.-]+(:\d+)?(/[\w./~%+-]*)?", value):
             raise HTTPException(400, "Quellcode-Adresse bitte als https://… angeben (z. B. Link zum eigenen Repository).")
         if key == "trusted_proxies" and value and not all(
@@ -3383,7 +3387,7 @@ def _self_mode() -> str:
 
 @app.get("/api/self-service")
 def self_service_info():
-    return {"enabled": _self_mode() != "0"}
+    return {"enabled": _self_mode() != "0", "org": appsettings.org_name(_auth_con())}
 
 
 @app.post("/api/self-service/request")

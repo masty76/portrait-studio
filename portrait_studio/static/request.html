@@ -29,6 +29,7 @@
   .or { text-align:center; color: var(--muted); margin: 14px 0 0; }
   .ok { color: var(--ok); } .err { color: var(--err); }
   img.brandmark { display:block; width:36px; height:45px; margin: 14px 0 6px; }
+  p.org { margin:-6px 0 12px; font-weight:600; color: var(--muted); }
   p.src { text-align:center; font-size:.75rem; margin:18px 0; } p.src a { color: var(--muted); }
 </style>
 </head>
@@ -36,6 +37,7 @@
 <main>
   <img class="brandmark" src="/brand/mark-coral.svg" alt="" width="36" height="45">
   <h1>Neues Portrait-Foto anfordern</h1>
+  <p id="org" class="org" hidden></p>
   <p class="hint" id="intro">Du brauchst ein neues Foto für Ausweis, Teamseite oder Dokumentation? Gib deine Daten ein –
     du bekommst einen persönlichen Link, mit dem du das Foto direkt mit dem Handy aufnimmst.</p>
   <form class="card" id="f" hidden>
@@ -54,6 +56,7 @@ function say(cls, text) { $('#msg').className = cls; $('#msg').textContent = tex
 (async () => {
   const r = await fetch('/api/self-service', { cache: 'no-store' });
   const j = await r.json().catch(() => ({}));
+  if (j.org) { $('#org').textContent = j.org; $('#org').hidden = false; }  // SP-58a
   if (!j.enabled) { $('#intro').textContent = 'Diese Funktion ist zurzeit nicht verfügbar. Bitte wende dich an die Verwaltung.'; return; }
   $('#f').hidden = false;
 })();

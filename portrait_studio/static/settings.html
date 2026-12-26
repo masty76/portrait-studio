@@ -44,6 +44,8 @@
     <h2>Allgemein</h2>
     <label for="external_url">Externe Adresse (für Links in Mails/WhatsApp)</label>
     <input type="text" id="external_url" data-key="external_url" placeholder="https://portrait.example.org">
+    <label for="org_name">Name der Organisation (auf Einladungs-/Anfrageseite und als {organisation} in Nachrichten)</label>
+    <input type="text" id="org_name" data-key="org_name" maxlength="80" placeholder="z. B. Pflegezentrum Beispiel">
     <label for="source_url">Quellcode-Link (AGPL-3.0; nur ändern, wenn ihr den Code angepasst habt – dann euer Repository)</label>
     <input type="text" id="source_url" data-key="source_url" placeholder="https://github.com/masty76/portrait-studio">
     <label for="trusted_proxies">Vertrauenswürdige Reverse-Proxys (NPM), IP-Adressen mit Komma</label>
@@ -198,7 +200,7 @@
       <div><label for="reminder_max">Höchstens</label><input type="text" id="reminder_max" data-key="reminder_max" inputmode="numeric"></div>
     </div>
     <label for="reminder_subject">Betreff</label><input type="text" id="reminder_subject" data-key="reminder_subject">
-    <label for="reminder_body">Text (Platzhalter {name} {link} {gueltig_bis})</label>
+    <label for="reminder_body">Text (Platzhalter {name} {link} {gueltig_bis} {organisation})</label>
     <textarea id="reminder_body" data-key="reminder_body" style="min-height:150px"></textarea>
     <button type="button" class="reset" data-reset="reminder_body">↺ Standard einsetzen</button>
     <h2 style="margin-top:18px">Foto veraltet</h2>
@@ -219,7 +221,7 @@
 
   <form class="card cfg" id="tpl" hidden>
     <h2>Nachrichtenvorlagen für Einladungen</h2>
-    <p class="muted">Platzhalter: <code>{name}</code> <code>{link}</code> (Pflicht) <code>{gueltig_bis}</code></p>
+    <p class="muted">Platzhalter: <code>{name}</code> <code>{link}</code> (Pflicht) <code>{gueltig_bis}</code> <code>{organisation}</code></p>
     <label for="mail_subject">E-Mail-Betreff</label><input type="text" id="mail_subject" data-key="mail_subject">
     <label for="mail_body">E-Mail-Text</label><textarea id="mail_body" data-key="mail_body" style="min-height:170px"></textarea>
     <button type="button" class="reset" data-reset="mail_body">↺ Standard einsetzen</button>

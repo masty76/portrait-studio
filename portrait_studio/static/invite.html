@@ -67,6 +67,7 @@
   .primary .todo { font-size:1.05rem; color:var(--fg); }
   details.more { margin:6px 0; color:var(--muted); }
   img.brandmark { display:block; width:36px; height:45px; margin: 14px 0 6px; }
+  p.org { margin:-6px 0 12px; font-weight:600; color: var(--muted); }
   p.src { text-align:center; font-size:.75rem; margin:18px 0; } p.src a { color: var(--muted); }
 </style>
 </head>
@@ -74,6 +75,7 @@
 <main>
   <img class="brandmark" src="/brand/mark-coral.svg" alt="" width="36" height="45">
   <h1 id="title">Portrait-Foto</h1>
+  <p id="org" class="org" hidden></p>
   <p id="intro" class="hint">Link wird geprüft …</p>
 
   <!-- Schritt 1: Aufnahme -->
@@ -207,6 +209,7 @@ async function init() {
   try {
     const j = await api('/api/invite');
     $('#title').textContent = `Portrait-Foto für ${j.person}`;
+    if (j.org) { $('#org').textContent = `Einladung von ${j.org}`; $('#org').hidden = false; }  // SP-58a (textContent: sicher)
     $('#intro').textContent = 'Mach ein Foto. Danach siehst du das fertige Portrait und entscheidest, ob du es ' +
       'übernehmen oder eine neue Aufnahme machen möchtest.' +
       // ADR-014: Transparenz – das Foto wird (ohne Namen) von einem KI-Dienst nachbearbeitet

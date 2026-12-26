@@ -666,6 +666,7 @@ ein leeres Geheimnis-Feld bedeutet „unverändert“.
 | Einstellung | Bedeutung | Standard |
 |---|---|---|
 | Externe Adresse | Basisadresse für Links in Mails und WhatsApp, z. B. `https://portrait.example.org` | leer |
+| Name der Organisation | Erscheint auf Einladungs- und Anfrageseite („Einladung von …“) und als `{organisation}` in Nachrichtenvorlagen | leer |
 | Quellcode-Link | Ziel des Links „Quellcode (AGPL-3.0)“. Nur ändern, wenn ihr den Code angepasst habt – dann euer eigenes Repository (AGPL §13) | Projekt-Repository |
 | Vertrauenswürdige Reverse-Proxys | IP-Adressen des vorgeschalteten Proxys (Komma-getrennt). Nötig, damit Sperren und Rate-Limits die echte Besucher-IP sehen. Unbekannte Proxys werden darunter als Warnung angezeigt. | aus der Server-Konfiguration |
 | Zwei-Faktor-Anmeldung für Admins | *freiwillig* oder *vorgeschrieben* | freiwillig |
@@ -720,7 +721,7 @@ mit Admin-Key die berechneten Kosten; *Letzte Aufrufe* mit Zeit, Modell, Gruppe,
 | SMTP-Server, Port, Verschlüsselung (STARTTLS/587, SSL/TLS/465, keine – nur intern), Benutzer, Passwort, Absenderadresse | Port 587, STARTTLS |
 | *Testmail senden* an eine beliebige Adresse | – |
 | E-Mail-Betreff der Einladung | „Dein Portrait-Foto“ |
-| E-Mail-Text und WhatsApp-Text der Einladung (Platzhalter `{name}`, `{link}` Pflicht, `{gueltig_bis}`) | mitgelieferter Text |
+| E-Mail-Text und WhatsApp-Text der Einladung (Platzhalter `{name}`, `{link}` Pflicht, `{gueltig_bis}`, `{organisation}`) | mitgelieferter Text |
 | Neues Foto anfordern (Self-Service, Seite `/neu`) | aus |
 | Styling-Hinweise auf der Aufnahmeseite (eine Zeile = ein Hinweis; nur „-“ = keine; leer = Standard) | vier Hinweise zu Kleidung, Brille/Kopfbedeckung, Haaren |
 | Freigabe von Einladungsfotos je Gruppe: *erst nach Freigabe exportierbar* oder *sofort freigegeben* | erst nach Freigabe (beide Gruppen) |
@@ -734,7 +735,7 @@ mit Admin-Key die berechneten Kosten; *Letzte Aufrufe* mit Zeit, Modell, Gruppe,
 | Erste Erinnerung nach (Tagen) | 3 |
 | Danach alle (Tage) | 4 |
 | Höchstens | 3 |
-| Betreff und Text der Erinnerung (Platzhalter `{name}`, `{link}`, `{gueltig_bis}`) | mitgelieferter Text |
+| Betreff und Text der Erinnerung (Platzhalter `{name}`, `{link}`, `{gueltig_bis}`, `{organisation}`) | mitgelieferter Text |
 | Foto veraltet nach (Monaten, 0 = nie) – Bewohnende | 12 |
 | Foto veraltet nach (Monaten, 0 = nie) – Mitarbeitende | 60 |
 | Wöchentliche Liste „Foto veraltet“ an Admins (mit E-Mail im Profil) | ja |
@@ -990,6 +991,7 @@ Das PDF mit 100 % / „Tatsächliche Größe“ drucken, nicht „an Seite anpas
 | `{name}` | Name der Person | Einladung, Erinnerung, Ablehnung |
 | `{link}` | persönlicher Aufnahme-Link (Pflicht) | Einladung, Erinnerung, Ablehnung |
 | `{gueltig_bis}` | Ablaufdatum des Links | Einladung, Erinnerung, Ablehnung |
+| `{organisation}` | Name der Organisation aus Einstellungen → Allgemein (leer, wenn nicht eingetragen) | Einladung, Erinnerung, Ablehnung |
 | `{grund}` | Ablehnungsgrund | nur Ablehnung |
 
 ### Platzhalter im Dateinamen (Ausgabeprofile)

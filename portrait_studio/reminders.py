@@ -9,7 +9,6 @@ Personen ohne E-Mail (nur WhatsApp) werden nicht automatisch erinnert, sondern i
 """
 from __future__ import annotations
 
-import re
 import sqlite3
 import time
 
@@ -55,7 +54,7 @@ def due_person_ids(con: sqlite3.Connection, now: float | None = None, without_em
 
 
 def _fill(template: str, values: dict[str, str]) -> str:
-    return re.sub(r"\{(name|link|gueltig_bis)\}", lambda m: values.get(m.group(1), ""), template)
+    return appsettings.fill(template, values, ("name", "link", "gueltig_bis", "organisation"))
 
 
 def run(con: sqlite3.Connection, now: float, secret_key: str | None, invite_days: float, background: str) -> dict:
@@ -78,7 +77,7 @@ def run(con: sqlite3.Connection, now: float, secret_key: str | None, invite_days
     for inv, p in due:
         token, new = invites.create(con, inv.created_by, p["name"], p["group"], background, invite_days, p["id"],
                                     reminders_sent=inv.reminders_sent + 1, now=now)
-        values = {"name": p["name"], "link": f"{base}/e#{token}",
+        values = {"name": p["name"], "link": f"{base}/e#{token}", "organisation": appsettings.org_name(con),
                   "gueltig_bis": time.strftime("%d.%m.%Y", time.localtime(new.expires))}
         msgs.append((p["name"], p["email"], _fill(appsettings.get(con, "reminder_subject"), values),
                      _fill(appsettings.get(con, "reminder_body"), values)))

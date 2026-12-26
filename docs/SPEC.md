@@ -1,6 +1,6 @@
 # Portrait-Studio – Anforderungsspezifikation
 
-Version der Spezifikation: **1.26** (gehört zu App-Version 1.26.x, Stand 2026-12-25).
+Version der Spezifikation: **1.27** (gehört zu App-Version 1.27.x, Stand 2026-12-26).
 Änderungen an Anforderungen werden hier gepflegt und im [CHANGELOG](../CHANGELOG.md) je App-Version vermerkt.
 Begründungen stehen als ADR in [DECISIONS.md](DECISIONS.md); die Grundsätze in [GRUNDSAETZE.md](GRUNDSAETZE.md).
 
@@ -168,6 +168,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | NF-07d | **Quellcode-Angebot (v1.26, SP-100, AGPL §13):** Link „Quellcode (AGPL-3.0)“ auf allen Seiten (auch ohne Anmeldung) über `/source`; Ziel in den Einstellungen änderbar (nur Admins, http/https), Vorgabe Projekt-Repository – ✔ 1.26 |
 | NF-07 | **Betrieb:** systemd-Dienst, Port 8000, hinter Nginx Proxy Manager; Hintergrund-Scheduler für Erinnerungen, Löschungen, Anbindungen |
 | NF-08 | **Bedienbarkeit:** Handy-tauglich, Tastaturbedienung und Fokus-Ringe, Texte auf Deutsch |
+| NF-08c | **Organisationsname (v1.27, SP-58a):** auf Einladungs-/Anfrageseite und als `{organisation}` in Nachrichten; eine Zeile, ≤ 80 Zeichen, sicher als Text ausgegeben – ✔ 1.27 |
 | NF-08b | **Erscheinungsbild (v1.25, SP-101):** Logo (Koralle/Tinte/Creme) in Navigation, Anmeldung, Einladung, README; Favicon, Touch-Icon, Web-App-Manifest; Akzentfarben erfüllen WCAG AA (Test `tests/test_branding.py`); Arbeitsfläche bleibt neutral grau (Farbbeurteilung der Portraits) – ✔ 1.25 |
 | NF-08a | **Barrierefreie Aufnahme:** Kamera-/Prüfhinweise als Statusmeldungen (WCAG 4.1.3), Live-Kamera-Ansagen gedrosselt, Fehler als Alarm, Schaltflächen ≥ 24 px (2.5.8) – ✔ 1.17 (SP-72) |
 
