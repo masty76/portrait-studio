@@ -195,12 +195,14 @@ def _fit_text(text: str, font: str, size: float, max_w: float) -> tuple[str, flo
 
 
 def build_pdf(items: list[dict], layout: dict, render_photo: Callable[[str, str, int], bytes],
-              title: str = "Portraits") -> bytes:
+              title: str = "Portraits", ai_note: bool = False) -> bytes:
+    """PDF-Druckbogen. ``ai_note``: sichtbare Hinweiszeile auf Seiten mit KI-Fotos (Q21, Einstellung
+    ``print_ai_note``); die Metadaten-Kennzeichnung des PDFs wird unabhängig davon immer gesetzt."""
     buf = io.BytesIO()
     pw, ph = _page(layout["landscape"])
     c = canvas.Canvas(buf, pagesize=(pw, ph), pageCompression=0, invariant=1)
     c.setTitle(title)
-    c.setAuthor("Portrait-Studio")
+    c.setAuthor("Portrait Studio")
     cols, rows, x0, y_top = grid(layout)
     cw, ch, gap, pad = layout["cell_w"] * mm, layout["cell_h"] * mm, layout["gap"] * mm, layout["padding"] * mm
     fw, fh = (v * mm for v in photo_box(layout))
@@ -209,7 +211,7 @@ def build_pdf(items: list[dict], layout: dict, render_photo: Callable[[str, str,
     page_ai = any_ai = False   # Seite/Bogen enthält ein KI-bearbeitetes Foto (SP-69/81)
 
     def note() -> None:
-        if page_ai:
+        if page_ai and ai_note:
             c.setFillGray(0.35)
             c.setFont("Helvetica", 6)
             c.drawCentredString(pw / 2, 4 * mm, AI_NOTE)

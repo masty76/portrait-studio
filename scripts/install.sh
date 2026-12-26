@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Portrait-Studio – Installer (SP-96)
+# Portrait Studio – Installer (SP-96)
 #
-# Installiert oder aktualisiert Portrait-Studio auf einem Debian-/Ubuntu-System (VM, Proxmox-LXC, Server):
+# Installiert oder aktualisiert Portrait Studio auf einem Debian-/Ubuntu-System (VM, Proxmox-LXC, Server):
 # Systempakete, Dienstkonto, Quellcode, Python-Umgebung, Modelle, .env mit erzeugtem Schlüssel, erstes Admin-Konto,
 # systemd-Dienst. Idempotent: erneut ausführen = reparieren/aktualisieren, Daten (data/) und .env bleiben erhalten.
 #
@@ -33,7 +33,7 @@ SKIP_MODELS=0
 
 usage() {
     cat <<EOF
-Portrait-Studio Installer
+Portrait Studio Installer
 
 Aufruf: install.sh [Optionen]
   --update              vorhandene Installation aktualisieren (Code, Pakete, Modelle, Dienst-Neustart)
@@ -131,7 +131,7 @@ PY="$(command -v python3 || true)"
 [ -n "$PY" ] || die "python3 fehlt."
 PYV=$("$PY" -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')
 "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 13) else 1)' \
-    || die "Python $PYV ist zu alt – Portrait-Studio braucht Python ≥ 3.13 (Debian 13 oder Ubuntu 26.04)."
+    || die "Python $PYV ist zu alt – Portrait Studio braucht Python ≥ 3.13 (Debian 13 oder Ubuntu 26.04)."
 echo "  Python $PYV"
 
 # --- 3. Dienstkonto -------------------------------------------------------------------------------------------
@@ -190,7 +190,7 @@ if [ ! -f "$DIR/.env" ]; then
         KEY=$("$DIR/.venv/bin/python" -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')
         umask 077
         cat > "$DIR/.env" <<EOF
-# Portrait-Studio – erzeugt vom Installer am $(date -I). Weitere Einstellungen: portrait_studio/config.py (Präfix PS_)
+# Portrait Studio – erzeugt vom Installer am $(date -I). Weitere Einstellungen: portrait_studio/config.py (Präfix PS_)
 # Schlüssel für die Verschlüsselung gespeicherter Geheimnisse (SMTP, KI-Key). Sichern! Ohne ihn sind sie unlesbar.
 PS_SECRET_KEY=$KEY
 # Freistellungsmodell (auto nach RAM gewählt): isnet-general-use (~1.4 GB) oder birefnet-general-lite (~6.7 GB)
@@ -237,7 +237,7 @@ ProtectKernelModules=yes
 ProtectControlGroups=yes"
     if command -v systemd-detect-virt >/dev/null && systemd-detect-virt --container --quiet; then SANDBOX="# (Container erkannt: Namensraum-Sandbox aus)"; fi
     UNIT="[Unit]
-Description=Portrait-Studio (FastAPI)
+Description=Portrait Studio (FastAPI)
 After=network-online.target
 Wants=network-online.target
 
@@ -280,7 +280,7 @@ fi
 # --- Zusammenfassung ------------------------------------------------------------------------------------------
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 echo
-say "Fertig${APP_VERSION:+ – Portrait-Studio $APP_VERSION}"
+say "Fertig${APP_VERSION:+ – Portrait Studio $APP_VERSION}"
 if [ "$SYSTEM" = 1 ]; then
     echo "  Adresse:      http://${IP:-<server>}:$PORT  (für Live-Kamera und Internet: HTTPS über Reverse-Proxy)"
 else

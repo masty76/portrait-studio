@@ -31,7 +31,7 @@ def test_rfc6238_vector():
 
 def enable(c) -> tuple[str, list[str]]:
     r = c.post("/api/me/2fa/setup").json()
-    assert r["uri"].startswith("otpauth://totp/Portrait-Studio:") and r["qr_svg"].lstrip().startswith("<svg")
+    assert r["uri"].startswith("otpauth://totp/Portrait%20Studio:") and r["qr_svg"].lstrip().startswith("<svg")
     assert c.post("/api/me/2fa/enable", json={"code": "000000"}).status_code == 400
     codes = c.post("/api/me/2fa/enable", json={"code": totp.code_at(r["secret"], totp.now_step())}).json()["recovery_codes"]
     return r["secret"], codes

@@ -35,6 +35,7 @@ LABELS = {
     "portrait.approve": "Foto freigegeben", "portrait.reject": "Foto abgelehnt", "portrait.update": "Foto bearbeitet",
     "portrait.edit": "Ausschnitt/Kommentar",
     "portrait.delete": "Foto gelöscht", "portraits.exit": "Fotos einer Person gelöscht (Austritt)",
+    "portraits.delete_person": "Alle Fotos einer Person gelöscht (Galerie)",
     "export": "Export", "print": "Druckbogen",
     "invite.create": "Einladungslink erstellt", "invite.revoke": "Einladungslink zurückgezogen",
     "invite.send": "Links versendet",

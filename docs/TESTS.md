@@ -1,6 +1,6 @@
 # Teststrategie und Testkatalog
 
-Dieses Dokument beschreibt, wie Portrait-Studio geprüft wird: welche Grundsätze gelten, wie der Testlauf
+Dieses Dokument beschreibt, wie Portrait Studio geprüft wird: welche Grundsätze gelten, wie der Testlauf
 aufgebaut ist, welche Testarten es gibt, woher die Testbilder stammen und welche Testdatei was prüft.
 Alle Angaben beziehen sich auf den Stand **v1.23.0** (440 Tests in 51 Testdateien).
 

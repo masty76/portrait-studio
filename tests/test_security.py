@@ -218,3 +218,31 @@ def test_existing_weak_password_still_logs_in(anon):  # noqa: F811
     with con:
         con.execute("UPDATE users SET pw_hash = ? WHERE username = 'anna'", (auth.hash_password("passwort123"),))
     assert anon.post("/api/login", json={"username": "anna", "password": "passwort123"}).status_code == 200
+
+
+def test_csp_follows_page_changes_without_restart(tmp_path, monkeypatch):
+    """Regression 2026-12-26: Seite geändert, Dienst nicht neu gestartet -> Inline-Skript wurde blockiert
+    (Galerie ohne Menü). Die CSP muss den Hash der aktuellen Datei enthalten."""
+    import base64
+    import hashlib
+    import os
+
+    import portrait_studio.api as api
+
+    def h(body: str) -> str:
+        return "'sha256-" + base64.b64encode(hashlib.sha256(body.encode()).digest()).decode() + "'"
+
+    page = tmp_path / "x.html"
+    page.write_text("<script>a()</script>")
+    monkeypatch.setattr(api, "STATIC", tmp_path)
+    monkeypatch.setattr(api, "_CSP_CACHE", ((), ""))
+    assert h("a()") in api._csp()
+    page.write_text("<script>b(1)</script>")
+    os.utime(page, ns=(page.stat().st_mtime_ns + 10**9,) * 2)  # sicher neue Änderungszeit
+    csp = api._csp()
+    assert h("b(1)") in csp and h("a()") not in csp
+
+
+def test_permissions_policy_has_no_obsolete_features():
+    from portrait_studio.security import security_headers
+    assert "interest-cohort" not in security_headers("https")["Permissions-Policy"]

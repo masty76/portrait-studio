@@ -45,12 +45,15 @@ def test_every_style_marked_in_export_print_url_and_target(admin, astronaut_byte
     for typ in ("jpg", "png"):
         assert is_ai_marked(admin.get(f"/api/portraits/{pid}/image?v=clothing-shirt&type={typ}&bg=navy").content)
 
-    # Druckbogen: sichtbarer Hinweis + Metadaten nur mit KI-Foto
+    # Druckbogen: Metadaten nur mit KI-Foto; sichtbare Zeile nur wenn eingeschaltet (Q21: Standard aus)
     lay = admin.get("/api/print-layouts").json()["layouts"][0]["id"]
+    off = admin.post("/api/print", json={"layout_id": lay, "portrait_ids": [pid]})
+    assert b"KI-bearbeitet" in off.content and b"auf dieser Seite" not in off.content
+    assert admin.put("/api/admin/settings", json={"print_ai_note": "1"}).status_code == 200
     ai_pdf = admin.post("/api/print", json={"layout_id": lay, "portrait_ids": [pid]})
     no_pdf = admin.post("/api/print", json={"layout_id": lay, "portrait_ids": [plain]})
     assert ai_pdf.status_code == 200 and no_pdf.status_code == 200
-    assert b"generativer KI bearbeitet" in ai_pdf.content and b"KI-bearbeitet" in ai_pdf.content
+    assert b"auf dieser Seite" in ai_pdf.content and b"KI-bearbeitet" in ai_pdf.content
     assert b"generativer KI bearbeitet" not in no_pdf.content and b"KI-bearbeitet" not in no_pdf.content
 
     # Öffentliche URL + Anbindung (Person mit KI-Portrait)

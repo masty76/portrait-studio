@@ -71,7 +71,7 @@ _XMP_AI = (
     '<rdf:Description rdf:about="" xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"'
     ' xmlns:dc="http://purl.org/dc/elements/1.1/">'
     f'<Iptc4xmpExt:DigitalSourceType>{AI_SOURCE_TYPE}</Iptc4xmpExt:DigitalSourceType>'
-    '<dc:description><rdf:Alt><rdf:li xml:lang="x-default">Mit generativer KI bearbeitet (Portrait-Studio)'
+    '<dc:description><rdf:Alt><rdf:li xml:lang="x-default">Mit generativer KI bearbeitet (Portrait Studio)'
     '</rdf:li></rdf:Alt></dc:description>'
     '</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>'
 )

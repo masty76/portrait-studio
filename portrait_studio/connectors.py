@@ -216,6 +216,7 @@ class WebhookConnector:
     def send(self, event: str, payload: dict) -> None:
         import httpx
         body = json.dumps({"event": event, **payload}, ensure_ascii=False).encode()
+        # User-Agent bleibt technisch ohne Leerzeichen (Q27)
         headers = {"Content-Type": "application/json", "X-Portrait-Event": event,
                    "X-Portrait-Signature": self.sign(self.secret, body), "User-Agent": "Portrait-Studio"}
         try:
@@ -226,5 +227,5 @@ class WebhookConnector:
             raise ConnectorError(f"Webhook antwortet mit {r.status_code}")
 
     def test(self) -> str:
-        self.send("ping", {"message": "Portrait-Studio Verbindungstest"})
+        self.send("ping", {"message": "Portrait Studio Verbindungstest"})
         return "Webhook ok"

@@ -66,7 +66,7 @@ def security_headers(scheme: str) -> dict[str, str]:
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "DENY",                       # Clickjacking (ältere Browser)
         "Referrer-Policy": "same-origin",
-        "Permissions-Policy": "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
+        "Permissions-Policy": "camera=(self), microphone=(), geolocation=(), payment=(), usb=()",
         "Cross-Origin-Opener-Policy": "same-origin",
     }
     if scheme == "https":  # HSTS nur über HTTPS (im LAN per http würde es sonst ignoriert/irreführen)

@@ -16,7 +16,7 @@ Einladungslinks (ohne Login, Token im Header ``X-Invite-Token``; Seite ``/e#<tok
   DELETE /api/invite/photo     -> Entwurf verwerfen ("Nein, neue Aufnahme"), Link bleibt gültig
 Profil (SP-23): GET/PATCH /api/me, POST /api/me/password, POST /api/me/logout-all
 Admin (SP-23):  GET/POST /api/admin/users, PATCH/DELETE /api/admin/users/{id}, POST /api/admin/users/{id}/password
-Galerie (SP-23): GET /api/portraits, PATCH/DELETE /api/portraits/{id}, POST /api/portraits/exit (Austritt, Q10)
+Galerie (SP-23): GET /api/portraits, PATCH/DELETE /api/portraits/{id}, POST /api/portraits/person-delete (Q28)
 Bilder (SP-31, ADR-010): GET /api/portraits/{id}/image?bg=&fmt=&type=&w=  -> aus Vorlage erzeugt
                          POST /api/export (einzeln/ausgewählte/nur neue/alle) -> Datei oder ZIP, merkt Export
 Hintergründe (SP-31): GET /api/backgrounds/preview, Admin: POST/DELETE /api/admin/backgrounds,
@@ -95,7 +95,7 @@ from .proxy import ProxyHeaders
 from .security import BodyLimit, Monitor, csp_header, is_probe, security_headers
 
 # Keine öffentliche API-Doku (/docs, /openapi.json): App wird über NPM aus dem Internet erreichbar (SP-16)
-app = FastAPI(title="Portrait-Studio", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Portrait Studio", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
 STATIC = Path(__file__).parent / "static"
 JOBS = settings.data_dir / "jobs"
 INVITE_DRAFTS = settings.data_dir / "invites"  # Entwürfe eingeladener Personen (je Einladung ein Ordner)
@@ -189,7 +189,18 @@ def audited(action: str, target=None, detail=None):
 
 
 # --- Schutzschicht Internet (SP-95) ------------------------------------------------------------------
-CSP = csp_header(STATIC)   # Hashes der Inline-Skripte – beim Start berechnet (Seiten ändern sich nur mit Deploy)
+# Hashes der Inline-Skripte. Neu berechnet, sobald sich eine HTML-Seite ändert (Änderungszeit/Größe): Der Dienst
+# liefert die Seiten direkt von der Platte – ein nur beim Start berechneter Hash blockierte nach einem Update ohne
+# Neustart das Seitenskript (Galerie ohne Menü, 2026-12-26).
+_CSP_CACHE: tuple[tuple, str] = ((), "")
+
+
+def _csp() -> str:
+    global _CSP_CACHE
+    key = tuple((p.name, st.st_mtime_ns, st.st_size) for p in sorted(STATIC.glob("*.html")) for st in [p.stat()])
+    if key != _CSP_CACHE[0]:
+        _CSP_CACHE = (key, csp_header(STATIC))
+    return _CSP_CACHE[1]
 _ALERT_MAIL_AT = [0.0]     # letzte Alarm-Mail (höchstens eine je 30 min, egal wie viele IPs)
 
 
@@ -208,11 +219,11 @@ def _sec_alert(action: str, info: dict) -> None:
                 return
             admins = [u for u in auth.list_users(con) if u["role"] == "admin" and u["active"] and u["email"]]
             what = "gesperrt" if action == "ban" else "auffällig"
-            text = (f"Portrait-Studio hat verdächtige Zugriffe erkannt.\n\nIP: {info['ip']} ({what})\n"
+            text = (f"Portrait Studio hat verdächtige Zugriffe erkannt.\n\nIP: {info['ip']} ({what})\n"
                     f"Letztes Ereignis: {info['event']} {info['path']}\nPunkte (10 min): {info['score']}\n\n"
                     "Details: Einstellungen -> Sicherheit bzw. Audit-Log. Weitere Mails frühestens in 30 Minuten.")
             mailer.send(con, settings.secret_key,
-                        [(u["display_name"] or u["username"], u["email"], "Portrait-Studio: Sicherheitsalarm", text)
+                        [(u["display_name"] or u["username"], u["email"], "Portrait Studio: Sicherheitsalarm", text)
                          for u in admins])
         except Exception:  # noqa: BLE001
             logging.getLogger(__name__).exception("Alarm-Mail fehlgeschlagen")
@@ -282,7 +293,7 @@ def _harden(response, request: Request):
     for k, v in security_headers(request.url.scheme).items():
         response.headers.setdefault(k, v)
     if response.headers.get("content-type", "").startswith("text/html"):
-        response.headers.setdefault("Content-Security-Policy", CSP)
+        response.headers.setdefault("Content-Security-Policy", _csp())
     return response
 
 
@@ -1602,11 +1613,13 @@ class ExitIn(BaseModel):
     person_id: int | None = None
 
 
-@app.post("/api/portraits/exit")
-@audited("portraits.exit", lambda k, r: k["body"].person or k["body"].person_id, lambda k, r: r)
-def person_exit(body: ExitIn, user: User = Depends(require_editor)):
-    """Q10: Portraits bleiben bis zum Austritt. Löscht alle (sichtbaren) Portraits dieser Person und zieht
-    ihre offenen Einladungslinks zurück. Zuordnung über den Namen, bis es ein Personenverzeichnis gibt."""
+@app.post("/api/portraits/person-delete")
+@app.post("/api/portraits/exit", include_in_schema=False)  # alter Pfad (bis v1.27), gleiche Wirkung
+@audited("portraits.delete_person", lambda k, r: k["body"].person or k["body"].person_id, lambda k, r: r)
+def person_delete_portraits(body: ExitIn, user: User = Depends(require_editor)):
+    """Galerie: alle (sichtbaren) Portraits einer Person sofort löschen – Zuordnung über Verzeichnis-ID oder Namen.
+    Q28 (2026-12-26): unabhängig vom Status der Person. Austritt wird nur im Verzeichnis vermerkt (Nachfrist,
+    Admin kann sofort löschen); hier bleiben Person und offene Einladungslinks unverändert – z. B. für ein neues Foto."""
     owner = None if user.sees_all() else user.id
     con = _auth_con()
     ids = portraits.ids_of_person(con, owner, body.person, body.person_id)
@@ -1617,10 +1630,7 @@ def person_exit(body: ExitIn, user: User = Depends(require_editor)):
         _remove_portrait(pid)
     for person_id in affected:
         _person_changed(person_id, "portrait.removed")
-    revoked = invites.revoke_open_for_person(con, owner, body.person) if body.person else 0
-    if body.person_id is not None:
-        revoked += invites.revoke_open_for_person_id(con, body.person_id)
-    return {"deleted": len(ids), "invites_revoked": revoked}
+    return {"deleted": len(ids)}
 
 
 # --- Personenverzeichnis (SP-32) ---------------------------------------------------------------------
@@ -2148,7 +2158,7 @@ def person_export(person_id: int, _admin: User = Depends(require_admin)):
                 pass  # Vorlage fehlt -> nur Metadaten
         z.writestr("portraits.json", json.dumps(out, indent=2, ensure_ascii=False, default=str))
         z.writestr("einladungen.json", json.dumps(invs, indent=2, ensure_ascii=False, default=str))
-        z.writestr("LIESMICH.txt", "Datenauskunft Portrait-Studio\n\nperson.json: Stammdaten im Verzeichnis\n"
+        z.writestr("LIESMICH.txt", "Datenauskunft Portrait Studio\n\nperson.json: Stammdaten im Verzeichnis\n"
                    "portraits.json: gespeicherte Portraits mit Prüf-/Verarbeitungsdaten und Einwilligung\n"
                    "portraits/: die Portraits als Bild\neinladungen.json: Einladungslinks (ohne Zugangscode)\n"
                    f"Erstellt: {time.strftime('%Y-%m-%d %H:%M')}\n")
@@ -2575,7 +2585,8 @@ def print_sheet(body: PrintIn, user: User = Depends(current_user)):
         return render.render(JOBS / pid, bg, fmt, "jpg", BACKGROUNDS, settings.eye_center_y,
                              out_width=width_px, dpi=printsheet.DPI, quality=92, retouch=body.retouch,
                              prefer=_prefer())[0]
-    pdf = printsheet.build_pdf(items, layout, photo, title=layout["name"])
+    pdf = printsheet.build_pdf(items, layout, photo, title=layout["name"],
+                               ai_note=appsettings.get(_auth_con(), "print_ai_note") == "1")
     name = f"druckbogen_{_safe_name(layout['name'])}_{time.strftime('%Y-%m-%d')}.pdf"
     return Response(pdf, media_type="application/pdf", headers={
         "Content-Disposition": _disposition(name), "Cache-Control": "private, no-store",
@@ -3129,6 +3140,8 @@ def put_settings(body: dict, _admin: User = Depends(require_admin)):
             raise HTTPException(400, "1 oder 0.")
         if key == "exit_grace_days" and value and not (value.isdigit() and int(value) <= 3650):
             raise HTTPException(400, "Nachfrist: ganze Zahl 0–3650 Tage.")
+        if key == "print_ai_note" and value not in ("", "0", "1"):
+            raise HTTPException(400, "print_ai_note: 1, 0 oder leer.")
         if key == "require_2fa_admin" and value not in ("", "0", "1"):
             raise HTTPException(400, "1 oder 0.")
         if key in ("reminders_enabled",) and value not in ("", "0", "1"):
@@ -3329,8 +3342,8 @@ class TestMailIn(BaseModel):
 def test_mail(body: TestMailIn, _admin: User = Depends(require_admin)):
     try:
         auth.check_email(body.to)
-        res = mailer.send(_auth_con(), settings.secret_key, [("", body.to.strip(), "Portrait-Studio: Testmail",
-                          "Diese Testmail bestätigt, dass der Mailversand von Portrait-Studio funktioniert.")])
+        res = mailer.send(_auth_con(), settings.secret_key, [("", body.to.strip(), "Portrait Studio: Testmail",
+                          "Diese Testmail bestätigt, dass der Mailversand von Portrait Studio funktioniert.")])
     except (ValueError, mailer.MailError) as exc:
         raise HTTPException(400, str(exc)) from exc
     if res.get(body.to.strip()) != "ok":

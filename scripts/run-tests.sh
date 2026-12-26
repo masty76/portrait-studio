@@ -64,8 +64,23 @@ if [ "$ALL" = "--all" ]; then
     python -m scripts.users delete _smoke >/dev/null 2>&1
     # Admin, weil der Smoke-Test eine Person im Verzeichnis anlegt (SP-62: Einladungen nur an Verzeichnis-Personen)
     echo "$pw" | python -m scripts.users add _smoke --admin --password-stdin >/dev/null
+    # Mit 2FA-Pflicht für Admins (require_2fa_admin) braucht auch das Smoke-Konto 2FA: einrichten und mit einem
+    # Wiederherstellungscode anmelden (kein Warten auf den nächsten TOTP-Schritt wegen Replay-Schutz).
+    rc=$(python - <<'PY'
+import sqlite3
+from portrait_studio import auth, totp
+from portrait_studio.config import settings
+con = sqlite3.connect(settings.auth_db)
+uid = con.execute("SELECT id FROM users WHERE username = '_smoke'").fetchone()[0]
+secret = auth.totp_begin(con, uid, settings.secret_key)
+print(auth.totp_enable(con, uid, totp.code_at(secret, totp.now_step()), settings.secret_key)[0])
+PY
+)
+    ticket=$(curl -s -H 'Content-Type: application/json' \
+         -d "{\"username\":\"_smoke\",\"password\":\"$pw\"}" localhost:8000/api/login \
+         | python -c 'import json,sys; print(json.load(sys.stdin).get("ticket",""))')
     curl -s -o /dev/null -c "$jar" -H 'Content-Type: application/json' \
-         -d "{\"username\":\"_smoke\",\"password\":\"$pw\"}" localhost:8000/api/login
+         -d "{\"ticket\":\"$ticket\",\"code\":\"$rc\"}" localhost:8000/api/login/2fa
     out=$(mktemp)
     # Der Dienst rechnet mit seinem Modell (Standard BiRefNet-lite, ~6.7 GB Spitze im Dienst-Prozess).
     # Nur hochladen, wenn genug frei ist (pytest ist hier schon beendet). Seit SP-90 nimmt die Speicherbremse des

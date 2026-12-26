@@ -1,6 +1,6 @@
-# Portrait-Studio – Benutzerhandbuch
+# Portrait Studio – Benutzerhandbuch
 
-Dieses Handbuch beschreibt die Bedienung von Portrait-Studio für **Studio-Mitarbeitende** und **Administration**.
+Dieses Handbuch beschreibt die Bedienung von Portrait Studio für **Studio-Mitarbeitende** und **Administration**.
 Ein eigener Teil richtet sich an die **fotografierten Personen** (Einladungslink, Self-Service).
 Installation und Betrieb stehen in [INSTALLATION.md](INSTALLATION.md), Sicherheitsthemen in [SECURITY.md](SECURITY.md),
 die Anforderungen in [SPEC.md](SPEC.md).
@@ -32,7 +32,7 @@ Beispieladresse in diesem Handbuch: `https://portrait.example.org` – im eigene
 
 ## 1. Überblick
 
-Portrait-Studio macht aus Handyfotos **einheitliche Portraits**: gleicher Bildausschnitt und gleiche Augenhöhe,
+Portrait Studio macht aus Handyfotos **einheitliche Portraits**: gleicher Bildausschnitt und gleiche Augenhöhe,
 ausgeglichene Belichtung und Weißabgleich, identischer Hintergrund. Die Bilder dienen nachgelagerten Anwendungen wie
 Team-Seiten, Ausweisen, Intranet, Dokumentations- oder Medikamentensystemen.
 
@@ -505,8 +505,9 @@ Klick auf ein Bild öffnet die Detailansicht:
 - **★ als aktuell setzen** (nur bei Bildern mit Label *alt*): Dieses ältere Bild gilt wieder als aktuelles Bild
   der Person (Verzeichnis, Anbindungen, Druck), bis ein neueres dazukommt.
 - **Portrait löschen** – nur dieses Bild.
-- **Person ausgetreten – alle Bilder löschen** – löscht **sofort** alle Portraits mit diesem Namen und zieht offene
-  Links zurück. Für den regulären Austritt mit Nachfrist besser das Verzeichnis verwenden.
+- **Alle Bilder dieser Person löschen** – löscht **sofort** alle Portraits dieser Person, unabhängig von ihrem Status.
+  Die Person im Verzeichnis und offene Einladungslinks bleiben bestehen (z. B. für ein neues Foto). Einen **Austritt**
+  vermerkt man im Verzeichnis (Löschung nach Nachfrist; Admins können dort auch sofort löschen).
 
 ### Freigabe von Einladungsfotos
 

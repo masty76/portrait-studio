@@ -325,7 +325,7 @@ def test_no_automatic_deletion_by_default(client, astronaut_bytes):  # noqa: F81
     assert pid in [p["id"] for p in client.get("/api/portraits").json()["portraits"]]
 
 
-def test_person_exit_deletes_all_portraits_and_invites(client, admin, astronaut_bytes):  # noqa: F811
+def test_person_delete_removes_all_portraits_keeps_invites(client, admin, astronaut_bytes):  # noqa: F811
     restrict()  # SP-42: eingeschränktes Konto -> nur eigene Uploads
     a = upload(client, astronaut_bytes, person="Erika Muster")["id"]
     b = upload(client, astronaut_bytes, person="  erika   muster ")["id"]
@@ -333,12 +333,15 @@ def test_person_exit_deletes_all_portraits_and_invites(client, admin, astronaut_
     other = upload(admin, astronaut_bytes, person="Erika Muster")["id"]   # fremdes Bild
     dir_person("Erika Muster", unit="Testbereich")  # SP-62: eingeladen wird aus dem Verzeichnis (eigener Bereich)
     client.post("/api/invites", json={"person": "Erika Muster"})
-    r = client.post("/api/portraits/exit", json={"person": "Erika Muster"})
-    assert r.status_code == 200 and r.json() == {"deleted": 2, "invites_revoked": 1}
+    r = client.post("/api/portraits/person-delete", json={"person": "Erika Muster"})
+    assert r.status_code == 200 and r.json() == {"deleted": 2}
+    # Q28: nur Bilder – der offene Einladungslink der Person bleibt gültig
+    assert any(i["person"] == "Erika Muster" and i["state"] == "open" for i in client.get("/api/invites").json()["invites"])
     assert not (api.JOBS / a).exists() and not (api.JOBS / b).exists() and (api.JOBS / keep).exists()
     assert (api.JOBS / other).exists()  # Benutzer:innen löschen nur eigene
     assert admin.post("/api/portraits/exit", json={"person": "erika muster"}).json()["deleted"] == 1
-    assert client.post("/api/portraits/exit", json={"person": "Niemand"}).status_code == 404
+    assert client.post("/api/portraits/person-delete", json={"person": "Niemand"}).status_code == 404
+    assert client.post("/api/portraits/exit", json={"person": "Hans Muster"}).json()["deleted"] == 1  # alter Pfad
 
 
 def test_retention_removes_from_gallery(client, astronaut_bytes, monkeypatch):  # noqa: F811

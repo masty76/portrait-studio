@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <meta name="theme-color" content="#181425">
 <link rel="manifest" href="/manifest.webmanifest">
-<title>Einstellungen – Portrait-Studio</title>
+<title>Einstellungen – Portrait Studio</title>
 <link rel="stylesheet" href="/app.css?v=56">
 <style>
   .bgs { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
@@ -86,6 +86,8 @@
       <div><label for="ai_provider">Anbieter</label><select id="ai_provider" data-key="ai_provider"></select></div>
       <div><label for="ai_model">Modell</label><input type="text" id="ai_model" data-key="ai_model" list="ai-models" placeholder="gpt-image-2">
         <datalist id="ai-models"></datalist></div>
+      <div><label for="print_ai_note">KI-Hinweiszeile im Druckbogen</label><select id="print_ai_note" data-key="print_ai_note">
+        <option value="0">aus (interne Verwendung)</option><option value="1">an</option></select></div>
     </div>
     <label for="openai_api_key">API-Key</label>
     <input type="password" id="openai_api_key" data-key="openai_api_key" data-secret="1" autocomplete="new-password">
@@ -438,7 +440,7 @@ const SECTIONS = {
 };
 const section = SECTIONS[new URLSearchParams(location.search).get('s')] ? new URLSearchParams(location.search).get('s') : 'allgemein';
 $('#title').textContent = SECTIONS[section][0];
-document.title = SECTIONS[section][0] + ' – Portrait-Studio';
+document.title = SECTIONS[section][0] + ' – Portrait Studio';
 nav('settings.html?s=' + section).then(me => {
   if (me.role !== 'admin') return say($('#denied'), 'err', 'Nur für Administration.');
   for (const id of SECTIONS[section][1]) $(id).hidden = false;

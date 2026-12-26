@@ -1,4 +1,4 @@
-"""Zentrale Konfiguration von Portrait-Studio.
+"""Zentrale Konfiguration von Portrait Studio.
 
 Alle Werte können per Umgebungsvariable mit Präfix ``PS_`` überschrieben werden
 (z. B. ``PS_OUTPUT_WIDTH=800``) oder über die Datei ``.env`` im Projektverzeichnis.
@@ -130,7 +130,7 @@ class Settings(BaseSettings):
     # --- Datenschutz ---------------------------------------------------------------
     retention_hours: int = 72         # Entwürfe (Einladungen) älter als das werden gelöscht
     # SP-23 Galerie: Q10 (2026-11-10): Portraits bleiben, bis die Person austritt -> keine automatische
-    # Löschung (0). Gelöscht wird über "Person ausgetreten" in der Galerie (POST /api/portraits/exit).
+    # Löschung (0). Gelöscht wird beim Austritt im Verzeichnis (Nachfrist) oder gezielt in der Galerie (Q28).
     portrait_retention_days: float = 0.0
 
 

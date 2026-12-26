@@ -1,4 +1,4 @@
-# Vision – Portrait-Studio
+# Vision – Portrait Studio
 
 ## Problem
 Teams/Organisationen brauchen einheitliche Portraitfotos (gleicher Hintergrund, gleicher Bildausschnitt,

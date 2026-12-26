@@ -1,6 +1,6 @@
 # systemd-Dienst für die Web-App (installiert nach /etc/systemd/system/)
 [Unit]
-Description=Portrait-Studio (FastAPI)
+Description=Portrait Studio (FastAPI)
 After=network-online.target
 
 [Service]

@@ -5,13 +5,13 @@
   </picture>
 </p>
 
-# Portrait-Studio
+# Portrait Studio
 
 **Aus Handyfotos werden einheitliche Portraits** – gleicher Bildausschnitt, gerade ausgerichtet, ausgeglichene
 Belichtung und Farbe, identischer Hintergrund. Für Teamseiten, Ausweise, Intranet, CRM und andere Systeme.
 Selbst gehostet, Bildverarbeitung lokal auf der CPU, KI-Veredelung nur optional.
 
-*English summary:* Portrait-Studio is a self-hosted web app that turns smartphone photos into consistent
+*English summary:* Portrait Studio is a self-hosted web app that turns smartphone photos into consistent
 staff portraits (same framing, levelled eyes, normalised exposure and white balance, identical background).
 People take their own photo via a one-time invitation link; the app checks quality (sharpness, light, pose,
 closed eyes) with concrete tips, cuts out the person with local ONNX models and renders any output format on
@@ -66,7 +66,7 @@ demand. Skin tone is never "normalised". Generative AI is optional and always la
 - **Keine Identitätsveränderung** durch generative KI ohne ausdrückliche Option; KI-Bilder sind gekennzeichnet
   (EU AI Act Art. 50).
 - **Datenschutz durch lokalen Betrieb:** Portraits sind besonders sensible Personendaten (DSG Schweiz, DSGVO,
-  Recht am eigenen Bild). Portrait-Studio läuft **komplett auf eigener Hardware** – Gesichtserkennung, Freistellung
+  Recht am eigenen Bild). Portrait Studio läuft **komplett auf eigener Hardware** – Gesichtserkennung, Freistellung
   und Prüfung lokal auf der CPU, ohne Cloud-Zwang, Hersteller-Konto oder Telemetrie. Fotos verlassen das eigene
   Netz nicht, solange die optionale Cloud-KI aus ist (Werkseinstellung). Nur der Master wird gespeichert; Fristen und
   Löschung sind eingebaut; an KI-Dienste gehen nie Namen.
@@ -144,12 +144,15 @@ scripts/run-tests.sh                             # vor jedem Commit grün
 
 ## Lizenz
 
-Portrait-Studio ist freie Software unter der **GNU Affero General Public License, Version 3** (AGPL-3.0-only),
+Portrait Studio ist freie Software unter der **GNU Affero General Public License, Version 3** (AGPL-3.0-only),
 siehe [`LICENSE`](LICENSE). Kurz: Nutzung, Änderung und Weitergabe sind erlaubt. Wer eine **geänderte** Fassung
 weitergibt oder Dritten über das Netz zur Nutzung anbietet, muss deren Quellcode unter derselben Lizenz zugänglich
 machen (AGPL §13). Es gibt keine Gewährleistung.
 Die Oberfläche zeigt dafür überall den Link „Quellcode (AGPL-3.0)“; wer den Code anpasst, trägt unter
 Einstellungen → Allgemein → „Quellcode-Link“ das eigene Repository ein.
+
+Name und Logo „Portrait Studio“ sind davon ausgenommen (AGPL §7 e): Geänderte Fassungen bitte mit eigenem Namen
+und Logo verbreiten – Details in [`TRADEMARKS.md`](TRADEMARKS.md).
 
 Lizenzen der verwendeten Bibliotheken, Modelle und Testbilder: [`THIRD_PARTY.md`](THIRD_PARTY.md) – sie gelten
 unabhängig davon und sind mit der AGPL-3.0 vereinbar.

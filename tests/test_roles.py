@@ -47,7 +47,7 @@ def test_role_matrix_viewer(admin, astronaut_bytes):
         v.delete(f"/api/portraits/{port}"),
         v.post(f"/api/portraits/{port}/approve"),
         v.post(f"/api/portraits/{port}/reject", json={"reason": "x"}),
-        v.post("/api/portraits/exit", json={"person": "Erika"}),
+        v.post("/api/portraits/person-delete", json={"person": "Erika"}),
         v.post("/api/persons", json={"external_id": nr(), "name": "Z"}),
         v.get("/api/admin/users"),
     ]

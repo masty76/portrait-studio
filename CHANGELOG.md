@@ -4,6 +4,24 @@ Alle nennenswerten Änderungen. Format angelehnt an [Keep a Changelog](https://k
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen: [docs/SPEC.md](docs/SPEC.md).
 
 ## [Unveröffentlicht]
+### Neu
+- **KI-Hinweiszeile im Druckbogen abschaltbar** (Q21): Einstellungen → KI, Standard **aus** (Druckbögen werden
+  intern verwendet). Die maschinenlesbare KI-Kennzeichnung in PDF und Bildern sowie das Etikett in der Galerie
+  bleiben immer.
+- **Markenhinweis** `TRADEMARKS.md` (Q27b): Code bleibt AGPL-3.0; Name und Logo für geänderte Fassungen nur mit
+  Zustimmung (AGPL §7 e).
+### Behoben
+- **Seiten ohne Menü nach einem Update ohne Neustart** (z. B. Galerie in der Mobilansicht): Die erlaubten Skript-
+  Prüfsummen (CSP) werden jetzt neu berechnet, sobald sich eine Seite ändert, statt nur beim Start.
+- Veraltetes `interest-cohort` aus der Permissions-Policy entfernt (Browser-Warnung, SP-103).
+### Geändert
+- **Schreibweise „Portrait Studio“** (ohne Bindestrich, wie im Logo) in Oberfläche, Mails, Doku und Metadaten;
+  technische Namen (Repository, Paket, Dienst, URLs, Webhook-User-Agent) bleiben `portrait-studio`. Neue
+  2FA-Einrichtungen zeigen in der Authenticator-App „Portrait Studio“; bestehende bleiben gültig.
+- **Galerie: „Alle Bilder dieser Person löschen“** statt „Person ausgetreten“ (Entscheid Maintainer, Q28): löscht nur die
+  Bilder, unabhängig vom Status der Person; Person und offene Einladungslinks bleiben. Der Austritt wird im
+  Verzeichnis vermerkt (Nachfrist, Admins können dort sofort löschen). Neuer Endpunkt
+  `POST /api/portraits/person-delete`; der alte Pfad `/api/portraits/exit` wirkt gleich und zieht keine Links mehr zurück.
 ### Geplant
 - SP-91 Freistellung im eigenen Prozess, SP-92 Kamera-Berechtigung ankündigen, SP-94 Hinweis „Handy senkrecht halten“, SP-84 EU-KI-Symbol (Q21), SP-87 Brillen-Spiegelung, SP-89 Microsoft-365-Profilfoto.
 

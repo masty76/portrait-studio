@@ -20,7 +20,7 @@ from urllib.parse import quote
 
 STEP = 30
 DIGITS = 6
-ISSUER = "Portrait-Studio"
+ISSUER = "Portrait Studio"
 
 
 def new_secret() -> str:

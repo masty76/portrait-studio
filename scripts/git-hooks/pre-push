@@ -1,5 +1,5 @@
 #!/bin/sh
-# pre-push-Hook von Portrait-Studio (versioniert unter scripts/git-hooks/, aktiv in .git/hooks/pre-push;
+# pre-push-Hook von Portrait Studio (versioniert unter scripts/git-hooks/, aktiv in .git/hooks/pre-push;
 # einrichten: ln -sf ../../scripts/git-hooks/pre-push .git/hooks/pre-push)
 #
 # 1. Geheimnis-Schutz: Die Historie vor 1.0.0 (Branch archiv/vor-1.0.0) enthält einen alten OpenAI-Key und darf

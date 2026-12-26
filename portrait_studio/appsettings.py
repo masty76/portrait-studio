@@ -52,6 +52,9 @@ DEFAULTS: dict[str, str] = {
     "source_url": "",
     # SP-58a: Name der Organisation – auf Einladungs-/Anfrageseite und als {organisation} in Nachrichten
     "org_name": "",
+    # Q21 (2026-12-26): sichtbare KI-Zeile im Druckbogen – Standard aus (Druckbögen nur intern). Die
+    # maschinenlesbare Kennzeichnung (PDF-/Bild-Metadaten) und das Etikett in der Galerie bleiben immer.
+    "print_ai_note": "0",
     "trusted_proxies": "",         # leer -> config.trusted_proxies
     "prompt_mitarbeitende": PROMPT_STAFF,
     "prompt_bewohnende": PROMPT_RESIDENTS,

@@ -65,7 +65,7 @@ def send(con: sqlite3.Connection, secret_key: str | None, messages: list[tuple[s
     try:
         for name, addr, subject, body in messages:
             msg = EmailMessage()
-            msg["From"] = formataddr(("Portrait-Studio", sender))
+            msg["From"] = formataddr(("Portrait Studio", sender))
             msg["To"] = formataddr((name, addr))
             msg["Subject"] = subject
             msg["Message-ID"] = make_msgid(domain=sender.split("@")[-1])

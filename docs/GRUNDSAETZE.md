@@ -1,6 +1,6 @@
 # Grundsätze: Ethik, Datenschutz und Qualität
 
-Diese Regeln gelten für jede Weiterentwicklung von Portrait-Studio und sind nicht verhandelbar.
+Diese Regeln gelten für jede Weiterentwicklung von Portrait Studio und sind nicht verhandelbar.
 Begründungen und Abwägungen stehen als ADR in [DECISIONS.md](DECISIONS.md).
 
 ## Ethik
@@ -12,7 +12,8 @@ Begründungen und Abwägungen stehen als ADR in [DECISIONS.md](DECISIONS.md).
 
 ## Datenschutz
 - Hochgeladene Fotos sind personenbezogene Daten. Portraits bleiben bis zum Austritt der Person gespeichert
-  („Person ausgetreten“ löscht sie); Entwürfe werden nach einer einstellbaren Frist gelöscht (`PS_RETENTION_HOURS`).
+  (Austritt im Verzeichnis löscht sie nach einer Nachfrist, Admins können sofort löschen; einzelne oder alle Bilder
+  einer Person lassen sich in der Galerie jederzeit löschen); Entwürfe werden nach einer einstellbaren Frist gelöscht (`PS_RETENTION_HOURS`).
 - Gespeichert wird nur die freigestellte Vorlage; fertige Bilder entstehen beim Abruf oder Export und werden nicht
   dauerhaft abgelegt (Ausnahme: KI-veredelte Bilder).
 - An externe KI-Dienste werden nie Namen übermittelt; jeder Aufruf wird gezählt.

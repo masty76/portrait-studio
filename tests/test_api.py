@@ -56,7 +56,7 @@ def test_health(client):
 
 def test_index_served(client):
     r = client.get("/")
-    assert r.status_code == 200 and "Portrait-Studio" in r.text and "/app.js" in r.text
+    assert r.status_code == 200 and "Portrait Studio" in r.text and "/app.js" in r.text
 
 
 def test_presets(client):

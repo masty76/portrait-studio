@@ -1,6 +1,6 @@
 # Lokale Bild-KI (ComfyUI) – Einrichtung (SP-77, vorbereitet)
 
-Portrait-Studio kann die KI-Veredelung und die Kleidungs-Version statt bei OpenAI auf einem **eigenen Rechner im
+Portrait Studio kann die KI-Veredelung und die Kleidungs-Version statt bei OpenAI auf einem **eigenen Rechner im
 lokalen Netz** rechnen lassen. Unterstützt sind **Qwen-Image-Edit (2509)** und **FLUX.1 Kontext [dev]** über einen
 **ComfyUI**-Server. Aktiv ist weiterhin **OpenAI** – umgeschaltet wird erst in *Einstellungen → KI → Anbieter*.
 
@@ -28,7 +28,7 @@ erreichbar sein (Standard-Port 8188) – **nicht** aus dem Internet.
 **Lizenzen:** Qwen-Image-Edit: Apache 2.0. FLUX.1 Kontext [dev]: *FLUX.1 [dev] Non-Commercial License* – für den
 geschäftlichen Einsatz ist eine kommerzielle Lizenz von Black Forest Labs nötig (vor Produktivbetrieb klären, Q20).
 
-## 3. In Portrait-Studio verbinden
+## 3. In Portrait Studio verbinden
 *Einstellungen → KI → „Lokale KI (ComfyUI …) – vorbereitet“*: Adresse eintragen (z. B. `http://192.0.2.50:8188`),
 speichern, **„Qwen testen“ / „FLUX testen“** – prüft Verbindung, Grafikkarte und ob alle Modelldateien da sind
 (ohne ein Bild zu rechnen). Erst danach oben den Anbieter umstellen. Zurück auf OpenAI geht jederzeit.

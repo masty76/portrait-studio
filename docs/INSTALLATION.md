@@ -1,6 +1,6 @@
 # Installation und Betrieb
 
-Diese Anleitung installiert Portrait-Studio auf einem eigenen Server (VM, Proxmox-LXC, Mini-PC) und bringt es
+Diese Anleitung installiert Portrait Studio auf einem eigenen Server (VM, Proxmox-LXC, Mini-PC) und bringt es
 sicher ins Netz. Anforderungen an die Hardware: [`HARDWARE.md`](HARDWARE.md). Sicherheit im Detail:
 [`SECURITY.md`](SECURITY.md).
 

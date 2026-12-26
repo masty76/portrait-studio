@@ -86,10 +86,10 @@ def run(con: sqlite3.Connection, now: float, secret_key: str | None, invite_days
                               f", Foto vom {time.strftime('%d.%m.%Y', time.localtime(p['latest_approved']))}" for p in ps]
                     lines.append("")
             body = ("Folgende Portrait-Fotos sind älter als eingestellt und sollten erneuert werden:\n\n" + "\n".join(lines)
-                    + "\nIm Portrait-Studio: Verzeichnis → Filter „Foto veraltet“ → auswählen → Link senden.")
+                    + "\nIm Portrait Studio: Verzeichnis → Filter „Foto veraltet“ → auswählen → Link senden.")
             try:
                 mailer.send(con, secret_key, [(u["display_name"] or u["username"], u["email"],
-                                               f"Portrait-Studio: {len(stale)} Foto(s) veraltet", body) for u in admins])
+                                               f"Portrait Studio: {len(stale)} Foto(s) veraltet", body) for u in admins])
                 appsettings.put(con, "stale_last_notify", str(now))
                 out["hinweis_an_admins"] = len(admins)
             except mailer.MailError as exc:

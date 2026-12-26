@@ -1,6 +1,6 @@
 # Architektur
 
-Wie Portrait-Studio aufgebaut ist, wie ein Foto durch die Verarbeitung läuft und warum es so gebaut ist.
+Wie Portrait Studio aufgebaut ist, wie ein Foto durch die Verarbeitung läuft und warum es so gebaut ist.
 Die Begründungen stehen ausführlich in den Entscheidungen [`DECISIONS.md`](DECISIONS.md) (ADR-xxx), die
 Anforderungen in [`SPEC.md`](SPEC.md).
 

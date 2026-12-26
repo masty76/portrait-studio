@@ -347,6 +347,16 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   verwenden – Test in tests/test_security.py.
 
 
+## ADR-039 Schreibweise und Galerie-Löschung (2026-12-26, Q27/Q28)
+- Name: überall **„Portrait Studio“** ohne Bindestrich (wie im Logo); technische Bezeichner (Repo, Paket, Dienst,
+  URLs, HTTP-User-Agent) bleiben `portrait-studio`/`Portrait-Studio`; in deutschen Zusammensetzungen durchgekoppelt
+  („Portrait-Studio-Server“). Name und Logo: Markenhinweis `TRADEMARKS.md` (AGPL §7 e) – Forks verbreiten mit eigenem Namen/Logo, Code bleibt AGPL.
+- KI-Hinweiszeile im Druckbogen: abschaltbar, Standard aus (Q21: interne Verwendung). Unverändert immer an:
+  maschinenlesbare Kennzeichnung (IPTC/XMP, PDF-Metadaten) und das Etikett in Galerie/Einladung (AI Act Art. 50).
+- Austritt ist eine Eigenschaft der **Person** und wird nur im Verzeichnis gesetzt (Nachfrist, Admin kann sofort
+  löschen). Die Galerie löscht **Bilder** – einzeln oder alle einer Person – ohne den Personenstatus oder offene
+  Links zu ändern. Folgen: Ein Fehlklick in der Galerie lässt den Link bestehen; eine neue Aufnahme bleibt möglich.
+
 ## ADR-038 Öffentliches Repository unter AGPL-3.0, Entwicklung privat getrennt (2026-12-23, SP-99)
 - Kontext: Das Repository ist öffentlich. Endbenutzer und Admins brauchen Code und Doku, aber nicht die
   Arbeitsunterlagen der KI-gestützten Entwicklung (Aufgabenlisten, Sitzungsprotokolle, Agent-Konfiguration).

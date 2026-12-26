@@ -1,6 +1,6 @@
 # Lizenzen von Drittkomponenten
 
-Portrait-Studio nutzt die folgenden Bibliotheken, Modelle und Testbilder. Ihre Lizenzen gelten unabhängig von der
+Portrait Studio nutzt die folgenden Bibliotheken, Modelle und Testbilder. Ihre Lizenzen gelten unabhängig von der
 Lizenz dieses Projekts (AGPL-3.0, siehe `LICENSE`). Modelle und Testbilder liegen **nicht** im Repository, sondern werden bei der Installation
 bzw. für Tests geladen (`scripts/fetch-models.sh`, `python -m scripts.fetch_corpus`).
 

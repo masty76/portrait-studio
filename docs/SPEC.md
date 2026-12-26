@@ -1,4 +1,4 @@
-# Portrait-Studio – Anforderungsspezifikation
+# Portrait Studio – Anforderungsspezifikation
 
 Version der Spezifikation: **1.27** (gehört zu App-Version 1.27.x, Stand 2026-12-26).
 Änderungen an Anforderungen werden hier gepflegt und im [CHANGELOG](../CHANGELOG.md) je App-Version vermerkt.

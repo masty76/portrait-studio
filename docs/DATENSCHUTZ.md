@@ -1,11 +1,11 @@
 # Datenschutz – Hinweise für Betreiber
 
-Portrait-Studio verarbeitet **Fotos von Gesichtern**, also Daten, die sehr nah an der Person liegen. Diese Seite
+Portrait Studio verarbeitet **Fotos von Gesichtern**, also Daten, die sehr nah an der Person liegen. Diese Seite
 erklärt, welche Gesetze dabei typischerweise gelten, warum der **lokale Betrieb** ein Vorteil ist und wie die App
 die **Selbstbestimmung** der fotografierten Personen unterstützt.
 
 > **Keine Rechtsberatung.** Die Hinweise ersetzen keine Prüfung durch eure Datenschutzberatung. Verantwortlich im
-> Sinne des Datenschutzrechts ist die Organisation, die Portrait-Studio betreibt – nicht die Entwickler der Software.
+> Sinne des Datenschutzrechts ist die Organisation, die Portrait Studio betreibt – nicht die Entwickler der Software.
 
 ## Inhalt
 - [Welche Gesetze gelten](#welche-gesetze-gelten)
@@ -21,7 +21,7 @@ die **Selbstbestimmung** der fotografierten Personen unterstützt.
 | **Schweiz – Datenschutzgesetz (DSG, seit 1.9.2023)** | Fotos sind Personendaten. Biometrische Daten, die eine Person *eindeutig identifizieren*, sind **besonders schützenswert** (Art. 5 lit. c DSG). Informationspflicht bei der Beschaffung (Art. 19), Auskunftsrecht (Art. 25), Datensicherheit (Art. 8), Bekanntgabe ins Ausland nur mit angemessenem Schutz (Art. 16). Im Arbeitsverhältnis zusätzlich Art. 328b OR. |
 | **EU/EWR – Datenschutz-Grundverordnung (DSGVO)** | Fotos sind personenbezogene Daten (Art. 4 Nr. 1). Als **biometrische Daten** der besonderen Kategorie (Art. 9) gelten sie erst, wenn sie mit speziellen technischen Mitteln zur eindeutigen Identifizierung verarbeitet werden (Art. 4 Nr. 14, Erwägungsgrund 51). Rechtsgrundlage (Art. 6), Transparenz (Art. 13), Betroffenenrechte (Art. 15–21), Datenschutz durch Technikgestaltung (Art. 25), Sicherheit (Art. 32), ggf. Datenschutz-Folgenabschätzung (Art. 35). |
 | **Recht am eigenen Bild** | Schweiz: Persönlichkeitsschutz (Art. 28 ZGB). Deutschland: §§ 22 f. KUG. Österreich: § 78 UrhG. Veröffentlichung (z. B. Team-Seite) braucht in der Regel die Zustimmung der Person. |
-| **EU – KI-Verordnung (AI Act)** | Portrait-Studio nutzt **keine** biometrische Identifizierung: Gesichtserkennung dient nur dem Bildausschnitt und der Qualitätsprüfung, nicht dem Wiedererkennen von Personen. Mit KI veränderte Bilder müssen erkennbar sein (Transparenzpflichten, Art. 50) – die App kennzeichnet sie (siehe unten). |
+| **EU – KI-Verordnung (AI Act)** | Portrait Studio nutzt **keine** biometrische Identifizierung: Gesichtserkennung dient nur dem Bildausschnitt und der Qualitätsprüfung, nicht dem Wiedererkennen von Personen. Mit KI veränderte Bilder müssen erkennbar sein (Transparenzpflichten, Art. 50) – die App kennzeichnet sie (siehe unten). |
 
 **Wichtig:** Werden Portraits später für Ausweise, Zutrittssysteme oder Gesichtserkennung verwendet, kann der Zweck
 die Einstufung ändern (z. B. „besonders schützenswert“ bzw. Art. 9 DSGVO). Das hängt vom nachgelagerten System ab und
@@ -33,7 +33,7 @@ angegebenen Zwecke genutzt werden.
 
 ## Vorteil: komplett lokal betreibbar
 
-Portrait-Studio läuft **vollständig auf eigener Hardware** – ein Rechner, eine VM oder ein Container im eigenen Netz
+Portrait Studio läuft **vollständig auf eigener Hardware** – ein Rechner, eine VM oder ein Container im eigenen Netz
 genügt ([HARDWARE.md](HARDWARE.md), [INSTALLATION.md](INSTALLATION.md)). Aus Datenschutzsicht ist das ein klarer
 Vorteil:
 

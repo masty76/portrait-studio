@@ -1,6 +1,6 @@
 # Hardware- und Systemanforderungen
 
-Portrait-Studio rechnet alles auf der **CPU**. Eine GPU wird nicht gebraucht und auch nicht genutzt (ADR-024).
+Portrait Studio rechnet alles auf der **CPU**. Eine GPU wird nicht gebraucht und auch nicht genutzt (ADR-024).
 Die Zahlen unten sind Messwerte auf 4 Kernen (x86_64) aus der Entwicklung. Quellen: [`ARCHITEKTUR.md`](ARCHITEKTUR.md),
 ADR-015/-017/-035 in [`DECISIONS.md`](DECISIONS.md).
 

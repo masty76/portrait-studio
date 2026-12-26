@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <meta name="theme-color" content="#181425">
 <link rel="manifest" href="/manifest.webmanifest">
-<title>Galerie – Portrait-Studio</title>
+<title>Galerie – Portrait Studio</title>
 <link rel="stylesheet" href="/app.css?v=56">
 <style>
   .ver { margin: 10px 0; padding: 12px; background: var(--sunken); border-radius: 10px; }
@@ -130,8 +130,8 @@
   </div>
   <button id="d-current" type="button" class="edit-only secondary" hidden title="Dieses ältere Bild wird wieder das aktuelle Bild der Person (Verzeichnis, Anbindungen, Druck), bis ein neueres dazukommt">★ als aktuell setzen</button>
   <button id="d-del" type="button" class="edit-only danger">Portrait löschen</button>
-  <!-- Q10: Portraits bleiben bis zum Austritt; dann alle Bilder der Person löschen -->
-  <button id="d-exit" type="button" class="edit-only danger">🚪 Person ausgetreten – alle Bilder löschen</button>
+  <!-- Q28: löscht nur Bilder, unabhängig vom Status der Person (Austritt wird im Verzeichnis vermerkt) -->
+  <button id="d-exit" type="button" class="edit-only danger">🗑 Alle Bilder dieser Person löschen</button>
 </dialog>
 
 <script src="/app.js?v=56"></script>
@@ -426,11 +426,11 @@ $('#d-exit').onclick = async () => {
   if (!name) return say($('#d-msg'), 'err', 'Dieses Portrait hat keinen Namen – bitte erst Namen eintragen oder einzeln löschen.');
   const norm = (s) => s.trim().toLowerCase().replace(/\s+/g, ' ');
   const n = items.filter(i => norm(i.person) === norm(name)).length;
-  if (!confirm(`${name} ist ausgetreten?\n\nAlle Portraits mit diesem Namen werden endgültig gelöscht ` +
-               `(${n} in der aktuellen Ansicht) und offene Einladungslinks zurückgezogen.`)) return;
+  if (!confirm(`Alle Bilder von ${name} löschen?\n\nAlle Portraits dieser Person werden endgültig gelöscht ` +
+               `(${n} in der aktuellen Ansicht). Die Person im Verzeichnis und offene Einladungslinks bleiben bestehen.`)) return;
   try {
-    const r = await api('/api/portraits/exit', { method: 'POST', json: { person: name, person_id: current.person_id } });
-    alert(`${r.deleted} Portrait(s) gelöscht, ${r.invites_revoked} Einladung(en) zurückgezogen.`);
+    const r = await api('/api/portraits/person-delete', { method: 'POST', json: { person: name, person_id: current.person_id } });
+    alert(`${r.deleted} Portrait(s) gelöscht.`);
     $('#dlg').close(); load();
   } catch (e) { say($('#d-msg'), 'err', e.message); }
 };
