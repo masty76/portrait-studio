@@ -15,6 +15,10 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
   Fehlermeldungen des Servers auf beiden Seiten (Link abgelaufen/verwendet, kein Gesicht erkannt, Datei zu groß,
   zu viele Anfragen …) erscheinen jetzt in der gewählten Sprache: Der Server liefert zusätzlich einen Code in der
   Kopfzeile `X-PS-Error`, der deutsche Text bleibt für Studio und Protokolle.
+- **Issue-Vorlage „Übersetzungsfehler melden“**: Korrekturen an FR/IT/EN-Texten werden über GitHub-Issues
+  gesammelt (Sprache, aktueller Text, Vorschlag).
+### Behoben
+- Issue-Vorlage *Verbesserung vorschlagen* war ungültiges YAML und wurde von GitHub nicht angeboten.
 
 ## [1.28.0] – 2026-12-27
 ### Neu

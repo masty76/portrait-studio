@@ -1,0 +1,28 @@
+name: Übersetzungsfehler melden
+description: Falscher, unklarer oder unhöflicher Text auf Französisch, Italienisch oder Englisch
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke! Die Seiten für fotografierte Personen (Einladungslink, Selbstanmeldung `/neu`) gibt es auf Deutsch,
+        Français, Italiano und English. Deutsch ist die Vorlage. Anrede: FR „vous“, IT „Lei“, DE „du“.
+        Bitte keine Fotos von Personen, Namen, Links mit Einladungs-Token oder interne Adressen einfügen.
+  - type: dropdown
+    id: sprache
+    attributes: { label: Sprache, options: [Français, Italiano, English, Deutsch] }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version, description: "unter /healthz oder im CHANGELOG, z. B. 1.29.0" }
+  - type: textarea
+    id: text
+    attributes: { label: Aktueller Text, description: "genau so, wie er auf der Seite steht" }
+    validations: { required: true }
+  - type: textarea
+    id: vorschlag
+    attributes: { label: Vorschlag, description: "korrigierter Text; bei Bedarf kurz begründen" }
+    validations: { required: true }
+  - type: input
+    id: ort
+    attributes: { label: "Wo?", placeholder: "z. B. Einwilligung, Prüfhinweis „zu dunkel“, Fehlermeldung, /neu" }

@@ -9,7 +9,7 @@ body:
         entscheidet der Maintainer – bitte den Nutzen konkret beschreiben.
   - type: textarea
     id: problem
-    attributes: { label: Welches Problem soll gelöst werden? }
+    attributes: { label: "Welches Problem soll gelöst werden?" }
     validations: { required: true }
   - type: textarea
     id: vorschlag
