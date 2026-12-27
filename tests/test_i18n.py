@@ -3,6 +3,8 @@
 Prüft, dass jeder in der Seite bzw. in precheck.js/livecam.js verwendete Übersetzungsschlüssel in allen Sprachen
 existiert, alle Prüfcodes übersetzt sind, Platzhalter übereinstimmen, die Spracherkennung stimmt und die
 Einwilligung in der angezeigten Sprache (mit Sprachcode) gespeichert wird.
+Teil b2: Selbstanmeldung /neu übersetzt; Fehler der öffentlichen Seiten tragen einen Code (Kopfzeile X-PS-Error),
+für jeden Code gibt es eine Übersetzung.
 """
 from __future__ import annotations
 
@@ -37,6 +39,10 @@ def _used_keys() -> set[str]:
     html = (STATIC / "invite.html").read_text()
     keys |= set(re.findall(r'data-i18n(?:-alt|-ph|-label)?="([\w.]+)"', html))
     keys |= set(re.findall(r"\bT\('([\w.]+\w)'", html))
+    neu = (STATIC / "request.html").read_text()
+    keys |= set(re.findall(r'data-i18n="([\w.]+)"', neu))
+    keys |= set(re.findall(r"\bT\('([\w.]+\w)'", neu))
+    keys |= set(re.findall(r"say\('\w+', '([\w.]+\w)'", neu))
     for js in ("precheck.js", "livecam.js"):
         keys |= set(re.findall(r"\btr\('([\w.]+)'", (STATIC / js).read_text()))
     keys |= set(re.findall(r"'(busy\.\w+)'", (STATIC / "precheck.js").read_text()))
@@ -77,7 +83,8 @@ def test_detect_and_fill():
 
 def test_invite_page_wiring():
     html = (STATIC / "invite.html").read_text()
-    assert '<script src="/i18n.js?v=2"></script>' in html
+    assert '<script src="/i18n.js?v=3"></script>' in html
+    assert "X-PS-Error" in html
     assert html.index("/i18n.js") < html.index("/precheck.js") < html.index("/livecam.js")
     assert 'id="langs"' in html and "psLangSwitch" in html and "lang: lang()" in html
     assert "onclick=" not in html   # CSP: keine Inline-Handler
@@ -120,3 +127,44 @@ def test_unknown_language_falls_back_to_german(inv_env, astronaut_bytes, no_bloc
     p = [p for p in c.get("/api/portraits").json()["portraits"] if p["source"] == "invite"][0]
     cons = c.get(f"/api/portraits/{p['id']}/consent").json()["consent"]
     assert cons["text"] == api.CONSENT_TEXT and cons["lang"] == "de"
+
+
+def _error_codes() -> set[str]:
+    src = (ROOT / "portrait_studio/api.py").read_text()
+    codes = set(re.findall(r'_perr\(\d+, "(\w+)"', src))
+    return codes | set(api._GONE)   # 410 mit dem Zustand der Einladung als Code
+
+
+def test_all_public_error_codes_translated():
+    d = _dump()["dict"]
+    codes = _error_codes()
+    assert {"rate", "link_unknown", "used", "revoked", "expired", "no_face", "bad_image", "too_large",
+            "self_missing", "unavailable"} <= codes
+    for lang in ("en", "fr", "it"):
+        missing = sorted(c for c in codes if f"err.{c}" not in d[lang])
+        assert not missing, f"{lang}: {missing}"
+
+
+def test_request_page_wiring():
+    html = (STATIC / "request.html").read_text()
+    assert '<script src="/i18n.js?v=3"></script>' in html and 'id="langs"' in html and "psLangSwitch" in html
+    assert "X-PS-Error" in html and "onclick=" not in html
+    assert html.count("<script>") == 1   # CSP: genau ein Inline-Skript ohne Attribute
+
+
+def test_error_code_header(inv_env, anon):  # noqa: F811
+    r = guest("gibt-es-nicht").get("/api/invite")
+    assert r.status_code == 404 and r.headers["X-PS-Error"] == "link_unknown"
+    assert "Unbekannter Link" in r.json()["detail"]   # deutscher Text bleibt (Studio, alte Seiten)
+    r = anon.post("/api/self-service/request", json={"number": "1"})
+    assert r.status_code == 404 and r.headers["X-PS-Error"] == "unavailable"   # Selbstanmeldung aus (Standard)
+
+
+def test_used_link_reports_state_code(inv_env, astronaut_bytes, no_blocking):  # noqa: F811
+    c = login(inv_env, "admin")
+    tok = _invite_link(c)
+    g = guest(tok)
+    assert upload(g, astronaut_bytes).json()["ok"]
+    assert g.post("/api/invite/confirm", json={"consent": True}).status_code == 200
+    r = guest(tok).get("/api/invite")
+    assert r.status_code == 410 and r.headers["X-PS-Error"] == "used"

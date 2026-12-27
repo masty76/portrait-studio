@@ -399,8 +399,9 @@ Admins unter *Einstellungen → Fotoprüfung* ein.
 **Sprachen (ab 1.28):** Die Einladungsseite gibt es auf Deutsch, Französisch, Italienisch und Englisch. Sie
 erscheint in der Sprache des Handys (sonst Deutsch); oben auf der Seite lässt sie sich jederzeit wechseln, ohne dass
 eine Aufnahme verloren geht. Die Einwilligung wird in der angezeigten Sprache gespeichert und im Nachweis mit
-Sprachcode vermerkt. Noch deutsch sind der kurze Erklärfilm und die Selbstanmeldung (`/neu`); eingetragene
-Styling-Hinweise und Verwendungszwecke erscheinen so, wie sie in den Einstellungen stehen.
+Sprachcode vermerkt. Ab 1.29 sind auch die Selbstanmeldung (`/neu`) und die Fehlermeldungen beider Seiten
+übersetzt. Noch deutsch ist der kurze Erklärfilm; eingetragene Styling-Hinweise und Verwendungszwecke erscheinen
+so, wie sie in den Einstellungen stehen.
 
 **Hauptursache zuerst:** Lehnt die Prüfung ein Einladungsfoto ab, zeigt die Einladungsseite **genau eine Ursache**
 mit Handlungsanweisung oben („Das Wichtigste zuerst“), weitere Befunde eingeklappt darunter. Die Reihenfolge:

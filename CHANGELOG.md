@@ -10,6 +10,11 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
   ohne Passwort. Ein Passkey gilt als Zwei-Faktor-Anmeldung: Bei Anmeldung mit Passwort wird er danach verlangt,
   und er erfüllt die 2FA-Pflicht für Admins. *2FA zurücksetzen* entfernt auch Passkeys. Nur über HTTPS verfügbar.
   Neue Abhängigkeit `webauthn` (BSD-3).
+- **Selbstanmeldung `/neu` und Fehlermeldungen in vier Sprachen (SP-58b, Teil 2)**: Die Seite *Neues
+  Portrait-Foto anfordern* hat dieselbe Sprachwahl wie die Einladungsseite (gemerkte Wahl gilt für beide).
+  Fehlermeldungen des Servers auf beiden Seiten (Link abgelaufen/verwendet, kein Gesicht erkannt, Datei zu groß,
+  zu viele Anfragen …) erscheinen jetzt in der gewählten Sprache: Der Server liefert zusätzlich einen Code in der
+  Kopfzeile `X-PS-Error`, der deutsche Text bleibt für Studio und Protokolle.
 
 ## [1.28.0] – 2026-12-27
 ### Neu

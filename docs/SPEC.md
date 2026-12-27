@@ -171,6 +171,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | NF-08 | **Bedienbarkeit:** Handy-tauglich, Tastaturbedienung und Fokus-Ringe, Texte auf Deutsch |
 | NF-08c | **Organisationsname (v1.27, SP-58a):** auf Einladungs-/Anfrageseite und als `{organisation}` in Nachrichten; eine Zeile, ≤ 80 Zeichen, sicher als Text ausgegeben – ✔ 1.27 |
 | NF-08d | **Sprachen der Einladungsseite (v1.28, SP-58b Teil 1):** DE/FR/IT/EN, Wahl nach Browser oder per Sprachwahl (Eigennamen, `lang` am `<html>`), Einwilligung in der angezeigten Sprache mit Sprachcode gespeichert; Deutsch ist Quelle und Rückfall – ✔ 1.28 |
+| NF-08e | **Selbstanmeldung und Server-Fehler mehrsprachig (v1.29, SP-58b Teil 2):** `/neu` mit derselben Sprachwahl; Fehler der öffentlichen Seiten tragen einen stabilen Code (`X-PS-Error`), die Seite zeigt die Übersetzung, sonst den deutschen Text – ✔ 1.29 |
 | NF-08b | **Erscheinungsbild (v1.25, SP-101):** Logo (Koralle/Tinte/Creme) in Navigation, Anmeldung, Einladung, README; Favicon, Touch-Icon, Web-App-Manifest; Akzentfarben erfüllen WCAG AA (Test `tests/test_branding.py`); Arbeitsfläche bleibt neutral grau (Farbbeurteilung der Portraits) – ✔ 1.25 |
 | NF-08a | **Barrierefreie Aufnahme:** Kamera-/Prüfhinweise als Statusmeldungen (WCAG 4.1.3), Live-Kamera-Ansagen gedrosselt, Fehler als Alarm, Schaltflächen ≥ 24 px (2.5.8) – ✔ 1.17 (SP-72) |
 

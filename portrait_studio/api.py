@@ -343,10 +343,17 @@ def _ip(request: Request) -> str:
     return request.client.host if request.client else "?"
 
 
+def _perr(status: int, code: str, msg: str) -> HTTPException:
+    """SP-58b: Fehler der öffentlichen Seiten (Einladung, /neu) mit stabilem Code in der Kopfzeile ``X-PS-Error``.
+    Der Text bleibt deutsch (Studio, Protokolle, alte Seiten); die Seite übersetzt anhand des Codes (i18n.js
+    ``err.<code>``) und fällt ohne Übersetzung auf den deutschen Text zurück."""
+    return HTTPException(status, msg, headers={"X-PS-Error": code})
+
+
 async def _read_upload(file: UploadFile) -> bytes:
     data = await file.read()
     if len(data) > settings.max_upload_mb * 1024 * 1024:
-        raise HTTPException(413, f"Datei größer als {settings.max_upload_mb} MB")
+        raise _perr(413, "too_large", f"Datei größer als {settings.max_upload_mb} MB")
     return data
 
 
@@ -410,8 +417,10 @@ async def _run_pipeline(data: bytes, background: str | None, enhance: bool, prom
         # Pipeline ist CPU-lastig -> im Threadpool, damit der Server ansprechbar bleibt
         return await run_in_threadpool(process, data, _quality_cfg(cfg), background, enhance, enhance_prompt=prompt,
                                        enhance_if=enhance_if)
-    except (InputError, NoFaceError) as exc:
-        raise HTTPException(422, str(exc)) from exc
+    except NoFaceError as exc:
+        raise _perr(422, "no_face", str(exc)) from exc
+    except InputError as exc:
+        raise _perr(422, "bad_image", str(exc)) from exc
 
 
 # --- Freistellung der KI-Versionen (Hintergrund wechseln ohne KI, 2026-12-13) --------------------------
@@ -1166,13 +1175,13 @@ def open_invite(request: Request, x_invite_token: str | None = Header(None)) -> 
     """Abhängigkeit: gültige, offene Einladung zum Token, sonst 404/410. Bremst Raten per IP-Limit."""
     ip = _ip(request)
     if INVITE_IP.blocked(ip):
-        raise HTTPException(429, "Zu viele Anfragen – bitte später erneut versuchen.")
+        raise _perr(429, "rate", "Zu viele Anfragen – bitte später erneut versuchen.")
     INVITE_IP.hit(ip)
     inv = invites.by_token(_auth_con(), x_invite_token)
     if inv is None:
-        raise HTTPException(404, "Unbekannter Link – bitte den Link vollständig öffnen.")
+        raise _perr(404, "link_unknown", "Unbekannter Link – bitte den Link vollständig öffnen.")
     if inv.state != "open":
-        raise HTTPException(410, _GONE[inv.state])
+        raise _perr(410, inv.state, _GONE[inv.state])
     return _Guest(inv, INVITE_DRAFTS / str(inv.id))
 
 
@@ -1255,7 +1264,7 @@ def invite_decline(body: InviteDeclineIn | None = None, g: _Guest = Depends(open
 @app.post("/api/invite/photo")
 async def invite_photo(file: UploadFile = File(...), g: _Guest = Depends(open_invite)):
     if INVITE_TRIES.blocked(str(g.invite.id)):
-        raise HTTPException(429, f"Zu viele Aufnahmen ({settings.invite_tries_per_hour}/Stunde) – bitte später.")
+        raise _perr(429, "too_many_photos", f"Zu viele Aufnahmen ({settings.invite_tries_per_hour}/Stunde) – bitte später.")
     INVITE_TRIES.hit(str(g.invite.id))
     data = await _read_upload(file)
     _cleanup_old_jobs()
@@ -1292,7 +1301,7 @@ def invite_discard(g: _Guest = Depends(open_invite)):
 def invite_preview(g: _Guest = Depends(open_invite)):
     meta_p = g.draft / "meta.json"
     if not meta_p.exists():
-        raise HTTPException(404, "Noch kein Foto aufgenommen.")
+        raise _perr(404, "no_photo", "Noch kein Foto aufgenommen.")
     data, mime = render.render(g.draft, _default_bg(), "4:5", "jpg", BACKGROUNDS, settings.eye_center_y,
                                width=800, preview=True)
     return Response(data, media_type=mime, headers={"Cache-Control": "private, no-store"})
@@ -1309,20 +1318,20 @@ class ConfirmIn(BaseModel):
 def invite_confirm(body: ConfirmIn, g: _Guest = Depends(open_invite)):
     meta_p = g.draft / "meta.json"
     if not meta_p.exists():
-        raise HTTPException(409, "Bitte zuerst ein Foto aufnehmen.")
+        raise _perr(409, "no_photo", "Bitte zuerst ein Foto aufnehmen.")
     meta = json.loads(meta_p.read_text())
     if not meta.get("ok"):
-        raise HTTPException(409, "Das Foto hat die Prüfung nicht bestanden – bitte neu aufnehmen.")
+        raise _perr(409, "not_passed", "Das Foto hat die Prüfung nicht bestanden – bitte neu aufnehmen.")
     rep = " ".join((body.representative or "").split())[:100]
     lang = body.lang if body.lang in CONSENT_LANGS else "de"
     version, text = _consent_text(g.invite.group, lang)
     if _consent_required(g.invite.group):
         if not body.consent:
-            raise HTTPException(400, "Ohne Einwilligung kann das Foto nicht abgegeben werden.")
+            raise _perr(400, "consent_missing", "Ohne Einwilligung kann das Foto nicht abgegeben werden.")
         if body.consent_by not in ("self", "representative"):
             raise HTTPException(400, "consent_by muss 'self' oder 'representative' sein.")
         if body.consent_by == "representative" and not rep:
-            raise HTTPException(400, "Bitte den Namen der vertretungsberechtigten Person angeben.")
+            raise _perr(400, "rep_missing", "Bitte den Namen der vertretungsberechtigten Person angeben.")
         consent = {"given": True, "by": body.consent_by, "representative": rep or None, "at": time.time(),
                    "version": version, "text": text, "lang": lang}
     else:
@@ -1331,7 +1340,7 @@ def invite_confirm(body: ConfirmIn, g: _Guest = Depends(open_invite)):
     job_id = uuid.uuid4().hex[:16]
     # Erst den Link atomar verbrauchen – bei zwei gleichzeitigen Bestätigungen gewinnt genau eine
     if not invites.consume(_auth_con(), g.invite.id, job_id):
-        raise HTTPException(410, "Dieser Link ist nicht mehr gültig.")
+        raise _perr(410, "link_gone", "Dieser Link ist nicht mehr gültig.")
     meta.update({"id": job_id, "owner": g.invite.created_by, "filename": None,
                  "invite": {"id": g.invite.id, "person": g.invite.person, "group": g.invite.group,
                             "consent": consent}})
@@ -3568,14 +3577,14 @@ def self_service_request(body: SelfRequestIn, request: Request):
     """Öffentlich. Antwort immer gleich (verrät nicht, ob die Person im Verzeichnis steht)."""
     mode = _self_mode()
     if mode == "0":
-        raise HTTPException(404, "Nicht verfügbar.")
+        raise _perr(404, "unavailable", "Nicht verfügbar.")
     ip = _ip(request)
     if SELF_IP.blocked(ip):
-        raise HTTPException(429, "Zu viele Anfragen – bitte später erneut versuchen.")
+        raise _perr(429, "rate", "Zu viele Anfragen – bitte später erneut versuchen.")
     SELF_IP.hit(ip)
     number, last, mail = body.number.strip()[:40], body.last_name.strip()[:80], body.email.strip()[:120]
     if not ((number and last) or mail):
-        raise HTTPException(400, "Bitte Personalnummer und Nachname oder die E-Mail-Adresse angeben.")
+        raise _perr(400, "self_missing", "Bitte Personalnummer und Nachname oder die E-Mail-Adresse angeben.")
     con = _auth_con()
     pid = selfservice.find_person(con, number, last, mail)
     if pid is None:
