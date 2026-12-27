@@ -86,7 +86,7 @@ def test_lens_no_cameras():
 
 def test_pages_load_new_livecam():
     for page in ("index.html", "invite.html"):
-        assert "/livecam.js?v=3" in (ROOT / "portrait_studio/static" / page).read_text()
+        assert "/livecam.js?v=4" in (ROOT / "portrait_studio/static" / page).read_text()
 
 
 # --- SP-72: Screenreader-Ansagen gedrosselt, Statuszeilen auf der Einladungsseite ---------------------------------
@@ -113,7 +113,7 @@ def test_announce_only_stable_hints_throttled():
 
 def test_capture_status_is_announced():
     js = (ROOT / "portrait_studio/static/livecam.js").read_text()
-    assert "aria-live', 'polite'" in js and "'role', 'alert'" in js and "aria-label', 'Kamerabild" in js
+    assert "aria-live', 'polite'" in js and "'role', 'alert'" in js and "aria-label', tr('lc.video', 'Kamerabild" in js
     page = (ROOT / "portrait_studio/static/invite.html").read_text()
     for el in ('id="pre-hints" role="status"', 'id="busy-text" role="status"', 'id="checks" role="status"',
                'id="rejected" role="alert"', 'id="msg" role="alert"', ".sr-only"):

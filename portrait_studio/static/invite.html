@@ -18,7 +18,7 @@
 <meta name="theme-color" content="#181425">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<title>Portrait-Foto</title>
+<title data-i18n="page.title">Portrait-Foto</title>
 <style>
 /* SP-72: nur für Screenreader sichtbar (Statusansagen der Live-Kamera) */
 .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
@@ -68,48 +68,54 @@
   details.more { margin:6px 0; color:var(--muted); }
   img.brandmark { display:block; width:36px; height:45px; margin: 14px 0 6px; }
   p.org { margin:-6px 0 12px; font-weight:600; color: var(--muted); }
+  /* SP-58b: Sprachwahl – Eigennamen, keine Flaggen; Zielgröße ≥ 44 px (WCAG 2.5.8) */
+  nav.langs { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; margin-top:10px; }
+  nav.langs button { display:inline-block; width:auto; margin:0; padding:10px 12px; min-height:44px; font-size:.9rem;
+    font-weight:500; background:transparent; color:var(--muted); border:1px solid #3a3350; }
+  nav.langs button[aria-pressed=true] { color:var(--fg); border-color:var(--accent); }
   p.src { text-align:center; font-size:.75rem; margin:18px 0; } p.src a { color: var(--muted); }
 </style>
 </head>
 <body>
 <main>
+  <div id="langs"></div>
   <img class="brandmark" src="/brand/mark-coral.svg" alt="" width="36" height="45">
-  <h1 id="title">Portrait-Foto</h1>
+  <h1 id="title" data-i18n="page.title">Portrait-Foto</h1>
   <p id="org" class="org" hidden></p>
-  <p id="intro" class="hint">Link wird geprüft …</p>
+  <p id="intro" class="hint" data-i18n="inv.checking">Link wird geprüft …</p>
 
   <!-- Schritt 1: Aufnahme -->
   <div id="capture" class="card" hidden>
     <!-- Erklärfilm (animiertes SVG, Dauerloop); Text darunter für Screenreader/ohne Animation -->
-    <img class="howto" src="/howto.svg" width="640" height="392"
+    <img class="howto" src="/howto.svg" width="640" height="392" data-i18n-alt="inv.howto_alt"
          alt="Anleitung: 1. Gutes Licht, Gesicht zum Fenster. 2. Ruhiger, einfarbiger Hintergrund. 3. Von einer zweiten Person auf Augenhöhe fotografieren lassen. 4. Kopf, Schultern und Brust ganz im Bild.">
     <ul class="tips">
-      <li>Gutes Licht: Gesicht zum Fenster, kein Gegenlicht</li>
-      <li>Ruhiger, heller und einfarbiger Hintergrund</li>
-      <li>Von einer zweiten Person fotografieren lassen (kein Selfie), Handy auf Augenhöhe</li>
-      <li>Kopf, Schultern und Brust ganz im Bild, gerade in die Kamera schauen</li>
+      <li data-i18n="inv.tip1">Gutes Licht: Gesicht zum Fenster, kein Gegenlicht</li>
+      <li data-i18n="inv.tip2">Ruhiger, heller und einfarbiger Hintergrund</li>
+      <li data-i18n="inv.tip3">Von einer zweiten Person fotografieren lassen (kein Selfie), Handy auf Augenhöhe</li>
+      <li data-i18n="inv.tip4">Kopf, Schultern und Brust ganz im Bild, gerade in die Kamera schauen</li>
     </ul>
-    <div id="styling" hidden><h2>Kleidung &amp; Aussehen</h2><ul class="tips" id="styling-list"></ul></div>
-    <button type="button" id="live" hidden>🎥 Live-Kamera mit Hilfe</button>
-    <label class="btn" for="cam">📷 Foto aufnehmen</label>
-    <label class="btn secondary" for="pick">Aus Galerie wählen</label>
+    <div id="styling" hidden><h2 data-i18n="inv.styling">Kleidung &amp; Aussehen</h2><ul class="tips" id="styling-list"></ul></div>
+    <button type="button" id="live" hidden data-i18n="inv.live">🎥 Live-Kamera mit Hilfe</button>
+    <label class="btn" for="cam" data-i18n="inv.cam">📷 Foto aufnehmen</label>
+    <label class="btn secondary" for="pick" data-i18n="inv.pick">Aus Galerie wählen</label>
     <div id="live-box"></div>
     <!-- SP-45: Verzicht ist eine echte Wahl – dann keine Erinnerungen mehr -->
-    <p class="muted" style="margin-top:18px">Du möchtest kein Foto abgeben?
-      <button type="button" class="small secondary" id="decline">Ich möchte kein Foto</button></p>
+    <p class="muted" style="margin-top:18px"><span data-i18n="inv.decline_q">Du möchtest kein Foto abgeben?</span>
+      <button type="button" class="small secondary" id="decline" data-i18n="inv.decline_btn">Ich möchte kein Foto</button></p>
     <!-- SP-57: statt Foto optional ein neutraler Standard-Avatar (keine Gesichtszüge, klar als Avatar erkennbar) -->
     <div id="decline-box" hidden>
-      <p>Statt eines Fotos kann ein neutraler Platzhalter (Avatar) angezeigt werden. Möchtest du einen wählen?</p>
-      <div class="avatars" role="group" aria-label="Avatar wählen">
-        <button type="button" data-av="f" aria-pressed="false"><img src="/api/avatar/f?width=160" alt="">weiblich</button>
-        <button type="button" data-av="m" aria-pressed="false"><img src="/api/avatar/m?width=160" alt="">männlich</button>
-        <button type="button" data-av="n" aria-pressed="false"><img src="/api/avatar/n?width=160" alt="">neutral</button>
-        <button type="button" data-av="" aria-pressed="true">kein Avatar</button>
+      <p data-i18n="inv.decline_info">Statt eines Fotos kann ein neutraler Platzhalter (Avatar) angezeigt werden. Möchtest du einen wählen?</p>
+      <div class="avatars" role="group" aria-label="Avatar wählen" data-i18n-label="inv.avatars">
+        <button type="button" data-av="f" aria-pressed="false"><img src="/api/avatar/f?width=160" alt=""><span data-i18n="av.f">weiblich</span></button>
+        <button type="button" data-av="m" aria-pressed="false"><img src="/api/avatar/m?width=160" alt=""><span data-i18n="av.m">männlich</span></button>
+        <button type="button" data-av="n" aria-pressed="false"><img src="/api/avatar/n?width=160" alt=""><span data-i18n="av.n">neutral</span></button>
+        <button type="button" data-av="" aria-pressed="true" data-i18n="av.none">kein Avatar</button>
       </div>
-      <p class="muted">Der Link wird danach ungültig und du bekommst keine Erinnerungen mehr. Wenn du es dir anders
+      <p class="muted" data-i18n="inv.decline_note">Der Link wird danach ungültig und du bekommst keine Erinnerungen mehr. Wenn du es dir anders
         überlegst, melde dich bei der Verwaltung.</p>
-      <button type="button" id="decline-ok">Kein Foto abgeben</button>
-      <button type="button" class="secondary" id="decline-cancel">Zurück</button>
+      <button type="button" id="decline-ok" data-i18n="inv.decline_ok">Kein Foto abgeben</button>
+      <button type="button" class="secondary" id="decline-cancel" data-i18n="inv.back">Zurück</button>
     </div>
   </div>
   <!-- capture="environment": Rückkamera – das Foto macht eine zweite Person (bessere Qualität als Frontkamera) -->
@@ -118,58 +124,63 @@
 
   <!-- Schritt 1b (SP-21): Vorprüfung im Browser hat etwas gefunden – vor dem Hochladen fragen -->
   <div id="pre" class="card" hidden>
-    <h2>Bitte kurz prüfen</h2>
+    <h2 data-i18n="inv.pre_title">Bitte kurz prüfen</h2>
     <div id="pre-hints" role="status"></div>
-    <label class="btn" for="cam">📷 Neu aufnehmen</label>
-    <button type="button" class="secondary" id="pre-go">Trotzdem verwenden</button>
+    <label class="btn" for="cam" data-i18n="inv.retake">📷 Neu aufnehmen</label>
+    <button type="button" class="secondary" id="pre-go" data-i18n="inv.use_anyway">Trotzdem verwenden</button>
   </div>
 
   <!-- Schritt 2: Verarbeitung -->
-  <div id="busy" class="card" hidden><p class="spinner" id="busy-text" role="status">⏳ Dein Foto wird bearbeitet …</p>
-    <p class="hint" id="busy-dur" style="text-align:center">Das dauert meist 5–20 Sekunden.</p></div>
+  <div id="busy" class="card" hidden><p class="spinner" id="busy-text" role="status" data-i18n="inv.busy">⏳ Dein Foto wird bearbeitet …</p>
+    <p class="hint" id="busy-dur" style="text-align:center" data-i18n="inv.dur">Das dauert meist 5–20 Sekunden.</p></div>
 
   <!-- Schritt 3: Ergebnis + Frage -->
   <div id="result" class="card" hidden>
-    <img id="preview" alt="Vorschau des Portraits">
+    <img id="preview" alt="Vorschau des Portraits" data-i18n-alt="inv.preview_alt">
     <div id="checks" role="status"></div>
 
     <form id="review" class="consent" hidden>
-      <h2>Bist du mit diesem Bild einverstanden?</h2>
+      <h2 data-i18n="inv.agree_q">Bist du mit diesem Bild einverstanden?</h2>
       <div id="consent-box">
         <!-- SP-97: Einwilligung durch Vertretung – derzeit bewusst nie sichtbar: abgefragt wird nur bei Mitarbeitenden
              (Q9: Bewohnende vertraglich geregelt). Die API kann es weiterhin (consent_by="representative"), falls
              eine Gruppe mit Vertretung künftig wieder eine Einwilligung braucht. -->
         <div id="by-box" hidden>
-          <label><input type="radio" name="by" value="self" checked> Ich willige selbst ein</label>
-          <label><input type="radio" name="by" value="representative"> Ich willige als vertretungsberechtigte Person ein</label>
-          <input type="text" id="rep" placeholder="Name der vertretungsberechtigten Person" hidden>
+          <label><input type="radio" name="by" value="self" checked> <span data-i18n="inv.by_self">Ich willige selbst ein</span></label>
+          <label><input type="radio" name="by" value="representative"> <span data-i18n="inv.by_rep">Ich willige als vertretungsberechtigte Person ein</span></label>
+          <input type="text" id="rep" placeholder="Name der vertretungsberechtigten Person" data-i18n-ph="inv.rep_ph" hidden>
         </div>
         <label><input type="checkbox" id="consent"> <span id="consent-text">Ich bin einverstanden, dass dieses Foto von der Einrichtung als Portrait verwendet wird
           (z. B. Ausweis, Teamseite, Intranet).</span></label>
       </div>
-      <button id="yes" type="submit" class="yes" disabled>✅ Ja, ich bin mit dem Bild einverstanden</button>
-      <label class="btn secondary" for="cam" id="no">🔄 Nein, ich möchte eine neue Aufnahme machen</label>
-      <label class="link" for="pick" id="no-pick">… oder ein anderes Foto aus der Galerie wählen</label>
-      <p class="hint" style="margin-top:12px">Erst mit „Ja“ wird das Foto übernommen – danach ist dieser Link nicht mehr gültig.</p>
+      <button id="yes" type="submit" class="yes" disabled data-i18n="inv.yes">✅ Ja, ich bin mit dem Bild einverstanden</button>
+      <label class="btn secondary" for="cam" id="no" data-i18n="inv.no">🔄 Nein, ich möchte eine neue Aufnahme machen</label>
+      <label class="link" for="pick" id="no-pick" data-i18n="inv.no_pick">… oder ein anderes Foto aus der Galerie wählen</label>
+      <p class="hint" style="margin-top:12px" data-i18n="inv.yes_note">Erst mit „Ja“ wird das Foto übernommen – danach ist dieser Link nicht mehr gültig.</p>
     </form>
 
     <div id="rejected" role="alert" hidden>
-      <p class="err" id="rejected-text">Das Foto erfüllt die Anforderungen noch nicht. Bitte ändere den Punkt oben und mach dann eine neue Aufnahme.</p>
-      <label class="btn" for="cam" id="retry">📷 Neue Aufnahme machen</label>
-      <label class="link" for="pick">… oder ein anderes Foto aus der Galerie wählen</label>
+      <p class="err" id="rejected-text" data-i18n="inv.rejected">Das Foto erfüllt die Anforderungen noch nicht. Bitte ändere den Punkt oben und mach dann eine neue Aufnahme.</p>
+      <label class="btn" for="cam" id="retry" data-i18n="inv.retry">📷 Neue Aufnahme machen</label>
+      <label class="link" for="pick" data-i18n="inv.no_pick">… oder ein anderes Foto aus der Galerie wählen</label>
     </div>
     <div id="msg" role="alert"></div>
   </div>
 </main>
-<p class="src"><a href="/source" target="_blank" rel="noopener">Quellcode (AGPL-3.0)</a></p>
-<script src="/precheck.js?v=3"></script>
-<script src="/livecam.js?v=3"></script>
+<p class="src"><a href="/source" target="_blank" rel="noopener" data-i18n="src.link">Quellcode (AGPL-3.0)</a></p>
+<script src="/i18n.js?v=2"></script>
+<script src="/precheck.js?v=4"></script>
+<script src="/livecam.js?v=4"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const token = decodeURIComponent(location.hash.slice(1));
 const H = { 'X-Invite-Token': token };
 let consentRequired = true;
 let aiOn = false;   // KI-Veredelung aktiv -> längere Verarbeitung (SP-85: Fortschrittstexte)
+// SP-58b: Übersetzung (i18n.js); deutscher Text bleibt Rückfall. info/lastChecks für Neuaufbau beim Sprachwechsel
+const T = (k, de, v) => (window.psT ? window.psT(k, de, v) : de);
+const lang = () => (window.psLang ? window.psLang() : 'de');
+let info = null, lastChecks = null;
 
 // Text sicher einsetzen (Namen/Meldungen nie als HTML interpretieren)
 function para(cls, text) { const p = document.createElement('p'); p.className = cls; p.textContent = text; return p; }
@@ -190,7 +201,10 @@ async function api(path, opts = {}) {
   // cache: 'no-store' umgeht den Browser-Cache ganz – auch alte, dort noch liegende 410-Antworten (Fehler 2026-11-13)
   const r = await fetch(path, { cache: 'no-store', ...opts, headers: { ...H, ...(opts.headers || {}) } });
   const j = await r.json().catch(() => ({}));
-  if (r.status === 404 || r.status === 410) { finish('err', j.detail || 'Dieser Link ist nicht gültig.'); throw null; }
+  if (r.status === 404 || r.status === 410) {
+    finish('err', lang() === 'de' ? (j.detail || 'Dieser Link ist nicht gültig.') : T('inv.link_invalid', ''));
+    throw null;
+  }
   if (!r.ok) throw new Error(j.detail || r.statusText);
   return j;
 }
@@ -205,30 +219,41 @@ async function showPreview() {
 }
 
 async function init() {
-  if (!token) { finish('err', 'Der Link ist unvollständig – bitte den ganzen Link öffnen.'); return; }
+  if (!token) { finish('err', T('inv.link_incomplete', 'Der Link ist unvollständig – bitte den ganzen Link öffnen.')); return; }
   try {
     const j = await api('/api/invite');
-    $('#title').textContent = `Portrait-Foto für ${j.person}`;
-    if (j.org) { $('#org').textContent = `Einladung von ${j.org}`; $('#org').hidden = false; }  // SP-58a (textContent: sicher)
-    $('#intro').textContent = 'Mach ein Foto. Danach siehst du das fertige Portrait und entscheidest, ob du es ' +
-      'übernehmen oder eine neue Aufnahme machen möchtest.' +
-      // ADR-014: Transparenz – das Foto wird (ohne Namen) von einem KI-Dienst nachbearbeitet
-      (j.ai ? ' Das Foto wird automatisch von einem KI-Dienst (OpenAI, USA) nachbearbeitet – ohne deinen Namen.' : '');
+    info = j;
+    renderInfo();
     // SP-24: Styling-Hinweise aus den Einstellungen (Text sicher als textContent)
     const st = j.styling || [];
     $('#styling-list').replaceChildren(...st.map(t => { const li = document.createElement('li'); li.textContent = t; return li; }));
     $('#styling').hidden = !st.length;
     aiOn = !!j.ai;
-    if (j.ai) $('#busy-dur').textContent = 'Das dauert meist 20–60 Sekunden.';
     // Q9: bei Bewohnenden ist die Nutzung vertraglich geregelt -> keine Einwilligung abfragen
     consentRequired = j.consent_required;
-    if (j.consent_text) $('#consent-text').textContent = j.consent_text;  // SP-27: genau dieser Text wird gespeichert
     $('#consent-box').hidden = !consentRequired;
     updateYes();
     step('capture');
   } catch (e) {
     if (e) finish('err', e.message);
   }
+}
+
+// Texte, die von den Daten der Einladung abhängen (beim Start und bei jedem Sprachwechsel; nur textContent)
+function renderInfo() {
+  if (!info) return;
+  const j = info;
+  document.title = $('#title').textContent = T('inv.title_for', 'Portrait-Foto für {name}', { name: j.person });
+  if (j.org) { $('#org').textContent = T('inv.org', 'Einladung von {org}', { org: j.org }); $('#org').hidden = false; }  // SP-58a
+  $('#intro').textContent = T('inv.intro', 'Mach ein Foto. Danach siehst du das fertige Portrait und entscheidest, ob du es ' +
+      'übernehmen oder eine neue Aufnahme machen möchtest.') +
+    // ADR-014: Transparenz – das Foto wird (ohne Namen) von einem KI-Dienst nachbearbeitet
+    (j.ai ? T('inv.ai', ' Das Foto wird automatisch von einem KI-Dienst (OpenAI, USA) nachbearbeitet – ohne deinen Namen.') : '');
+  if (j.ai) $('#busy-dur').textContent = T('inv.dur_ai', 'Das dauert meist 20–60 Sekunden.');
+  // SP-27/SP-58b: genau dieser Text (in der gewählten Sprache) wird beim Bestätigen gespeichert
+  const ct = (j.consent_texts && j.consent_texts[lang()]) || j.consent_text;
+  if (ct) $('#consent-text').textContent = ct;
+  if (lastChecks) showChecks(lastChecks);
 }
 
 // Befund mit Tipp (Text sicher als textContent)
@@ -268,6 +293,10 @@ function startBusy() {
 // SP-85: Ergebnis der Prüfung. Abgelehnt -> genau EINE Ursache mit Handlungsanweisung vorn („Das Wichtigste
 // zuerst“), weitere Befunde eingeklappt. Bestanden -> Hinweise wie bisher (nicht sperrend, ⚠️).
 function showChecks(j) {
+  lastChecks = j;
+  // SP-58b: Server-Befunde über ihren Code übersetzen (Deutsch: Servertext unverändert)
+  const tw = (w) => ({ ...w, text: T('q.' + w.code + '.text', w.text), tip: w.tip && T('q.' + w.code + '.tip', w.tip) });
+  j = { ...j, warnings: j.warnings.map(tw), primary: j.primary && tw(j.primary) };
   const blocking = new Set(j.blocking.map(w => w.code));
   const prim = !j.ok && j.primary ? j.primary : null;
   const rest = j.warnings.filter(w => !prim || w.code !== prim.code);
@@ -275,14 +304,14 @@ function showChecks(j) {
   const out = [];
   if (prim) {
     const box = document.createElement('div'); box.className = 'primary';
-    const h = document.createElement('strong'); h.textContent = 'Das Wichtigste zuerst:';
+    const h = document.createElement('strong'); h.textContent = T('inv.first', 'Das Wichtigste zuerst:');
     const todo = para('todo', prim.tip || prim.text);
     box.append(h, todo);
-    if (prim.tip) box.append(para('tip', 'Grund: ' + prim.text));
+    if (prim.tip) box.append(para('tip', T('inv.reason', 'Grund: {text}', { text: prim.text })));
     out.push(box);
     if (items.length) {
       const d = document.createElement('details'); d.className = 'more';
-      const s = document.createElement('summary'); s.textContent = `Weitere Hinweise (${items.length})`;
+      const s = document.createElement('summary'); s.textContent = T('inv.more', 'Weitere Hinweise ({n})', { n: items.length });
       d.append(s, ...items); out.push(d);
     }
   } else out.push(...items);
@@ -304,7 +333,7 @@ async function upload(file) {
     updateYes();
     $('#preview').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) {
-    if (e) { step('capture'); $('#capture').append(para('err', 'Fehler: ' + e.message)); }
+    if (e) { step('capture'); $('#capture').append(para('err', T('inv.error', 'Fehler: {msg}', { msg: e.message }))); }
   } finally {
     stopBusy();
     $('#cam').value = ''; $('#pick').value = '';
@@ -337,18 +366,18 @@ $('#review').addEventListener('input', updateYes);
 $('#review').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('#yes').disabled = true;
-  $('#yes').textContent = '⏳ Wird übernommen …';
+  $('#yes').textContent = T('inv.saving', '⏳ Wird übernommen …');
   const by = document.querySelector('input[name=by]:checked').value;
   try {
     const r = await api('/api/invite/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ consent: consentRequired ? $('#consent').checked : false, consent_by: by, representative: $('#rep').value }) });
+      body: JSON.stringify({ consent: consentRequired ? $('#consent').checked : false, consent_by: by, representative: $('#rep').value, lang: lang() }) });
     // SP-38: bei Freigabe-Pflicht kurz erklären, was jetzt passiert
     finish('ok', r.pending
-      ? '✅ Danke! Dein Foto wurde übermittelt und wird kurz geprüft. Falls ein neues Foto nötig ist, bekommst du einen neuen Link. Dieser Link ist jetzt nicht mehr gültig.'
-      : '✅ Danke! Dein Foto wurde übernommen. Dieser Link ist jetzt nicht mehr gültig.');
+      ? T('inv.done_pending', '✅ Danke! Dein Foto wurde übermittelt und wird kurz geprüft. Falls ein neues Foto nötig ist, bekommst du einen neuen Link. Dieser Link ist jetzt nicht mehr gültig.')
+      : T('inv.done', '✅ Danke! Dein Foto wurde übernommen. Dieser Link ist jetzt nicht mehr gültig.'));
   } catch (err) {
-    $('#yes').textContent = '✅ Ja, ich bin mit dem Bild einverstanden';
-    if (err) { $('#msg').replaceChildren(para('err', 'Fehler: ' + err.message)); updateYes(); }
+    $('#yes').textContent = T('inv.yes', '✅ Ja, ich bin mit dem Bild einverstanden');
+    if (err) { $('#msg').replaceChildren(para('err', T('inv.error', 'Fehler: {msg}', { msg: err.message }))); updateYes(); }
   }
 });
 // SP-45/SP-57: Verzicht mit optionalem Standard-Avatar
@@ -363,10 +392,16 @@ $('#decline-ok').addEventListener('click', async () => {
   try {
     await api('/api/invite/decline', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                        body: JSON.stringify({ avatar: avatarChoice }) });
-    finish('ok', 'In Ordnung – es wird kein Foto von dir verwendet' + (avatarChoice ? ', sondern der gewählte Avatar' : '') +
-      '. Du bekommst keine Erinnerungen mehr. Dieser Link ist jetzt nicht mehr gültig.');
-  } catch (err) { if (err) $('#msg').replaceChildren(para('err', 'Fehler: ' + err.message)); }
+    finish('ok', avatarChoice
+      ? T('inv.declined_av', 'In Ordnung – es wird kein Foto von dir verwendet, sondern der gewählte Avatar. Du bekommst keine Erinnerungen mehr. Dieser Link ist jetzt nicht mehr gültig.')
+      : T('inv.declined', 'In Ordnung – es wird kein Foto von dir verwendet. Du bekommst keine Erinnerungen mehr. Dieser Link ist jetzt nicht mehr gültig.'));
+  } catch (err) { if (err) $('#msg').replaceChildren(para('err', T('inv.error', 'Fehler: {msg}', { msg: err.message }))); }
 });
+// SP-58b: Sprachwahl oben; Wechsel übersetzt die Seite ohne Neuladen (Token und Aufnahme bleiben)
+if (window.psLangSwitch) {
+  psLangSwitch($('#langs'), renderInfo);
+  psSetLang(psLang());
+}
 init();
 </script>
 </body>

@@ -4,7 +4,14 @@ Alle nennenswerten Änderungen. Format angelehnt an [Keep a Changelog](https://k
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen: [docs/SPEC.md](docs/SPEC.md).
 
 ## [Unveröffentlicht]
+
+## [1.28.0] – 2026-12-27
 ### Neu
+- **Einladungsseite in vier Sprachen (SP-58b, Teil 1)**: Deutsch, Français, Italiano, English. Die Sprache folgt dem
+  Browser und lässt sich oben auf der Seite wechseln (Sprachnamen statt Flaggen, ohne Neuladen; die Wahl wird im
+  Browser gemerkt). Übersetzt sind Anleitung, Schaltflächen, Prüfhinweise, Fortschritt, Live-Kamera und Einwilligung.
+  Die Einwilligung wird in der angezeigten Sprache gespeichert, mit Sprachcode. Der Erklärfilm und die
+  Selbstanmeldung (`/neu`) sind noch deutsch.
 - **KI-Hinweiszeile im Druckbogen abschaltbar** (Q21): Einstellungen → KI, Standard **aus** (Druckbögen werden
   intern verwendet). Die maschinenlesbare KI-Kennzeichnung in PDF und Bildern sowie das Etikett in der Galerie
   bleiben immer.

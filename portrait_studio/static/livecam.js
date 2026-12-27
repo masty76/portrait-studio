@@ -21,23 +21,26 @@
 // Reine Funktionen framingHints(), backCameras(), pickLens(), announceStep() sind mit node getestet
 // (tests/test_livecam_js.py).
 (function () {
+  // SP-58b: Übersetzung über i18n.js (falls geladen); ohne window/psT bleibt der deutsche Text (node-Tests)
+  const tr = (k, de, v) => (typeof window !== 'undefined' && window.psT) ? window.psT(k, de, v)
+    : String(de).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m));
   // Zielbereich für das Gesicht im Bild (Anteile der Bildhöhe/-breite): Kopf + Schultern wie im Portrait
   const F = { cxMin: 0.38, cxMax: 0.62, cyMin: 0.25, cyMax: 0.50, hMin: 0.22, hMax: 0.45 };
 
   // box: {x, y, width, height} des Gesichts in Pixeln eines Bildes w×h. Rückgabe: Liste von Hinweisen (Text).
   // Formuliert für die Person, die fotografiert (zweite Person, Rückkamera – Anleitung der Einladungsseite).
   function framingHints(box, w, h, mirrored) {
-    if (!box) return ['Kein Gesicht im Bild – Person in den Rahmen holen.'];
+    if (!box) return [tr('lc.noface', 'Kein Gesicht im Bild – Person in den Rahmen holen.')];
     const cx = (box.x + box.width / 2) / w, cy = (box.y + box.height / 2) / h, fh = box.height / h;
     const out = [];
-    if (fh < F.hMin) out.push('Näher herangehen.');
-    else if (fh > F.hMax) out.push('Etwas weiter weg gehen – Schultern sollen ins Bild.');
+    if (fh < F.hMin) out.push(tr('lc.closer', 'Näher herangehen.'));
+    else if (fh > F.hMax) out.push(tr('lc.further', 'Etwas weiter weg gehen – Schultern sollen ins Bild.'));
     let left = cx < F.cxMin, right = cx > F.cxMax;
     if (mirrored) [left, right] = [right, left];
-    if (left) out.push('Kamera etwas nach links schwenken.');
-    else if (right) out.push('Kamera etwas nach rechts schwenken.');
-    if (cy < F.cyMin) out.push('Kamera etwas tiefer halten (Augenhöhe).');
-    else if (cy > F.cyMax) out.push('Kamera etwas höher halten (Augenhöhe).');
+    if (left) out.push(tr('lc.left', 'Kamera etwas nach links schwenken.'));
+    else if (right) out.push(tr('lc.right', 'Kamera etwas nach rechts schwenken.'));
+    if (cy < F.cyMin) out.push(tr('lc.lower', 'Kamera etwas tiefer halten (Augenhöhe).'));
+    else if (cy > F.cyMax) out.push(tr('lc.higher', 'Kamera etwas höher halten (Augenhöhe).'));
     return out;
   }
 
@@ -85,19 +88,19 @@
     const wrap = mk('div', { className: 'livecam' });
     const video = mk('video', { autoplay: true, muted: true, playsInline: true });
     video.setAttribute('playsinline', '');
-    video.setAttribute('aria-label', 'Kamerabild mit Rahmen für Kopf und Schultern');
+    video.setAttribute('aria-label', tr('lc.video', 'Kamerabild mit Rahmen für Kopf und Schultern'));
     const frame = mk('div', { className: 'livecam-frame' });
     frame.setAttribute('aria-hidden', 'true');
-    const hint = mk('p', { className: 'livecam-hint', textContent: 'Kamera wird gestartet …' });
+    const hint = mk('p', { className: 'livecam-hint', textContent: tr('lc.starting', 'Kamera wird gestartet …') });
     // Unsichtbare Statuszeile für Screenreader (gedrosselt, siehe announceStep)
     const sr = mk('p', { className: 'sr-only' });
     sr.setAttribute('role', 'status');
     sr.setAttribute('aria-live', 'polite');
     const ann = newAnnouncer();
-    const shoot = mk('button', { type: 'button', textContent: '📸 Auslösen' });
-    const flip = mk('button', { type: 'button', className: 'secondary', textContent: '🔄 Kamera wechseln' });
-    const lensBtn = mk('button', { type: 'button', className: 'secondary', textContent: '🔭 Objektiv wechseln', hidden: true });
-    const cancel = mk('button', { type: 'button', className: 'secondary', textContent: 'Abbrechen' });
+    const shoot = mk('button', { type: 'button', textContent: tr('lc.shoot', '📸 Auslösen') });
+    const flip = mk('button', { type: 'button', className: 'secondary', textContent: tr('lc.flip', '🔄 Kamera wechseln') });
+    const lensBtn = mk('button', { type: 'button', className: 'secondary', textContent: tr('lc.lens', '🔭 Objektiv wechseln'), hidden: true });
+    const cancel = mk('button', { type: 'button', className: 'secondary', textContent: tr('lc.cancel', 'Abbrechen') });
     const stage = mk('div', { className: 'livecam-stage' });
     stage.append(video, frame);
     wrap.append(stage, hint, sr, shoot, lensBtn, flip, cancel);
@@ -142,7 +145,7 @@
     }
     function lensLabel() {
       const i = cams.findIndex(c => c.deviceId === lens);
-      lensBtn.textContent = '🔭 Objektiv wechseln' + (i >= 0 ? ` (${i + 1}/${cams.length})` : '');
+      lensBtn.textContent = tr('lc.lens', '🔭 Objektiv wechseln') + (i >= 0 ? ` (${i + 1}/${cams.length})` : '');
     }
     async function open() {
       stop();
@@ -152,7 +155,7 @@
         await zoomOne();
         lensLabel();
       } catch (e) {
-        hint.textContent = 'Kamera nicht verfügbar (' + (e.name || 'Fehler') + '). Bitte „Abbrechen“ und Foto normal aufnehmen.';
+        hint.textContent = tr('lc.unavailable', 'Kamera nicht verfügbar ({err}). Bitte „Abbrechen“ und Foto normal aufnehmen.', { err: e.name || 'Error' });
         hint.className = 'livecam-hint err';
         hint.setAttribute('role', 'alert');   // Fehler sofort ansagen
         return;
@@ -176,12 +179,12 @@
         if (detector) {
           try {
             const faces = await detector.detect(small);
-            if (faces.length > 1) msgs.push('Nur eine Person ins Bild.');
+            if (faces.length > 1) msgs.push(tr('lc.one', 'Nur eine Person ins Bild.'));
             const b = faces[0] && faces[0].boundingBox;
             msgs.push(...framingHints(b ? { x: b.x, y: b.y, width: b.width, height: b.height } : null, small.width, small.height, facing === 'user'));
           } catch (e) { /* Detektor optional */ }
         }
-        hint.textContent = msgs.length ? msgs.slice(0, 2).join(' ') : (detector ? '✔ Gesicht erkannt – passt, jetzt auslösen.' : 'Kopf in das Oval, Schultern im Bild – dann auslösen.');
+        hint.textContent = msgs.length ? msgs.slice(0, 2).join(' ') : (detector ? tr('lc.ok', '✔ Gesicht erkannt – passt, jetzt auslösen.') : tr('lc.ok_nodetect', 'Kopf in das Oval, Schultern im Bild – dann auslösen.'));
         const say = announceStep(ann, hint.textContent.replace(/^✔\s*/, ''), Date.now());
         if (say) sr.textContent = say;
         hint.className = 'livecam-hint ' + (msgs.length ? 'warn' : 'ok');

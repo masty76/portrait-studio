@@ -1040,6 +1040,7 @@ def invite_info(g: _Guest = Depends(open_invite)):
     return {"person": g.invite.person, "group": g.invite.group, "expires": g.invite.expires,
             "has_draft": (g.draft / "meta.json").exists(), "consent_required": _consent_required(g.invite.group),
             "consent_text": _consent_text(g.invite.group)[1],
+            "consent_texts": {lg: _consent_text(g.invite.group, lg)[1] for lg in CONSENT_LANGS},  # SP-58b
             "ai": ai_provider.available(_ai_cfg()),  # ADR-014: Hinweis auf KI-Bearbeitung anzeigen
             "org": appsettings.org_name(_auth_con()),  # SP-58a: wer einlädt
             "styling": [ln.strip() for ln in (appsettings.get(_auth_con(), "styling_hints") or "").splitlines()
@@ -1052,16 +1053,32 @@ CONSENT_VERSION = "2026-11-10"
 CONSENT_TEXT = ("Ich bin einverstanden, dass dieses Foto von der Einrichtung als Portrait verwendet wird "
                 "(z. B. Ausweis, Teamseite, Intranet).")
 CONSENT_VERSION_USES = "2026-12-20"   # SP-86: Text mit konkreten Verwendungszwecken
+# SP-58b: Übersetzungen derselben Fassung (gleiche Version). Gespeichert wird der Text in der Sprache, die die Person
+# gesehen hat, plus Sprachcode – so bleibt der Nachweis genau das, was angezeigt wurde.
+CONSENT_TEXTS = {
+    "de": CONSENT_TEXT,
+    "fr": "J’accepte que cette photo soit utilisée par l’institution comme portrait (p. ex. badge, page d’équipe, intranet).",
+    "it": "Acconsento che questa foto venga utilizzata dall’istituzione come ritratto (p. es. badge, pagina del team, intranet).",
+    "en": "I agree that this photo may be used by the organisation as a portrait (e.g. ID card, team page, intranet).",
+}
+CONSENT_USES_TEXTS = {
+    "de": "Ich bin einverstanden, dass dieses Foto von der Einrichtung als Portrait verwendet wird, und zwar für: {uses}.",
+    "fr": "J’accepte que cette photo soit utilisée par l’institution comme portrait, à savoir pour : {uses}.",
+    "it": "Acconsento che questa foto venga utilizzata dall’istituzione come ritratto, e precisamente per: {uses}.",
+    "en": "I agree that this photo may be used by the organisation as a portrait, namely for: {uses}.",
+}
+CONSENT_LANGS = tuple(CONSENT_TEXTS)
 
 
-def _consent_text(group: str | None) -> tuple[str, str]:
+def _consent_text(group: str | None, lang: str = "de") -> tuple[str, str]:
     """SP-86: (Version, Text) der Einwilligung. Haben Anbindungen dieser Gruppe einen Verwendungszweck, nennt der Text
-    genau diese Zwecke statt der allgemeinen Beispiele. Gespeichert wird beim Portrait derselbe Text (Nachweis)."""
+    genau diese Zwecke statt der allgemeinen Beispiele. Gespeichert wird beim Portrait derselbe Text (Nachweis).
+    SP-58b: ``lang`` wählt die Übersetzung (unbekannt -> Deutsch); die Zwecke selbst stehen so, wie sie eingestellt sind."""
+    lang = lang if lang in CONSENT_TEXTS else "de"
     uses = targets.uses(_auth_con(), group)
     if not uses:
-        return CONSENT_VERSION, CONSENT_TEXT
-    return CONSENT_VERSION_USES, ("Ich bin einverstanden, dass dieses Foto von der Einrichtung als Portrait verwendet "
-                                  f"wird, und zwar für: {', '.join(uses)}.")
+        return CONSENT_VERSION, CONSENT_TEXTS[lang]
+    return CONSENT_VERSION_USES, CONSENT_USES_TEXTS[lang].format(uses=", ".join(uses))
 
 
 def _consent_required(group: str) -> bool:
@@ -1144,6 +1161,7 @@ class ConfirmIn(BaseModel):
     consent: bool
     consent_by: str = "self"            # "self" | "representative" (Q9)
     representative: str | None = None   # Name der vertretungsberechtigten Person
+    lang: str = "de"                    # SP-58b: Sprache, in der die Einwilligung angezeigt wurde
 
 
 @app.post("/api/invite/confirm")
@@ -1155,7 +1173,8 @@ def invite_confirm(body: ConfirmIn, g: _Guest = Depends(open_invite)):
     if not meta.get("ok"):
         raise HTTPException(409, "Das Foto hat die Prüfung nicht bestanden – bitte neu aufnehmen.")
     rep = " ".join((body.representative or "").split())[:100]
-    version, text = _consent_text(g.invite.group)
+    lang = body.lang if body.lang in CONSENT_LANGS else "de"
+    version, text = _consent_text(g.invite.group, lang)
     if _consent_required(g.invite.group):
         if not body.consent:
             raise HTTPException(400, "Ohne Einwilligung kann das Foto nicht abgegeben werden.")
@@ -1164,7 +1183,7 @@ def invite_confirm(body: ConfirmIn, g: _Guest = Depends(open_invite)):
         if body.consent_by == "representative" and not rep:
             raise HTTPException(400, "Bitte den Namen der vertretungsberechtigten Person angeben.")
         consent = {"given": True, "by": body.consent_by, "representative": rep or None, "at": time.time(),
-                   "version": version, "text": text}
+                   "version": version, "text": text, "lang": lang}
     else:
         consent = {"given": True, "by": "contract", "at": time.time()}  # Q9: Vertrag mit der Einrichtung
 

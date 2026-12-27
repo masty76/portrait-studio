@@ -87,4 +87,4 @@ def test_busy_steps_progress_honestly():
 def test_invite_page_shows_one_cause_first():
     page = (ROOT / "portrait_studio/static/invite.html").read_text()
     assert "Das Wichtigste zuerst" in page and "j.primary" in page and "<details" not in page.split("<script>")[0]
-    assert "window.busyStep" in page and "/precheck.js?v=3" in page
+    assert "window.busyStep" in page and "/precheck.js?v=4" in page

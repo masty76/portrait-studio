@@ -58,6 +58,10 @@
     catch (e) { return null; }
   }
 
+  // SP-58b: Übersetzung über i18n.js (falls geladen); ohne window/psT bleibt der deutsche Text (node-Tests)
+  const tr = (k, de, v) => (typeof window !== 'undefined' && window.psT) ? window.psT(k, de, v)
+    : String(de).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m));
+
   // Reine Auswertung (ohne DOM, in tests/js/precheck_check.js mit node getestet):
   // px = RGBA-Pixel des auf ≤ 512 px verkleinerten Bildes (w×h), W×H = Originalgröße, nFaces = null (unbekannt) | Zahl.
   function analyze(px, w, h, W, H, nFaces) {
@@ -79,17 +83,17 @@
                    clipped: +(clipped / (w * h)).toFixed(3), faces: nFaces };
 
     if (Math.min(W, H) < T.minSide)
-      add('low_resolution', `Das Foto ist sehr klein (${W}×${H} Pixel).`, 'Bitte mit der Kamera neu aufnehmen statt einen Ausschnitt oder ein Vorschaubild zu verwenden.');
+      add('low_resolution', tr('pc.low_res.text', 'Das Foto ist sehr klein ({w}×{h} Pixel).', { w: W, h: H }), tr('pc.low_res.tip', 'Bitte mit der Kamera neu aufnehmen statt einen Ausschnitt oder ein Vorschaubild zu verwenden.'));
     if (sharp < T.blur)
-      add('blurry', 'Das Foto wirkt unscharf.', 'Handy ruhig halten, kurz auf das Gesicht tippen (scharf stellen), Linse abwischen.');
+      add('blurry', tr('pc.blurry.text', 'Das Foto wirkt unscharf.'), tr('q.blurry.tip', 'Handy ruhig halten, kurz auf das Gesicht tippen (scharf stellen), Linse abwischen.'));
     if (hi / 255 < T.darkHi)
-      add('too_dark', 'Das Foto ist insgesamt sehr dunkel.', 'Mehr Licht: Gesicht zum Fenster drehen oder Licht einschalten.');
+      add('too_dark', tr('pc.too_dark.text', 'Das Foto ist insgesamt sehr dunkel.'), tr('q.too_dark.tip', 'Mehr Licht: Gesicht zum Fenster drehen oder Licht einschalten.'));
     if (clipped / (w * h) > T.brightClip)
-      add('too_bright', 'Große Teile des Fotos sind überbelichtet.', 'Direkte Sonne und Blitz vermeiden, in den Schatten oder ans Fenster gehen.');
+      add('too_bright', tr('pc.too_bright.text', 'Große Teile des Fotos sind überbelichtet.'), tr('q.too_bright.tip', 'Direkte Sonne und Blitz vermeiden, in den Schatten oder ans Fenster gehen.'));
     if (nFaces === 0)
-      add('no_face', 'Es wurde kein Gesicht erkannt.', 'Gesicht gerade in die Kamera, nicht verdeckt (Haare, Hand, Maske).');
+      add('no_face', tr('q.no_face.text', 'Es wurde kein Gesicht erkannt.'), tr('q.no_face.tip', 'Gesicht gerade in die Kamera, nicht verdeckt (Haare, Hand, Maske).'));
     else if (nFaces > 1)
-      add('multiple_faces', `${nFaces} Gesichter erkannt.`, 'Bitte allein im Bild sein.');
+      add('multiple_faces', tr('pc.multi.text', '{n} Gesichter erkannt.', { n: nFaces }), tr('q.multiple_faces.tip', 'Bitte allein im Bild sein.'));
     return { hints, info };
   }
 
@@ -113,18 +117,18 @@
   // ehrlich „läuft“ statt Prozent. Rückgabe {n, text}: n = Schrittnummer, damit die Seite nur bei Wechsel
   // neu schreibt (role=status liest jeden Wechsel vor – deshalb höchstens ~5 Ansagen, ≥ 2.5 s Abstand).
   const BUSY_STEPS = [
-    [0, 'Foto wird hochgeladen …'],
-    [2500, 'Gesicht wird gesucht und ausgerichtet …'],
-    [5000, 'Hintergrund wird freigestellt …'],
-    [9000, 'Belichtung und Weißabgleich werden angeglichen …'],
+    [0, 'busy.1', 'Foto wird hochgeladen …'],
+    [2500, 'busy.2', 'Gesicht wird gesucht und ausgerichtet …'],
+    [5000, 'busy.3', 'Hintergrund wird freigestellt …'],
+    [9000, 'busy.4', 'Belichtung und Weißabgleich werden angeglichen …'],
   ];
   function busyStep(ms, ai) {
     const steps = BUSY_STEPS.slice();
-    if (ai) steps.push([14000, 'KI-Veredelung läuft – das dauert etwas länger …']);
-    steps.push([ai ? 70000 : 25000, 'Dauert länger als üblich – bitte die Seite offen lassen …']);
+    if (ai) steps.push([14000, 'busy.ai', 'KI-Veredelung läuft – das dauert etwas länger …']);
+    steps.push([ai ? 70000 : 25000, 'busy.slow', 'Dauert länger als üblich – bitte die Seite offen lassen …']);
     let n = 0;
     for (let i = 0; i < steps.length; i++) if (ms >= steps[i][0]) n = i;
-    return { n, text: steps[n][1] };
+    return { n, text: tr(steps[n][1], steps[n][2]) };
   }
 
   if (typeof window !== 'undefined') { window.precheck = precheck; window.precheckAnalyze = analyze; window.PRECHECK_THRESHOLDS = T; window.busyStep = busyStep; }
