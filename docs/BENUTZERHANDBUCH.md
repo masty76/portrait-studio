@@ -81,8 +81,13 @@ Der typische Ablauf:
 
 1. `https://portrait.example.org/login.html` öffnen (nicht angemeldete Aufrufe landen automatisch dort).
 2. Benutzername und Passwort eingeben, *Anmelden* wählen.
-3. Ist die Zwei-Faktor-Anmeldung eingerichtet, folgt ein zweites Feld: den 6-stelligen Code aus der
-   Authenticator-App **oder** einen Wiederherstellungscode eingeben.
+3. Ist die Zwei-Faktor-Anmeldung eingerichtet, folgt ein zweiter Schritt: den 6-stelligen Code aus der
+   Authenticator-App **oder** einen Wiederherstellungscode eingeben – bzw. bei einem Passkey *Mit Passkey
+   bestätigen* wählen.
+
+**Mit Passkey (ohne Passwort):** *Mit Passkey anmelden* wählen und auf dem Gerät per Fingerabdruck, Gesicht oder
+PIN bestätigen. Der Benutzername muss nicht eingegeben werden. Der Knopf erscheint nur über die HTTPS-Adresse der
+App (Browser-Regel), nicht über `http://<IP>:8000`.
 
 Schutzmechanismen, die bei der Anmeldung auffallen können:
 
@@ -142,7 +147,25 @@ Ausschalten: im Profil mit dem Passwort bestätigen. Ist 2FA für Admins **vorge
 Admin-Funktionen erst nach der Einrichtung nutzen.
 
 Handy verloren und keine Wiederherstellungscodes mehr: Ein Admin wählt in der Benutzerverwaltung
-*2FA zurücksetzen*; die Person richtet 2FA danach neu ein.
+*2FA zurücksetzen*; die Person richtet 2FA danach neu ein. Das Zurücksetzen entfernt auch alle Passkeys des Kontos.
+
+### Passkeys (ab 1.29)
+
+Ein Passkey ersetzt Passwort und Code: Das Handy oder der Laptop (oder ein Sicherheitsschlüssel) bestätigt die
+Anmeldung per Fingerabdruck, Gesicht oder PIN. Passkeys sind fälschungssicher gegen Phishing, weil sie nur auf der
+echten Adresse der App funktionieren.
+
+Einrichten im **Profil → Passkeys**: Namen für das Gerät eingeben (z. B. „Handy“), Passwort bestätigen,
+*Passkey hinzufügen* und den Dialog des Geräts bestätigen. Bis zu 10 Passkeys pro Konto, z. B. Handy und Laptop.
+
+- Ein Passkey **zählt als Zwei-Faktor-Anmeldung** und erfüllt die 2FA-Pflicht für Admins.
+- Wer einen Passkey hat und sich trotzdem mit Passwort anmeldet, muss danach den Passkey (oder, falls eingerichtet,
+  den Authenticator-Code) bestätigen – das Passwort allein genügt dann nicht mehr.
+- *Umbenennen* und *Entfernen* in der Liste. Bei 2FA-Pflicht kann ein Admin ohne Authenticator-App den letzten
+  Passkey nicht entfernen (sonst wäre die Pflicht verletzt).
+- Gerät verloren: den Passkey dort im Profil entfernen (von einem anderen Gerät aus) oder ein Admin setzt die 2FA
+  zurück. *Überall abmelden* beendet zusätzlich alle offenen Sitzungen.
+- Der Server speichert nur den öffentlichen Schlüssel; Fingerabdruck oder Gesicht verlassen das Gerät nie.
 
 ---
 

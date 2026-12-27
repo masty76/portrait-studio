@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen. Format angelehnt an [Keep a Changelog](https://k
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen: [docs/SPEC.md](docs/SPEC.md).
 
 ## [Unveröffentlicht]
+### Neu
+- **Passkeys als Anmeldemethode** (ADR-040): im Profil Passkeys hinzufügen (Fingerabdruck, Gesicht, PIN oder
+  Sicherheitsschlüssel; Passwort-Bestätigung nötig), umbenennen, entfernen. Anmeldung mit *Mit Passkey anmelden*
+  ohne Passwort. Ein Passkey gilt als Zwei-Faktor-Anmeldung: Bei Anmeldung mit Passwort wird er danach verlangt,
+  und er erfüllt die 2FA-Pflicht für Admins. *2FA zurücksetzen* entfernt auch Passkeys. Nur über HTTPS verfügbar.
+  Neue Abhängigkeit `webauthn` (BSD-3).
 
 ## [1.28.0] – 2026-12-27
 ### Neu

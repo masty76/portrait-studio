@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#181425">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Profil – Portrait Studio</title>
-<link rel="stylesheet" href="/app.css?v=56">
+<link rel="stylesheet" href="/app.css?v=57">
 </head>
 <body>
 <main>
@@ -65,6 +65,24 @@
     <div id="tfa-msg"></div>
   </div>
 
+  <!-- Passkeys: Anmeldung per Fingerabdruck/Gesicht/PIN des Geräts; gilt als Zwei-Faktor-Anmeldung -->
+  <div class="card" id="pks">
+    <h2>Passkeys</h2>
+    <p class="muted">Mit einem Passkey meldest du dich ohne Passwort an – das Gerät bestätigt per Fingerabdruck,
+      Gesicht oder PIN. Ein Passkey zählt als Zwei-Faktor-Anmeldung: Nach der Anmeldung mit Passwort wird er
+      (oder der Authenticator-Code) zusätzlich verlangt.</p>
+    <ul id="pk-list" class="plain"></ul>
+    <div id="pk-add">
+      <label for="pk-name">Name des Geräts (z. B. „Handy“, „Laptop“)</label>
+      <input type="text" id="pk-name" maxlength="60" autocomplete="off">
+      <label for="pk-pw">Passwort bestätigen</label>
+      <input type="password" id="pk-pw" autocomplete="current-password">
+      <button type="button" id="pk-new">🔑 Passkey hinzufügen</button>
+    </div>
+    <p id="pk-na" class="muted" hidden>Passkeys sind nur über die HTTPS-Adresse der App verfügbar.</p>
+    <div id="pk-msg"></div>
+  </div>
+
   <div class="card">
     <h2>Sitzungen</h2>
     <p class="muted">Meldet dieses Konto auf allen Geräten ab (auch hier).</p>
@@ -72,6 +90,7 @@
   </div>
 </main>
 <script src="/app.js?v=56"></script>
+<script src="/passkey.js?v=1"></script>
 <script>
 nav('profile.html').then(me => {
   $('#info').textContent = `Benutzername: ${me.username} · Rolle: ${ROLE[me.role] || me.role} · letzte Anmeldung: ${fmtDate(me.last_login)}`;
@@ -81,11 +100,14 @@ nav('profile.html').then(me => {
 let tfaCodes = [];
 async function tfaRefresh() {
   const me = await api('/api/me');
+  const needs = me.require_2fa && !me.passkeys;   // Passkey erfüllt die 2FA-Pflicht ebenfalls
   $('#tfa-state').textContent = me.totp_enabled
     ? `✔ Eingerichtet. Verbleibende Wiederherstellungscodes: ${me.recovery_left}.`
-    : (me.require_2fa ? '⚠ Für Admins vorgeschrieben – bitte jetzt einrichten.' : 'Nicht eingerichtet. Empfohlen für alle Konten, besonders für Admins.');
-  $('#tfa-state').className = me.totp_enabled ? 'ok' : (me.require_2fa ? 'warn' : 'muted');
-  $('#tfa-off').hidden = me.totp_enabled; $('#tfa-on').hidden = !me.totp_enabled || me.require_2fa;
+    : (me.passkeys ? 'Nicht eingerichtet – nicht nötig, dein Passkey gilt als Zwei-Faktor-Anmeldung. Als Reserve empfohlen.'
+      : (needs ? '⚠ Für Admins vorgeschrieben – bitte jetzt einrichten (oder einen Passkey hinzufügen).'
+        : 'Nicht eingerichtet. Empfohlen für alle Konten, besonders für Admins.'));
+  $('#tfa-state').className = me.totp_enabled || me.passkeys ? 'ok' : (needs ? 'warn' : 'muted');
+  $('#tfa-off').hidden = me.totp_enabled; $('#tfa-on').hidden = !me.totp_enabled || needs;
 }
 $('#tfa-start').onclick = async () => {
   try {
@@ -112,6 +134,46 @@ $('#tfa-disable').onclick = async () => {
   } catch (e) { say($('#tfa-msg'), 'err', e.message); }
 };
 tfaRefresh();
+
+// --- Passkeys ---
+async function pkRefresh() {
+  const list = (await api('/api/me/passkeys')).passkeys;
+  $('#pk-list').replaceChildren(...list.map(p => {
+    const li = document.createElement('li');
+    const t = document.createElement('span');
+    t.textContent = `🔑 ${p.name} · angelegt ${fmtDate(p.created)} · zuletzt ${p.last_used ? fmtDate(p.last_used) : 'nie'} `;
+    const ren = document.createElement('button'); ren.type = 'button'; ren.className = 'small secondary'; ren.textContent = 'Umbenennen';
+    ren.onclick = async () => {
+      const n = prompt('Neuer Name', p.name); if (n === null) return;
+      try { await api(`/api/me/passkeys/${p.id}/rename`, { method: 'POST', json: { name: n } }); pkRefresh(); }
+      catch (e) { say($('#pk-msg'), 'err', e.message); }
+    };
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'small secondary'; del.textContent = 'Entfernen';
+    del.onclick = async () => {
+      if (!confirm(`Passkey „${p.name}“ entfernen? Das Gerät kann sich danach nicht mehr damit anmelden.`)) return;
+      try { await api(`/api/me/passkeys/${p.id}`, { method: 'DELETE' }); say($('#pk-msg'), 'ok', 'Entfernt.'); pkRefresh(); tfaRefresh(); }
+      catch (e) { say($('#pk-msg'), 'err', e.message); }
+    };
+    li.append(t, ren, ' ', del);
+    return li;
+  }));
+  if (!list.length) $('#pk-list').replaceChildren(Object.assign(document.createElement('li'), { className: 'muted', textContent: 'Noch kein Passkey.' }));
+}
+if (!(window.passkey && passkey.supported())) { $('#pk-add').hidden = true; $('#pk-na').hidden = false; }
+$('#pk-new').onclick = async () => {
+  $('#pk-new').disabled = true;
+  try {
+    const o = await api('/api/me/passkeys/options', { method: 'POST', json: { password: $('#pk-pw').value } });
+    let credential;
+    try { credential = await passkey.create(o.options); } catch (e) { return say($('#pk-msg'), 'err', passkey.message(e)); }
+    await api('/api/me/passkeys', { method: 'POST', json: { challenge_id: o.challenge_id, credential, name: $('#pk-name').value } });
+    $('#pk-pw').value = ''; $('#pk-name').value = '';
+    say($('#pk-msg'), 'ok', '✔ Passkey hinzugefügt. Ab jetzt kannst du dich damit anmelden.');
+    pkRefresh(); tfaRefresh();
+  } catch (e) { say($('#pk-msg'), 'err', e.message); }
+  finally { $('#pk-new').disabled = false; }
+};
+pkRefresh();
 
 $('#prof').addEventListener('submit', async (e) => {
   e.preventDefault();

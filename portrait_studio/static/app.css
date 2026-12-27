@@ -177,3 +177,7 @@ button.ibtn.done { background:#16a34a; color:#fff; border-color:#16a34a; }
 button.ibtn:disabled { opacity:.5; cursor:wait; }
 td.icons { white-space:nowrap; }
 td.icons .rowmsg { display:block; font-size:.78rem; margin-top:2px; }
+
+/* Passkeys im Profil: schlichte Liste ohne Aufzählungszeichen */
+ul.plain { list-style: none; padding: 0; margin: 8px 0; }
+ul.plain li { margin: 6px 0; }

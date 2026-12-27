@@ -347,6 +347,19 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   verwenden – Test in tests/test_security.py.
 
 
+## ADR-040 Passkeys (WebAuthn) als Anmeldemethode (2026-12-27)
+- Kontext: Auftrag Maintainer „Passkeys als Anmeldemethode“. Passwörter + TOTP sind phishing-anfällig.
+- Entscheidung: Bibliothek `webauthn` (py_webauthn, BSD-3) statt Eigenbau der Kryptografie. Auffindbare
+  Passkeys (residentKey required), Benutzerverifikation Pflicht, keine Attestierung. Ein Passkey gilt als zweiter
+  Faktor: (1) allein anmelden ohne Passwort, (2) nach dem Passwort als zweiter Schritt (wie TOTP) – hat ein Konto
+  einen Passkey, genügt das Passwort allein nicht mehr; (3) erfüllt die 2FA-Pflicht für Admins (`User.mfa`).
+  Hinzufügen nur mit Passwort-Bestätigung (eine gestohlene Sitzung allein darf keinen dauerhaften Zugang anlegen).
+  RP-ID = Hostname der aufgerufenen Seite; passt sie zur externen Adresse, gilt deren HTTPS-Origin.
+  Zurücksetzen der 2FA (Admin, Kommandozeile) entfernt auch Passkeys.
+- Folgen: Passkeys nur über HTTPS (Browser-Regel); über die interne `http://IP` bleibt Passwort + TOTP. Challenges im
+  Speicher (ein Worker). Neue Abhängigkeit webauthn + cbor2, pyOpenSSL, pyasn1.
+
+
 ## ADR-039 Schreibweise und Galerie-Löschung (2026-12-26, Q27/Q28)
 - Name: überall **„Portrait Studio“** ohne Bindestrich (wie im Logo); technische Bezeichner (Repo, Paket, Dienst,
   URLs, HTTP-User-Agent) bleiben `portrait-studio`/`Portrait-Studio`; in deutschen Zusammensetzungen durchgekoppelt

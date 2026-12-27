@@ -74,6 +74,7 @@ from . import (
     invites,
     mailer,
     output_presets,
+    passkeys,
     persons,
     photo_import,
     portraits,
@@ -249,7 +250,7 @@ def _sec_event(request: Request, status: int) -> str | None:
         return "rate_limited"
     if status == 413:
         return "too_large"
-    if status == 401 and path in ("/api/login", "/api/login/2fa"):
+    if status == 401 and path in ("/api/login", "/api/login/2fa", "/api/login/passkey"):
         return "login_failed"
     if status in (401, 404, 410) and (path.startswith("/api/invite") or path.startswith("/p/")):
         return "token_invalid"
@@ -574,12 +575,15 @@ def login(body: LoginIn, request: Request, response: Response):
         LOGIN_USER.hit(ukey)
         _audit("login.failed", None, body.username.strip()[:60], username="")
         raise HTTPException(401, "Benutzername oder Passwort falsch.")
-    if auth.get_user(_auth_con(), user.id)["totp_enabled"]:
+    u = auth.get_user(_auth_con(), user.id)
+    if u["totp_enabled"] or u["passkeys"]:
         # SP-42c: Passwort stimmt -> erst nach dem zweiten Faktor eine Session. Ticket 5 min, nur im Speicher.
+        # Passkeys: ist einer registriert, gilt er als zweiter Faktor (methods sagt der Seite, was geht).
         _prune_tickets()
         ticket = secrets.token_urlsafe(24)
         TWO_FA_TICKETS[ticket] = (user.id, ukey, time.time() + 300)
-        return {"2fa_required": True, "ticket": ticket}
+        methods = (["totp"] if u["totp_enabled"] else []) + (["passkey"] if u["passkeys"] else [])
+        return {"2fa_required": True, "ticket": ticket, "methods": methods}
     LOGIN_USER.reset(ukey)
     return _start_session(user, request, response)
 
@@ -631,6 +635,141 @@ def login_2fa(body: TwoFaIn, request: Request, response: Response):
     return _start_session(User(u["id"], u["username"], u["role"]), request, response, zweiter_faktor=kind)
 
 
+# --- Passkeys (WebAuthn) ------------------------------------------------------------------------------
+def _rp(request: Request) -> passkeys.RP:
+    return passkeys.rp_for(str(request.base_url), appsettings.get(_auth_con(), "external_url") or "")
+
+
+class PasskeyOptionsIn(BaseModel):
+    ticket: str = ""     # leer = Anmeldung ohne Passwort; gesetzt = zweiter Faktor nach dem Passwort
+
+
+class PasskeyLoginIn(BaseModel):
+    challenge_id: str
+    credential: dict
+    ticket: str = ""
+
+
+@app.post("/api/login/passkey/options")
+def login_passkey_options(body: PasskeyOptionsIn, request: Request):
+    uid = None
+    if body.ticket:
+        _prune_tickets()
+        entry = TWO_FA_TICKETS.get(body.ticket)
+        if entry is None:
+            raise HTTPException(401, "Anmeldung abgelaufen – bitte erneut mit Passwort anmelden.")
+        uid = entry[0]
+    if LOGIN_IP.blocked(_ip(request)):
+        raise HTTPException(429, f"Zu viele Fehlversuche – bitte {settings.login_window_min:.0f} Minuten warten.")
+    try:
+        cid, options = passkeys.authentication_options(_auth_con(), _rp(request), uid)
+    except passkeys.PasskeyError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"challenge_id": cid, "options": options}
+
+
+@app.post("/api/login/passkey")
+def login_passkey(body: PasskeyLoginIn, request: Request, response: Response):
+    """Anmeldung mit Passkey – allein (ohne Passwort) oder als zweiter Faktor (mit Ticket aus /api/login).
+    Fehlversuche zählen wie falsche Passwörter (Sperre pro IP)."""
+    ip = _ip(request)
+    if LOGIN_IP.blocked(ip):
+        raise HTTPException(429, f"Zu viele Fehlversuche – bitte {settings.login_window_min:.0f} Minuten warten.")
+    entry = None
+    if body.ticket:
+        _prune_tickets()
+        entry = TWO_FA_TICKETS.get(body.ticket)
+        if entry is None:
+            raise HTTPException(401, "Anmeldung abgelaufen – bitte erneut mit Passwort anmelden.")
+    try:
+        uid = passkeys.authenticate(_auth_con(), body.challenge_id, body.credential)
+    except passkeys.PasskeyError as e:
+        LOGIN_IP.hit(ip)
+        _audit("login.passkey_failed", None, "", username="")
+        raise HTTPException(401, str(e)) from e
+    u = auth.get_user(_auth_con(), uid)
+    if u is None or not u["active"] or (entry is not None and entry[0] != uid):
+        LOGIN_IP.hit(ip)
+        raise HTTPException(401, "Anmeldung mit diesem Passkey nicht möglich.")
+    if entry is not None:
+        TWO_FA_TICKETS.pop(body.ticket, None)
+        LOGIN_USER.reset(entry[1])
+    with _auth_con() as con:
+        con.execute("UPDATE users SET last_login = ? WHERE id = ?", (time.time(), uid))
+    return _start_session(User(u["id"], u["username"], u["role"]), request, response,
+                          zweiter_faktor="passkey" if entry else "passkey_allein")
+
+
+class PasskeyRegOptionsIn(BaseModel):
+    password: str        # neu bestätigen: eine gestohlene Sitzung allein darf keinen Passkey hinzufügen
+
+
+class PasskeyRegIn(BaseModel):
+    challenge_id: str
+    credential: dict
+    name: str = ""
+
+
+class PasskeyNameIn(BaseModel):
+    name: str
+
+
+@app.get("/api/me/passkeys")
+def me_passkeys(user: User = Depends(current_user)):
+    return {"passkeys": passkeys.list_for(_auth_con(), user.id)}
+
+
+@app.post("/api/me/passkeys/options")
+def me_passkey_options(body: PasskeyRegOptionsIn, request: Request, user: User = Depends(current_user)):
+    con = _auth_con()
+    ip = _ip(request)
+    if LOGIN_IP.blocked(ip):
+        raise HTTPException(429, f"Zu viele Fehlversuche – bitte {settings.login_window_min:.0f} Minuten warten.")
+    if auth.authenticate(con, user.username, body.password) is None:
+        LOGIN_IP.hit(ip)
+        raise HTTPException(400, "Passwort falsch.")
+    try:
+        cid, options = passkeys.registration_options(con, user.id, user.username, _rp(request))
+    except passkeys.PasskeyError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"challenge_id": cid, "options": options}
+
+
+@app.post("/api/me/passkeys")
+@audited("me.passkey_add")
+def me_passkey_add(body: PasskeyRegIn, user: User = Depends(current_user)):
+    try:
+        pk_id = passkeys.register(_auth_con(), user.id, body.challenge_id, body.credential, body.name)
+    except passkeys.PasskeyError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"ok": True, "id": pk_id}
+
+
+@app.post("/api/me/passkeys/{pk_id}/rename")
+def me_passkey_rename(pk_id: int, body: PasskeyNameIn, user: User = Depends(current_user)):
+    try:
+        passkeys.rename(_auth_con(), user.id, pk_id, body.name)
+    except KeyError as e:
+        raise HTTPException(404) from e
+    return {"ok": True}
+
+
+@app.delete("/api/me/passkeys/{pk_id}")
+@audited("me.passkey_delete", "pk_id")
+def me_passkey_delete(pk_id: int, user: User = Depends(current_user)):
+    con = _auth_con()
+    # Letzter starker Faktor eines Admins bei 2FA-Pflicht? Dann nicht löschen (sonst sperrt man sich aus).
+    if (user.is_admin and not user.totp and passkeys.count(con, user.id) <= 1
+            and appsettings.get(con, "require_2fa_admin") == "1"):
+        raise HTTPException(400, "Für Admins ist die Zwei-Faktor-Anmeldung vorgeschrieben – zuerst einen weiteren "
+                                 "Passkey oder einen Authenticator-Code einrichten.")
+    try:
+        passkeys.delete(con, user.id, pk_id)
+    except KeyError as e:
+        raise HTTPException(404) from e
+    return {"ok": True}
+
+
 @app.post("/api/me/2fa/setup")
 def me_2fa_setup(user: User = Depends(current_user)):
     """Einrichtung starten: neues Geheimnis + QR-Code. Aktiv erst nach Bestätigung (enable)."""
@@ -666,7 +805,7 @@ class PasswordOnlyIn(BaseModel):
 @audited("me.2fa_off")
 def me_2fa_disable(body: PasswordOnlyIn, user: User = Depends(current_user)):
     con = _auth_con()
-    if user.is_admin and appsettings.get(con, "require_2fa_admin") == "1":
+    if user.is_admin and not user.passkey and appsettings.get(con, "require_2fa_admin") == "1":
         raise HTTPException(400, "Für Admins ist die Zwei-Faktor-Anmeldung vorgeschrieben.")
     if auth.authenticate(con, user.username, body.password) is None:
         raise HTTPException(400, "Passwort falsch.")
@@ -677,10 +816,12 @@ def me_2fa_disable(body: PasswordOnlyIn, user: User = Depends(current_user)):
 @app.post("/api/admin/users/{user_id}/2fa/reset")
 @audited("user.2fa_reset", "user_id")
 def admin_2fa_reset(user_id: int, _admin: User = Depends(require_admin)):
-    """Handy verloren: 2FA eines Kontos abschalten (Person richtet sie danach neu ein). Sessions enden."""
+    """Handy verloren: 2FA eines Kontos abschalten – TOTP und Passkeys (Person richtet sie danach neu ein).
+    Sessions enden."""
     if auth.get_user(_auth_con(), user_id) is None:
         raise HTTPException(404)
     auth.totp_disable(_auth_con(), user_id)
+    passkeys.delete_all(_auth_con(), user_id)
     auth.logout_all(_auth_con(), user_id)
     return {"ok": True}
 
@@ -698,7 +839,7 @@ def logout(request: Request, response: Response):
 # --- Profil (SP-23) ---------------------------------------------------------------------------
 def _user_out(u: dict) -> dict:
     return {k: u[k] for k in ("id", "username", "role", "active", "created", "display_name", "email", "last_login",
-                              "units", "totp_enabled")}
+                              "units", "totp_enabled", "passkeys")}
 
 
 @app.get("/api/me")
@@ -3033,7 +3174,7 @@ def _security_checks() -> list[dict]:
     con = _auth_con()
     users = auth.list_users(con)
     admins = [u for u in users if u["role"] == "admin" and u["active"]]
-    no2fa = [u["username"] for u in admins if not u.get("totp_enabled")]
+    no2fa = [u["username"] for u in admins if not (u.get("totp_enabled") or u.get("passkeys"))]
     ext = (appsettings.get(con, "external_url") or "").strip()
     untrusted = sorted(ip for ip in PROXY_SEEN if ip not in _trusted_proxies())
     req2fa = appsettings.get(con, "require_2fa_admin") == "1"

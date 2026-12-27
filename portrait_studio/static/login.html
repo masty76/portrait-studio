@@ -25,6 +25,8 @@
   button { display:block; width:100%; padding:14px; border-radius:10px; border:0; font-size:1rem; font-weight:600;
     background:var(--accent); color:#181425; cursor:pointer; margin-top:16px; }
   button:disabled { opacity: .6; }
+  button.secondary { background:#3a3350; color:var(--fg); }
+  p.or { text-align:center; color:var(--muted); font-size:.85rem; margin:14px 0 0; }
   .err { color: var(--err); min-height: 1.2em; }
   img.brandmark { display:block; width:36px; height:45px; margin: 14px 0 6px; }
   p.src { text-align:center; font-size:.75rem; margin:18px 0; } p.src a { color: var(--muted); }
@@ -42,19 +44,52 @@
     <input id="p" name="password" type="password" autocomplete="current-password" required>
     <button id="b" type="submit">Anmelden</button>
     <p id="msg" class="err" role="alert"></p>
+    <!-- Passkey: Anmeldung ohne Passwort (nur über HTTPS sichtbar) -->
+    <div id="pk-box" hidden>
+      <p class="or">oder</p>
+      <button id="pk" type="button" class="secondary">🔑 Mit Passkey anmelden</button>
+    </div>
   </form>
   <!-- SP-42c: zweiter Faktor -->
   <form id="f2" class="card" hidden>
-    <label for="c">Code aus der Authenticator-App (6 Ziffern) oder Wiederherstellungscode</label>
-    <input id="c" name="code" autocomplete="one-time-code" inputmode="numeric" autocapitalize="none" required>
-    <button id="b2" type="submit">Bestätigen</button>
+    <div id="code-box">
+      <label for="c">Code aus der Authenticator-App (6 Ziffern) oder Wiederherstellungscode</label>
+      <input id="c" name="code" autocomplete="one-time-code" inputmode="numeric" autocapitalize="none" required>
+      <button id="b2" type="submit">Bestätigen</button>
+    </div>
+    <button id="pk2" type="button" class="secondary" hidden>🔑 Mit Passkey bestätigen</button>
     <p id="msg2" class="err" role="alert"></p>
   </form>
 </main>
 <p class="src"><a href="/source" target="_blank" rel="noopener">Quellcode (AGPL-3.0)</a></p>
+<script src="/passkey.js?v=1"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 let ticket = null;
+
+// Passkey-Anmeldung: Optionen holen -> Gerät fragen -> Antwort prüfen lassen. Mit Ticket = zweiter Faktor.
+async function passkeyLogin(withTicket, msgEl, btn) {
+  btn.disabled = true; msgEl.textContent = '';
+  try {
+    const body = JSON.stringify({ ticket: withTicket || '' });
+    const o = await fetch('/api/login/passkey/options', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    const oj = await o.json().catch(() => ({}));
+    if (!o.ok) { msgEl.textContent = oj.detail || 'Passkey nicht möglich.'; return; }
+    let credential;
+    try { credential = await passkey.get(oj.options); } catch (e) { msgEl.textContent = passkey.message(e); return; }
+    const r = await fetch('/api/login/passkey', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ challenge_id: oj.challenge_id, credential, ticket: withTicket || '' }) });
+    if (r.ok) { location.href = '/'; return; }
+    const j = await r.json().catch(() => ({}));
+    msgEl.textContent = j.detail || 'Anmeldung mit Passkey fehlgeschlagen.';
+  } catch { msgEl.textContent = 'Keine Verbindung zum Server.'; }
+  finally { btn.disabled = false; }
+}
+if (window.passkey && passkey.supported()) {
+  $('#pk-box').hidden = false;
+  $('#pk').addEventListener('click', () => passkeyLogin('', $('#msg'), $('#pk')));
+  $('#pk2').addEventListener('click', () => passkeyLogin(ticket, $('#msg2'), $('#pk2')));
+}
 $('#f2').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('#b2').disabled = true; $('#msg2').textContent = '';
@@ -75,8 +110,16 @@ $('#f').addEventListener('submit', async (e) => {
     const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: $('#u').value, password: $('#p').value }) });
     const j = await r.json().catch(() => ({}));
-    if (r.ok && j['2fa_required']) {  // Passwort stimmt, jetzt Code
-      ticket = j.ticket; $('#f').hidden = true; $('#f2').hidden = false; $('#c').focus(); return;
+    if (r.ok && j['2fa_required']) {  // Passwort stimmt, jetzt zweiter Faktor (Code und/oder Passkey)
+      ticket = j.ticket; $('#f').hidden = true; $('#f2').hidden = false;
+      const m = j.methods || ['totp'];
+      const pkOk = m.includes('passkey') && window.passkey && passkey.supported();
+      $('#code-box').hidden = !m.includes('totp');
+      $('#c').required = m.includes('totp');
+      $('#pk2').hidden = !pkOk;
+      if (!m.includes('totp') && !pkOk) $('#msg2').textContent = 'Dieses Konto braucht einen Passkey – bitte die App über ihre HTTPS-Adresse öffnen.';
+      if (m.includes('totp')) $('#c').focus(); else if (pkOk) $('#pk2').click();
+      return;
     }
     if (r.ok) { location.href = '/'; return; }
     $('#msg').textContent = j.detail || 'Anmeldung fehlgeschlagen.';

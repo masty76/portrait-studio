@@ -8,6 +8,7 @@ Bausteine:
 - Rate-Limits im Speicher (ein Worker-Prozess, siehe systemd-Unit): fehlgeschlagene Logins pro IP und
   pro Benutzername, Uploads pro Benutzer und Stunde (schützt auch vor OpenAI-Kosten).
 - FastAPI-Abhängigkeiten ``current_user`` / ``require_admin``.
+- Passkeys (WebAuthn) in ``passkeys.py``; ``User.mfa`` = TOTP oder Passkey (erfüllt die 2FA-Pflicht).
 - Profil (Anzeigename, E-Mail, Passwort ändern) und Admin-Funktionen per Benutzer-ID (SP-23); Schutz davor,
   dass der letzte aktive Admin entfernt/gesperrt/herabgestuft wird.
 - Rollen (SP-42): admin (alles), editor (aufnehmen, einladen, freigeben, exportieren), viewer (nur ansehen,
@@ -64,6 +65,12 @@ class User:
     role: str
     units: tuple[str, ...] = ()   # SP-42: sichtbare Bereiche; leer = nur eigene Uploads (SP-56), Admin = alles
     totp: bool = False            # SP-42c: Zwei-Faktor-Anmeldung eingerichtet
+    passkey: bool = False         # Passkey(s) registriert – jede Anmeldung verlangt dann Passkey oder TOTP
+
+    @property
+    def mfa(self) -> bool:
+        """Starke Anmeldung eingerichtet (TOTP oder Passkey) – erfüllt die 2FA-Pflicht für Admins."""
+        return self.totp or self.passkey
 
     @property
     def is_admin(self) -> bool:
@@ -94,6 +101,8 @@ def connect(db_path: Path) -> sqlite3.Connection:
     con.execute("PRAGMA foreign_keys = ON")
     con.executescript(SCHEMA)
     _migrate(con)
+    from . import passkeys  # Passkeys: eigene Tabelle in derselben DB
+    passkeys.ensure_schema(con)
     return con
 
 
@@ -183,12 +192,14 @@ def set_active(con: sqlite3.Connection, username: str, active: bool) -> None:
 
 
 def reset_2fa(con: sqlite3.Connection, username: str) -> None:
-    """SP-97: Notfall-Reset der 2FA (nur Kommandozeile): TOTP aus, Wiederherstellungscodes weg, Sessions beendet.
-    Wird im Audit-Protokoll vermerkt, damit ein Reset nachvollziehbar bleibt."""
+    """SP-97: Notfall-Reset der 2FA (nur Kommandozeile): TOTP aus, Wiederherstellungscodes und Passkeys weg,
+    Sessions beendet. Wird im Audit-Protokoll vermerkt, damit ein Reset nachvollziehbar bleibt."""
     row = con.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
     if row is None:
         raise KeyError(username)
     totp_disable(con, row[0])
+    from . import passkeys
+    passkeys.delete_all(con, row[0])
     with con:
         con.execute("DELETE FROM sessions WHERE user_id = ?", (row[0],))
     try:
@@ -216,14 +227,19 @@ def _user_row(r) -> dict:
     return d
 
 
+def _with_passkeys(con: sqlite3.Connection, d: dict) -> dict:
+    d["passkeys"] = con.execute("SELECT COUNT(*) FROM passkeys WHERE user_id = ?", (d["id"],)).fetchone()[0]
+    return d
+
+
 def list_users(con: sqlite3.Connection) -> list[dict]:
     rows = con.execute(f"SELECT {', '.join(_USER_COLS)} FROM users ORDER BY username").fetchall()
-    return [_user_row(r) for r in rows]
+    return [_with_passkeys(con, _user_row(r)) for r in rows]
 
 
 def get_user(con: sqlite3.Connection, user_id: int) -> dict | None:
     r = con.execute(f"SELECT {', '.join(_USER_COLS)} FROM users WHERE id = ?", (user_id,)).fetchone()
-    return _user_row(r) if r else None
+    return _with_passkeys(con, _user_row(r)) if r else None
 
 
 # --- Profil + Admin per ID (SP-23) ----------------------------------------------------------
@@ -339,9 +355,10 @@ def session_user(con: sqlite3.Connection, token: str | None) -> User | None:
     if not token:
         return None
     row = con.execute(
-        "SELECT u.id, u.username, u.role, u.units, u.totp_enabled FROM sessions s JOIN users u ON u.id = s.user_id "
+        "SELECT u.id, u.username, u.role, u.units, u.totp_enabled, "
+        "EXISTS(SELECT 1 FROM passkeys p WHERE p.user_id = u.id) FROM sessions s JOIN users u ON u.id = s.user_id "
         "WHERE s.token_hash = ? AND s.expires > ? AND u.active = 1", (_token_hash(token), time.time())).fetchone()
-    return User(row[0], row[1], row[2], tuple(json.loads(row[3] or "[]")), bool(row[4])) if row else None
+    return User(row[0], row[1], row[2], tuple(json.loads(row[3] or "[]")), bool(row[4]), bool(row[5])) if row else None
 
 
 def delete_session(con: sqlite3.Connection, token: str | None) -> None:
@@ -402,7 +419,7 @@ def require_admin(request: Request) -> User:
         raise HTTPException(403, "Nur für Administration.")
     # SP-42c: optional 2FA-Pflicht für Admins – Admin-Funktionen erst nach Einrichtung (im Profil möglich)
     from . import appsettings
-    if not user.totp and appsettings.get(request.app.state.auth_con(), "require_2fa_admin") == "1":
+    if not user.mfa and appsettings.get(request.app.state.auth_con(), "require_2fa_admin") == "1":
         raise HTTPException(403, "Bitte zuerst die Zwei-Faktor-Anmeldung im Profil einrichten.")
     return user
 
