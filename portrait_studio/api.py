@@ -71,6 +71,7 @@ from . import (
     avatar,
     clothing_refs,
     clothing_styles,
+    howto,
     invites,
     mailer,
     output_presets,
@@ -3646,6 +3647,12 @@ def invite_page():
     """Aufnahmeseite für Eingeladene. Token steht im Fragment (#) und wird per JS als Header gesendet."""
     return FileResponse(STATIC / "invite.html", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
                                                         "X-Robots-Tag": "noindex"})
+
+
+@app.get("/howto/{lang}.svg", include_in_schema=False)
+def howto_film(lang: str):
+    """SP-58b: Erklärfilm in der Sprache der Einladungsseite (öffentlich wie /howto.svg; unbekannt -> Deutsch)."""
+    return Response(howto.render(lang), media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=3600"})
 
 
 app.mount("/", StaticFiles(directory=STATIC, html=False), name="static")

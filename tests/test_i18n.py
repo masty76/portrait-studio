@@ -168,3 +168,37 @@ def test_used_link_reports_state_code(inv_env, astronaut_bytes, no_blocking):  #
     assert g.post("/api/invite/confirm", json={"consent": True}).status_code == 200
     r = guest(tok).get("/api/invite")
     assert r.status_code == 410 and r.headers["X-PS-Error"] == "used"
+
+
+# --- Teil 3: Erklärfilm je Sprache (portrait_studio/howto.py) ---------------------------------------------------
+_MAX_CHARS = {"title": 34, "sub": 52, "lbl": 22}   # grob für 640 px Breite (Schriftgrößen 30/20/15 px)
+
+
+def test_howto_film_all_texts_translated_and_fit():
+    import xml.etree.ElementTree as ET
+
+    from portrait_studio import howto
+    de = howto.german_texts()
+    assert len(de) >= 15 and "Gutes Licht" in de
+    for lang in ("en", "fr", "it"):
+        missing = [t for t in de if t not in howto.TEXTS[lang]]
+        assert not missing, (lang, missing)
+        svg = howto.render(lang).decode()
+        root = ET.fromstring(svg)                       # gültiges XML nach dem Ersetzen
+        assert root.get("{http://www.w3.org/XML/1998/namespace}lang") == lang
+        assert not [t for t in howto.german_texts(svg) if t in de and t not in ("1–2 m",)], lang
+        for el in root.iter("{http://www.w3.org/2000/svg}text"):
+            limit = _MAX_CHARS.get(el.get("class") or "")
+            if limit:
+                assert len(el.text or "") <= limit, (lang, el.text)
+    assert howto.render("de") == howto.SVG.read_bytes()
+    assert howto.render("<x>") == howto.SVG.read_bytes()   # unbekannt -> Deutsch
+
+
+def test_howto_film_endpoint_and_page(anon):  # noqa: F811
+    r = anon.get("/howto/fr.svg")                       # öffentlich wie /howto.svg (Einladung ohne Login)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")
+    assert ">Bonne lumière<" in r.text and ">Gutes Licht<" not in r.text   # Kommentare im SVG bleiben deutsch
+    assert ">Gutes Licht<" in anon.get("/howto/xx.svg").text
+    html = (STATIC / "invite.html").read_text()
+    assert "'/howto/' + lang() + '.svg'" in html

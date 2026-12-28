@@ -4,6 +4,8 @@ Alle nennenswerten Änderungen. Format angelehnt an [Keep a Changelog](https://k
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen: [docs/SPEC.md](docs/SPEC.md).
 
 ## [Unveröffentlicht]
+
+## [1.29.0] – 2026-12-28
 ### Neu
 - **Passkeys als Anmeldemethode** (ADR-040): im Profil Passkeys hinzufügen (Fingerabdruck, Gesicht, PIN oder
   Sicherheitsschlüssel; Passwort-Bestätigung nötig), umbenennen, entfernen. Anmeldung mit *Mit Passkey anmelden*
@@ -15,6 +17,8 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
   Fehlermeldungen des Servers auf beiden Seiten (Link abgelaufen/verwendet, kein Gesicht erkannt, Datei zu groß,
   zu viele Anfragen …) erscheinen jetzt in der gewählten Sprache: Der Server liefert zusätzlich einen Code in der
   Kopfzeile `X-PS-Error`, der deutsche Text bleibt für Studio und Protokolle.
+- **Erklärfilm in vier Sprachen (SP-58b, Teil 3)**: Die Einladungsseite zeigt den Film „So gelingt dein
+  Portrait-Foto“ in der gewählten Sprache (`/howto/<sprache>.svg`; der Server setzt die Texte in die eine Grafik ein).
 - **Issue-Vorlage „Übersetzungsfehler melden“**: Korrekturen an FR/IT/EN-Texten werden über GitHub-Issues
   gesammelt (Sprache, aktueller Text, Vorschlag).
 ### Behoben

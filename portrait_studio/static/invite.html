@@ -245,6 +245,10 @@ async function init() {
 
 // Texte, die von den Daten der Einladung abhängen (beim Start und bei jedem Sprachwechsel; nur textContent)
 function renderInfo() {
+  // SP-58b: Erklärfilm in der gewählten Sprache (Server setzt die Texte ein; Deutsch = Originaldatei)
+  const film = document.querySelector('img.howto');
+  const src = lang() === 'de' ? '/howto.svg' : '/howto/' + lang() + '.svg';
+  if (film && film.getAttribute('src') !== src) film.setAttribute('src', src);
   if (!info) return;
   const j = info;
   document.title = $('#title').textContent = T('inv.title_for', 'Portrait-Foto für {name}', { name: j.person });

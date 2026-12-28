@@ -400,7 +400,7 @@ Admins unter *Einstellungen → Fotoprüfung* ein.
 erscheint in der Sprache des Handys (sonst Deutsch); oben auf der Seite lässt sie sich jederzeit wechseln, ohne dass
 eine Aufnahme verloren geht. Die Einwilligung wird in der angezeigten Sprache gespeichert und im Nachweis mit
 Sprachcode vermerkt. Ab 1.29 sind auch die Selbstanmeldung (`/neu`) und die Fehlermeldungen beider Seiten
-übersetzt. Noch deutsch ist der kurze Erklärfilm; eingetragene Styling-Hinweise und Verwendungszwecke erscheinen
+übersetzt, ebenso der kurze Erklärfilm. Eingetragene Styling-Hinweise und Verwendungszwecke erscheinen
 so, wie sie in den Einstellungen stehen. Die Übersetzungen ins Französische, Italienische und Englische
 sind maschinell erstellt; falsche oder unglückliche Texte bitte auf GitHub mit der Vorlage *Übersetzungsfehler
 melden* einreichen (aktuellen Text + Vorschlag).
