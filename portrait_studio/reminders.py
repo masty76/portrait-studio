@@ -79,8 +79,8 @@ def run(con: sqlite3.Connection, now: float, secret_key: str | None, invite_days
                                     reminders_sent=inv.reminders_sent + 1, now=now)
         values = {"name": p["name"], "link": f"{base}/e#{token}", "organisation": appsettings.org_name(con),
                   "gueltig_bis": time.strftime("%d.%m.%Y", time.localtime(new.expires))}
-        msgs.append((p["name"], p["email"], _fill(appsettings.get(con, "reminder_subject"), values),
-                     _fill(appsettings.get(con, "reminder_body"), values)))
+        msgs.append((p["name"], p["email"], _fill(appsettings.message(con, "reminder_subject", p.get("lang")), values),
+                     _fill(appsettings.message(con, "reminder_body", p.get("lang")), values)))
         pairs.append((inv, new, p))
     try:
         sent = mailer.send(con, secret_key, msgs)

@@ -74,6 +74,7 @@ from . import (
     howto,
     invites,
     mailer,
+    msg_texts,
     output_presets,
     passkeys,
     persons,
@@ -1188,7 +1189,10 @@ def open_invite(request: Request, x_invite_token: str | None = Header(None)) -> 
 
 @app.get("/api/invite")
 def invite_info(g: _Guest = Depends(open_invite)):
-    return {"person": g.invite.person, "group": g.invite.group, "expires": g.invite.expires,
+    # SP-58b (b4): Sprache aus dem Verzeichnis = Startsprache der Seite (eigene Wahl im Browser geht vor)
+    person = persons.get(_auth_con(), g.invite.person_id) if g.invite.person_id else None
+    return {"person": g.invite.person, "lang": (person or {}).get("lang") or "",
+            "group": g.invite.group, "expires": g.invite.expires,
             "has_draft": (g.draft / "meta.json").exists(), "consent_required": _consent_required(g.invite.group),
             "consent_text": _consent_text(g.invite.group)[1],
             "consent_texts": {lg: _consent_text(g.invite.group, lg)[1] for lg in CONSENT_LANGS},  # SP-58b
@@ -1764,8 +1768,8 @@ def reject_portrait(pid: str, body: RejectIn, request: Request, user: User = Dep
     out = {"ok": True, "link": link, "mail": None}
     if body.notify and person and person["email"] and mailer.configured(con):
         try:
-            msg = (name, person["email"], _fill(appsettings.get(con, "reject_subject"), values),
-                   _fill(appsettings.get(con, "reject_body"), values))
+            msg = (name, person["email"], _fill(appsettings.message(con, "reject_subject", person["lang"]), values),
+                   _fill(appsettings.message(con, "reject_body", person["lang"]), values))
             res = mailer.send(con, settings.secret_key, [msg])
             out["mail"] = res.get(person["email"], "Fehler")
         except mailer.MailError as exc:
@@ -1773,7 +1777,7 @@ def reject_portrait(pid: str, body: RejectIn, request: Request, user: User = Dep
         if out["mail"] == "ok":
             persons.mark_invited(con, person["id"], "mail")
     if person and person["phone"]:
-        text = _fill(appsettings.get(con, "reject_whatsapp"), values)
+        text = _fill(appsettings.message(con, "reject_whatsapp", person["lang"]), values)
         out["whatsapp_url"] = f"https://wa.me/{persons.whatsapp_number(person['phone'])}?text={quote(text)}"
     return out
 
@@ -1814,6 +1818,7 @@ class PersonIn(BaseModel):
     unit: str | None = None
     email: str | None = None
     phone: str | None = None
+    lang: str | None = None          # SP-58b: Sprache für Nachrichten ("" = Standard)
 
 
 def _person_out(p: dict) -> dict:
@@ -1842,7 +1847,7 @@ def create_person(body: PersonIn, _admin: User = Depends(require_admin)):
         # SP-62: Erfassung im Verzeichnis -> Nummer ist Pflicht (Schlüssel)
         pid = persons.create(_auth_con(), body.name or "", body.group or "mitarbeitende", body.external_id or "",
                              body.unit or "", body.email or "", body.phone or "", body.first_name or "",
-                             body.last_name or "", require_number=True)
+                             body.last_name or "", require_number=True, lang=body.lang or "")
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     except sqlite3.IntegrityError as exc:
@@ -2189,10 +2194,10 @@ def send_invites(body: SendIn, request: Request, user: User = Depends(require_ed
         values = {"name": p["name"], "link": link, "gueltig_bis": time.strftime("%d.%m.%Y", time.localtime(inv.expires))}
         r.update(link=link, invite_id=inv.id)
         if body.channel == "mail":
-            mails.append((p, r, _fill(appsettings.get(con, "mail_subject"), values),
-                          _fill(appsettings.get(con, "mail_body"), values)))
+            mails.append((p, r, _fill(appsettings.message(con, "mail_subject", p["lang"]), values),
+                          _fill(appsettings.message(con, "mail_body", p["lang"]), values)))
         elif body.channel == "whatsapp":
-            text = _fill(appsettings.get(con, "whatsapp_text"), values)
+            text = _fill(appsettings.message(con, "whatsapp_text", p["lang"]), values)
             r.update(status="ok", whatsapp_url=f"https://wa.me/{persons.whatsapp_number(p['phone'])}?text={quote(text)}")
             persons.mark_invited(con, pid, "whatsapp")
         else:
@@ -3319,8 +3324,6 @@ def put_settings(body: dict, _admin: User = Depends(require_admin)):
         if key in ("reminder_first_days", "reminder_interval_days", "reminder_max") and value and not (
                 value.isdigit() and 0 < int(value) <= 60):
             raise HTTPException(400, "Erinnerungen: Tage/Anzahl als ganze Zahl 1–60.")
-        if key == "reminder_body" and value and "{link}" not in value:
-            raise HTTPException(400, "Die Vorlage muss den Platzhalter {link} enthalten.")
         if key in appsettings.QUALITY and value:
             lo, hi = appsettings.QUALITY[key][1:]
             try:
@@ -3342,7 +3345,9 @@ def put_settings(body: dict, _admin: User = Depends(require_admin)):
             raise HTTPException(400, "Freistellung: " + " oder ".join(appsettings.SEG_MODELS) + ".")
         if key.startswith("approval_") and value not in ("", "0", "1"):
             raise HTTPException(400, "Freigabe: 1 oder 0.")
-        if key in ("mail_body", "whatsapp_text", "reject_body", "reject_whatsapp") and value and "{link}" not in value:
+        # SP-58b: gilt auch für die Vorlagen je Sprache (mail_body_fr …)
+        base = key.rsplit("_", 1)[0] if key.rsplit("_", 1)[-1] in msg_texts.LANGS else key
+        if base in msg_texts.NEED_LINK and value and "{link}" not in value:
             raise HTTPException(400, "Die Vorlage muss den Platzhalter {link} enthalten.")
         if key in appsettings.SECRETS:
             try:
@@ -3607,9 +3612,9 @@ def self_service_request(body: SelfRequestIn, request: Request):
         values = {"name": p["name"], "link": link,
                   "gueltig_bis": time.strftime("%d.%m.%Y", time.localtime(inv.expires))}
         try:
-            res = mailer.send(con, settings.secret_key, [(p["name"], p["email"], _fill(appsettings.get(con, "mail_subject"),
-                                                                                       values),
-                                                          _fill(appsettings.get(con, "mail_body"), values))])
+            subject = _fill(appsettings.message(con, "mail_subject", p["lang"]), values)   # SP-58b: Sprache der Person
+            text = _fill(appsettings.message(con, "mail_body", p["lang"]), values)
+            res = mailer.send(con, settings.secret_key, [(p["name"], p["email"], subject, text)])
         except mailer.MailError as exc:
             res = {p["email"]: str(exc)}
         if res.get(p["email"]) == "ok":

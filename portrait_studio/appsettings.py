@@ -10,6 +10,8 @@ from __future__ import annotations
 import re
 import sqlite3
 
+from . import msg_texts
+
 SCHEMA = "CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
 
 # Standard-Prompts für die OpenAI-Veredelung, je Gruppe einstellbar (2026-11-10).
@@ -128,11 +130,31 @@ QUALITY = {
     "q_max_upscale": ("max_upscale", 1.0, 8.0),
     "q_eyes_open_min": ("eyes_open_min", 10.0, 90.0),
 }
+# SP-58b (b4): Nachrichtenvorlagen je Sprache als eigene Einstellungen <schlüssel>_<sprache>, Standard = Übersetzung
+DEFAULTS.update({f"{k}_{lang}": msg_texts.TEXTS[lang][k] for lang in msg_texts.LANGS for k in msg_texts.KEYS})
 SECRETS = ("smtp_password", "openai_api_key", "openai_admin_key")
 PROVIDERS = {"openai": "OpenAI (gpt-image)",
              "comfyui-qwen": "Lokal: Qwen-Image-Edit (ComfyUI) – vorbereitet",
              "comfyui-flux": "Lokal: FLUX.1 Kontext (ComfyUI) – vorbereitet"}
 LOCAL_WORKFLOW_KEY = {"comfyui-qwen": "local_ai_workflow_qwen", "comfyui-flux": "local_ai_workflow_flux"}
+
+
+def message(con: sqlite3.Connection, key: str, lang: str | None) -> str:
+    """SP-58b (b4): Vorlage ``key`` (z. B. "mail_body") für eine Person mit Sprache ``lang``.
+
+    Deutsch oder ohne Sprache -> deutsche Vorlage. Sonst in dieser Reihenfolge:
+    1. eigene Vorlage der Verwaltung in dieser Sprache (``mail_body_fr`` gespeichert),
+    2. die mitgelieferte Übersetzung – aber nur, solange auch die deutsche Vorlage dem Standard entspricht,
+    3. sonst die angepasste deutsche Vorlage: Wer den deutschen Text geändert hat (z. B. Hinweis auf einen Termin),
+       soll diese Angaben nicht durch eine veraltete Standard-Übersetzung verlieren.
+    """
+    if lang not in msg_texts.LANGS or key not in msg_texts.KEYS:
+        return get(con, key) or ""
+    own = con.execute("SELECT value FROM app_settings WHERE key = ?", (f"{key}_{lang}",)).fetchone()
+    if own and own[0].strip():
+        return own[0]
+    german = con.execute("SELECT value FROM app_settings WHERE key = ?", (key,)).fetchone()
+    return DEFAULTS[f"{key}_{lang}"] if german is None else german[0]
 
 
 def org_name(con: sqlite3.Connection) -> str:

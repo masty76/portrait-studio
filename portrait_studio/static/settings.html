@@ -33,6 +33,7 @@
   .units-tbl th:first-child, .units-tbl td:first-child { text-align:left; }
   .refs { display:flex; gap:10px; flex-wrap:wrap; margin:8px 0; }
   .refs figure { margin:0; width:120px; } .refs img { width:120px; height:120px; object-fit:contain; background:var(--sunken); border-radius:8px; display:block; }
+  details.tpl-lang { margin: 8px 0; } details.tpl-lang summary { cursor: pointer; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -250,6 +251,57 @@
     <button type="button" class="reset" data-reset="reject_body">↺ Standard einsetzen</button>
     <label for="reject_whatsapp">Ablehnung – WhatsApp-Text</label><textarea id="reject_whatsapp" data-key="reject_whatsapp"></textarea>
     <button type="button" class="reset" data-reset="reject_whatsapp">↺ Standard einsetzen</button>
+    <!-- SP-58b (b4): Vorlagen je Sprache. Welche gilt, steht in appsettings.message(): eigene Vorlage dieser Sprache,
+         sonst Standard-Übersetzung – solange der deutsche Text unverändert ist –, sonst der angepasste deutsche Text. -->
+    <h2 style="margin-top:18px">Vorlagen in weiteren Sprachen</h2>
+    <p class="muted">Gilt für Personen, bei denen im Verzeichnis eine Sprache eingetragen ist. Vorbelegt ist eine
+      Übersetzung des Standardtextes. Wurde der deutsche Text angepasst und hier nichts geändert, geht der
+      <b>deutsche</b> Text hinaus – damit keine Angaben verloren gehen.</p>
+    <details class="tpl-lang" lang="fr"><summary>Français</summary>
+      <label for="mail_subject_fr" lang="de">Einladung – E-Mail-Betreff</label><input type="text" id="mail_subject_fr" data-key="mail_subject_fr">
+      <label for="mail_body_fr" lang="de">Einladung – E-Mail-Text</label><textarea id="mail_body_fr" data-key="mail_body_fr" style="min-height:150px"></textarea>
+      <button type="button" class="reset" data-reset="mail_body_fr" lang="de">↺ Standard einsetzen</button>
+      <label for="whatsapp_text_fr" lang="de">Einladung – WhatsApp-Text</label><textarea id="whatsapp_text_fr" data-key="whatsapp_text_fr" style="min-height:70px"></textarea>
+      <button type="button" class="reset" data-reset="whatsapp_text_fr" lang="de">↺ Standard einsetzen</button>
+      <label for="reminder_subject_fr" lang="de">Erinnerung – Betreff</label><input type="text" id="reminder_subject_fr" data-key="reminder_subject_fr">
+      <label for="reminder_body_fr" lang="de">Erinnerung – Text</label><textarea id="reminder_body_fr" data-key="reminder_body_fr" style="min-height:150px"></textarea>
+      <button type="button" class="reset" data-reset="reminder_body_fr" lang="de">↺ Standard einsetzen</button>
+      <label for="reject_subject_fr" lang="de">Ablehnung – E-Mail-Betreff</label><input type="text" id="reject_subject_fr" data-key="reject_subject_fr">
+      <label for="reject_body_fr" lang="de">Ablehnung – E-Mail-Text</label><textarea id="reject_body_fr" data-key="reject_body_fr" style="min-height:150px"></textarea>
+      <button type="button" class="reset" data-reset="reject_body_fr" lang="de">↺ Standard einsetzen</button>
+      <label for="reject_whatsapp_fr" lang="de">Ablehnung – WhatsApp-Text</label><textarea id="reject_whatsapp_fr" data-key="reject_whatsapp_fr" style="min-height:70px"></textarea>
+      <button type="button" class="reset" data-reset="reject_whatsapp_fr" lang="de">↺ Standard einsetzen</button>
+    </details>
+    <details class="tpl-lang" lang="it"><summary>Italiano</summary>
+      <label for="mail_subject_it" lang="de">Einladung – E-Mail-Betreff</label><input type="text" id="mail_subject_it" data-key="mail_subject_it">
+      <label for="mail_body_it" lang="de">Einladung – E-Mail-Text</label><textarea id="mail_body_it" data-key="mail_body_it" style="min-height:150px"></textarea>
+      <button type="button" class="reset" data-reset="mail_body_it" lang="de">↺ Standard einsetzen</button>
+      <label for="whatsapp_text_it" lang="de">Einladung – WhatsApp-Text</label><textarea id="whatsapp_text_it" data-key="whatsapp_text_it" style="min-height:70px"></textarea>
+      <button type="button" class="reset" data-reset="whatsapp_text_it" lang="de">↺ Standard einsetzen</button>
+      <label for="reminder_subject_it" lang="de">Erinnerung – Betreff</label><input type="text" id="reminder_subject_it" data-key="reminder_subject_it">
+      <label for="reminder_body_it" lang="de">Erinnerung – Text</label><textarea id="reminder_body_it" data-key="reminder_body_it" style="min-height:150px"></textarea>
+      <button type="button" class="reset" data-reset="reminder_body_it" lang="de">↺ Standard einsetzen</button>
+      <label for="reject_subject_it" lang="de">Ablehnung – E-Mail-Betreff</label><input type="text" id="reject_subject_it" data-key="reject_subject_it">
+      <label for="reject_body_it" lang="de">Ablehnung – E-Mail-Text</label><textarea id="reject_body_it" data-key="reject_body_it" style="min-height:150px"></textarea>
+      <button type="button" class="reset" data-reset="reject_body_it" lang="de">↺ Standard einsetzen</button>
+      <label for="reject_whatsapp_it" lang="de">Ablehnung – WhatsApp-Text</label><textarea id="reject_whatsapp_it" data-key="reject_whatsapp_it" style="min-height:70px"></textarea>
+      <button type="button" class="reset" data-reset="reject_whatsapp_it" lang="de">↺ Standard einsetzen</button>
+    </details>
+    <details class="tpl-lang" lang="en"><summary>English</summary>
+      <label for="mail_subject_en" lang="de">Einladung – E-Mail-Betreff</label><input type="text" id="mail_subject_en" data-key="mail_subject_en">
+      <label for="mail_body_en" lang="de">Einladung – E-Mail-Text</label><textarea id="mail_body_en" data-key="mail_body_en" style="min-height:150px"></textarea>
+      <button type="button" class="reset" data-reset="mail_body_en" lang="de">↺ Standard einsetzen</button>
+      <label for="whatsapp_text_en" lang="de">Einladung – WhatsApp-Text</label><textarea id="whatsapp_text_en" data-key="whatsapp_text_en" style="min-height:70px"></textarea>
+      <button type="button" class="reset" data-reset="whatsapp_text_en" lang="de">↺ Standard einsetzen</button>
+      <label for="reminder_subject_en" lang="de">Erinnerung – Betreff</label><input type="text" id="reminder_subject_en" data-key="reminder_subject_en">
+      <label for="reminder_body_en" lang="de">Erinnerung – Text</label><textarea id="reminder_body_en" data-key="reminder_body_en" style="min-height:150px"></textarea>
+      <button type="button" class="reset" data-reset="reminder_body_en" lang="de">↺ Standard einsetzen</button>
+      <label for="reject_subject_en" lang="de">Ablehnung – E-Mail-Betreff</label><input type="text" id="reject_subject_en" data-key="reject_subject_en">
+      <label for="reject_body_en" lang="de">Ablehnung – E-Mail-Text</label><textarea id="reject_body_en" data-key="reject_body_en" style="min-height:150px"></textarea>
+      <button type="button" class="reset" data-reset="reject_body_en" lang="de">↺ Standard einsetzen</button>
+      <label for="reject_whatsapp_en" lang="de">Ablehnung – WhatsApp-Text</label><textarea id="reject_whatsapp_en" data-key="reject_whatsapp_en" style="min-height:70px"></textarea>
+      <button type="button" class="reset" data-reset="reject_whatsapp_en" lang="de">↺ Standard einsetzen</button>
+    </details>
     <br><button type="submit">Speichern</button>
     <div class="msg"></div>
   </form>

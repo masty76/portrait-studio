@@ -22,7 +22,13 @@ import time
 GROUPS = ("mitarbeitende", "bewohnende")
 FIELDS = ("name", "first_name", "last_name", "group", "external_id", "unit", "email", "phone")
 # v1.8 (2026-12-15): Import kann zusätzlich Eintritts-/Austrittsdatum übernehmen
-IMPORT_FIELDS = (*FIELDS, "entry_date", "exit_date")
+IMPORT_FIELDS = (*FIELDS, "entry_date", "exit_date", "lang")
+# SP-58b (b4): Sprache der Person für Nachrichten und Einladungsseite; "" = Standard (Deutsch bzw. Browser)
+LANGS = ("de", "fr", "it", "en")
+_LANG_WORDS = {"de": ("de", "d", "deu", "ger", "deutsch", "german", "allemand", "tedesco"),
+               "fr": ("fr", "f", "fra", "fre", "francais", "franzosisch", "french", "franzoesisch", "francese"),
+               "it": ("it", "i", "ita", "italiano", "italienisch", "italian", "italien"),
+               "en": ("en", "e", "eng", "englisch", "english", "anglais", "inglese")}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS persons (
@@ -49,7 +55,8 @@ _COLS = ("id", "name", "first_name", "last_name", "grp", "external_id", "unit", 
          "last_invited", "last_invite_channel", "exit_date", "delete_after", "declined",
          "entry_date", "planned_exit",  # v1.8: Eintritt; künftiger Austritt (wirkt am Stichtag, Scheduler)
          "avatar",  # SP-57: gewählter Standard-Avatar bei Verzicht ('' = keiner, sonst f/m/n, siehe avatar.KINDS)
-         "avatar_exported")  # SP-74/SP-79: Avatar zuletzt exportiert (Export „nur neue“), NULL = noch nie
+         "avatar_exported",  # SP-74/SP-79: Avatar zuletzt exportiert (Export „nur neue“), NULL = noch nie
+         "lang")  # SP-58b: Sprache für Nachrichten ('' = Standard), siehe LANGS
 
 
 def init(con: sqlite3.Connection) -> None:
@@ -64,6 +71,8 @@ def init(con: sqlite3.Connection) -> None:
                 "avatar_exported"):                                                    # SP-74
         if col not in have:
             con.execute(f"ALTER TABLE persons ADD COLUMN {col} REAL")
+    if "lang" not in have:  # SP-58b (b4)
+        con.execute("ALTER TABLE persons ADD COLUMN lang TEXT NOT NULL DEFAULT ''")
     if "avatar" not in have:  # SP-57
         con.execute("ALTER TABLE persons ADD COLUMN avatar TEXT NOT NULL DEFAULT ''")
     if "first_name" not in have:  # SP-62: Vor-/Nachname getrennt; Bestand aus dem Namen ableiten (letztes Wort = Nachname)
@@ -292,6 +301,18 @@ def _validate(name: str, group: str, email: str, phone: str) -> tuple[str, str, 
     return name, clean_email(email), clean_phone(phone)
 
 
+def clean_lang(value: str | None) -> str:
+    """Sprachangabe aus Verzeichnis/Import -> "de"/"fr"/"it"/"en" oder "" (Standard).
+    Versteht Codes (auch „fr-CH“) und Sprachnamen auf DE/FR/IT/EN („Französisch“, „français“ …)."""
+    k = _key((value or "").lower().replace("ç", "c").split("-")[0].split("_")[0])
+    if not k:
+        return ""
+    for code, words in _LANG_WORDS.items():
+        if k in words:
+            return code
+    raise ValueError(f"Unbekannte Sprache: {value} (erlaubt: Deutsch, Französisch, Italienisch, Englisch)")
+
+
 def clean_number(external_id: str | None) -> str | None:
     nr = " ".join((external_id or "").split())[:40]
     return nr or None
@@ -299,7 +320,7 @@ def clean_number(external_id: str | None) -> str | None:
 
 def create(con: sqlite3.Connection, name: str = "", group: str = "mitarbeitende", external_id: str = "", unit: str = "",
            email: str = "", phone: str = "", first_name: str = "", last_name: str = "",
-           require_number: bool = False) -> int:
+           require_number: bool = False, lang: str = "") -> int:
     """Person anlegen. require_number (SP-62): Erfassung im Verzeichnis -> Nummer ist Pflicht."""
     name, first, last = _names(name, first_name, last_name)
     name, email, phone = _validate(name, group, email, phone)
@@ -309,8 +330,9 @@ def create(con: sqlite3.Connection, name: str = "", group: str = "mitarbeitende"
     now = time.time()
     with con:
         cur = con.execute("INSERT INTO persons (name, first_name, last_name, grp, external_id, unit, email, phone, "
-                          "created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                          (name, first, last, group, nr, (unit or "").strip()[:100], email, phone, now, now))
+                          "created, updated, lang) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                          (name, first, last, group, nr, (unit or "").strip()[:100], email, phone, now, now,
+                           clean_lang(lang)))
     return int(cur.lastrowid)
 
 
@@ -326,11 +348,12 @@ def update(con: sqlite3.Connection, pid: int, **fields) -> None:
         raise ValueError("Die Nummer kann nicht entfernt werden (Schlüssel der Person).")
     name, first, last = _names("", merged["first_name"], merged["last_name"])
     name, email, phone = _validate(name, merged["group"], merged["email"], merged["phone"])
+    lang = clean_lang(merged.get("lang"))
     with con:
         con.execute("UPDATE persons SET name=?, first_name=?, last_name=?, grp=?, external_id=?, unit=?, email=?, "
-                    "phone=?, updated=? WHERE id=?",
+                    "phone=?, lang=?, updated=? WHERE id=?",
                     (name, first, last, merged["group"], clean_number(merged["external_id"]),
-                     (merged["unit"] or "").strip()[:100], email, phone, time.time(), pid))
+                     (merged["unit"] or "").strip()[:100], email, phone, lang, time.time(), pid))
         # Portraits der Person mitziehen (Name/Gruppe in der Galerie)
         con.execute("UPDATE portraits SET person = ?, grp = ? WHERE person_id = ?", (name, merged["group"], pid))
 
@@ -386,6 +409,7 @@ HEADER_HINTS = {
                    "entrydate", "startdate", "hiredate", "einzug", "einzugsdatum", "eintrittper"),
     "exit_date": ("austritt", "austrittsdatum", "austrittdatum", "austrittam", "enddatum", "ende", "exitdate",
                   "enddate", "terminationdate", "auszug", "auszugsdatum", "austrittper", "vertragsende"),
+    "lang": ("sprache", "language", "lang", "langue", "lingua", "korrespondenzsprache", "muttersprache"),
 }
 _ALL_HINTS = {h for hs in HEADER_HINTS.values() for h in hs}
 
@@ -551,8 +575,9 @@ def import_rows(con: sqlite3.Connection, rows: list[list[str]], mapping: dict[st
         name = full_name(first, last)
         group = _group_value(col(row, "group"), default_group) if mapping.get("group") is not None else default_group
         rec = {"first_name": first, "last_name": last, "group": group, "external_id": col(row, "external_id"),
-               "unit": col(row, "unit"), "email": col(row, "email"), "phone": col(row, "phone")}
+               "unit": col(row, "unit"), "email": col(row, "email"), "phone": col(row, "phone"), "lang": ""}
         try:
+            rec["lang"] = clean_lang(col(row, "lang"))   # SP-58b: leere Zelle ändert nichts (wie die anderen Felder)
             _names("", first, last)
             _validate(name, rec["group"], rec["email"], rec["phone"])
             if not clean_number(rec["external_id"]):

@@ -56,8 +56,8 @@ def run(con: sqlite3.Connection, now: float, secret_key: str | None, invite_days
                                             p["id"], now=now)
                 values = {"name": p["name"], "link": f"{base}/e#{token}",
                           "gueltig_bis": time.strftime("%d.%m.%Y", time.localtime(inv.expires))}
-                msgs.append((p["name"], p["email"], _fill(appsettings.get(con, "mail_subject"), values),
-                             _fill(appsettings.get(con, "mail_body"), values)))
+                msgs.append((p["name"], p["email"], _fill(appsettings.message(con, "mail_subject", p.get("lang")), values),
+                             _fill(appsettings.message(con, "mail_body", p.get("lang")), values)))
                 created.append((inv, p))
         if msgs:
             try:

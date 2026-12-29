@@ -227,6 +227,10 @@ async function init() {
   try {
     const j = await api('/api/invite');
     info = j;
+    // SP-58b: Sprache aus dem Verzeichnis, solange auf diesem Gerät keine eigene Wahl gemerkt ist
+    let chosen = '';
+    try { chosen = localStorage.getItem('ps_lang') || ''; } catch (e) { /* privater Modus */ }
+    if (j.lang && !chosen && window.psSetLang) psSetLang(j.lang, false);
     renderInfo();
     // SP-24: Styling-Hinweise aus den Einstellungen (Text sicher als textContent)
     const st = j.styling || [];

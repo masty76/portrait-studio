@@ -5,6 +5,14 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 
 ## [Unveröffentlicht]
 
+## [1.30.0] – 2026-12-29
+### Neu
+- **Nachrichten in der Sprache der Person (SP-58b, Teil 4)**: Im Verzeichnis gibt es je Person die *Sprache der
+  Nachrichten* (Deutsch, Français, Italiano, English; beim Import Spalte *Sprache*). Einladung, Erinnerung und
+  Ablehnung gehen per E-Mail und WhatsApp in dieser Sprache hinaus; die Einladungsseite startet in dieser Sprache.
+  Vorlagen je Sprache unter *Einstellungen → Vorlagen*; vorbelegt mit Übersetzungen der Standardtexte. Wurde der
+  deutsche Text angepasst und die Übersetzung nicht, gilt der angepasste deutsche Text (ADR-041).
+
 ## [1.29.0] – 2026-12-28
 ### Neu
 - **Passkeys als Anmeldemethode** (ADR-040): im Profil Passkeys hinzufügen (Fingerabdruck, Gesicht, PIN oder

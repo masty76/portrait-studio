@@ -379,3 +379,15 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   Repository; die öffentlichen Regeln stehen in `docs/GRUNDSAETZE.md`.
 - Folgen: Beiträge Dritter stehen ebenfalls unter AGPL-3.0. Betreiber geänderter Fassungen müssen ihren Quellcode
   anbieten – dafür seit v1.26 Link „Quellcode (AGPL-3.0)“ in der Oberfläche, Ziel einstellbar (SP-100).
+
+
+## ADR-041 Nachrichtenvorlagen je Sprache (2026-12-29)
+- Kontext: SP-58b (b4). Einladungen/Erinnerungen sollen in der Sprache der Person hinausgehen. Die Verwaltung passt
+  den deutschen Text oft an (Termin, Ansprechperson); mitgelieferte Übersetzungen kennen diese Angaben nicht.
+- Entscheidung: Sprache je Person im Verzeichnis (`persons.lang`, leer = Deutsch). Vorlagen je Sprache als eigene
+  Einstellungen `<schlüssel>_<sprache>`, Standardwert = Übersetzung des deutschen Standardtextes (`msg_texts.py`).
+  Auswahl (`appsettings.message`): eigene Vorlage dieser Sprache > Standard-Übersetzung, **nur solange der deutsche
+  Text unverändert ist** > sonst angepasster deutscher Text. Lieber Deutsch mit allen Angaben als eine Übersetzung,
+  der der Termin fehlt.
+- Folgen: Wer Deutsch anpasst, sollte auch die Sprachen pflegen (Hinweis in den Einstellungen). Ablehnungsgrund
+  `{grund}` bleibt in der eingegebenen Sprache. Studio-Oberfläche bleibt deutsch.

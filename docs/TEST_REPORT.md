@@ -1,29 +1,20 @@
-# Test-Report – 2026-12-28 07:49  (Commit 07c4348)
+# Test-Report – 2026-12-29 08:02  (Commit 7518d32)
 
 ## Lint (ruff)
 ```
 All checks passed!
 ```
-## pytest 
+## pytest (-m "not slow")
 ```
-........................................................................ [ 14%]
-........................................................................ [ 28%]
-....s................................................................... [ 43%]
-........................................................................ [ 57%]
-........................................................................ [ 72%]
-........................................................................ [ 86%]
-..................................................................       [100%]
-Speicher pytest: Spitze 1972 MB (Grenze 5500 MB, Freistellung isnet-general-use)
-=========================== short test summary info ============================
-SKIPPED [1] tests/test_corpus.py:86: Profil wird abgelehnt – Ausrichtung nicht maßgeblich
-497 passed, 1 skipped in 517.46s (0:08:37)
+........................................................................ [ 15%]
+........................................................................ [ 31%]
+........................................................................ [ 47%]
+........................................................................ [ 63%]
+........................................................................ [ 79%]
+........................................................................ [ 95%]
+......................                                                   [100%]
+Speicher pytest: Spitze 1774 MB (Grenze 5500 MB, Freistellung isnet-general-use)
+454 passed, 52 deselected in 443.90s (0:07:23)
 ```
-## Live-Smoke-Test (http://localhost:8000)
-{"ok":true,"version":"1.28.0","seg_model":"birefnet-general-lite","seg_model_effective":"isnet-general-use","openai":true}
-POST /api/process ohne Login -> 401 (erwartet 401)
-POST /api/process mit Login -> 200 (erwartet 200)
-GET Vorschau 2:3 aus Vorlage -> 200 (erwartet 200)
-POST /api/export einzeln -> image/jpeg (erwartet image/jpeg)
-GET /api/invite mit Einladungs-Token (ohne Login) -> 200 (erwartet 200)
 
 **Ergebnis: GRÜN**

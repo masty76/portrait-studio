@@ -230,6 +230,14 @@ E-Mail-Versand nicht eingerichtet, weicht der grüne Knopf automatisch auf „Li
 
 Unter dem Status gibt es zusätzlich den Knopf **kein Foto** (Verzicht vermerken) bzw. **aufheben**.
 
+**Sprache der Nachrichten (ab 1.30):** Beim Bearbeiten einer Person lässt sich *Deutsch, Français, Italiano* oder
+*English* wählen (Standard: Deutsch). Einladung, Erinnerung und Ablehnung gehen dann in dieser Sprache hinaus – per
+E-Mail wie per WhatsApp – und die Einladungsseite öffnet in dieser Sprache (eine eigene Wahl auf dem Handy geht vor).
+Beim Import wird eine Spalte *Sprache* erkannt (Werte wie „fr“, „Französisch“, „français“). Die Texte stehen unter
+*Einstellungen → Vorlagen → Vorlagen in weiteren Sprachen*. Vorbelegt ist eine Übersetzung der Standardtexte. Wurde
+der deutsche Text angepasst, die Übersetzung aber nicht, geht der deutsche Text hinaus – damit keine Angaben (z. B.
+ein Termin) verloren gehen. Der Ablehnungsgrund `{grund}` erscheint so, wie er eingegeben wurde.
+
 ### Mehrfachaktionen
 
 1. Filter setzen, dann das Kästchen im Tabellenkopf wählen (*alle gefilterten Personen auswählen*) oder einzelne
