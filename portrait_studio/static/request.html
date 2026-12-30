@@ -56,7 +56,7 @@
   </form>
 </main>
 <p class="src"><a href="/source" target="_blank" rel="noopener" data-i18n="src.link">Quellcode (AGPL-3.0)</a></p>
-<script src="/i18n.js?v=3"></script>
+<script src="/i18n.js?v=4"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 // SP-58b: Übersetzung (i18n.js); deutscher Text bleibt Rückfall. lastMsg: Meldung beim Sprachwechsel neu setzen
@@ -88,7 +88,11 @@ $('#f').addEventListener('submit', async (e) => {
     if (!r.ok) { const code = r.headers.get('X-PS-Error'); say('err', code ? 'err.' + code : '', j.detail || r.statusText); return; }
     say('ok', 'neu.answer', j.message);
     $('#f').reset();
-  } catch (err) { say('err', '', err.message); }   // Netzwerkfehler: Text des Browsers finally { $('#go').disabled = false; }
+  } catch (err) {
+    say('err', '', err.message);   // Netzwerkfehler: Text des Browsers
+  } finally {
+    $('#go').disabled = false;     // stand früher im Kommentar -> Knopf blieb nach dem Absenden gesperrt
+  }
 });
 // SP-58b: Sprachwahl oben; gleiche gemerkte Sprache wie auf der Einladungsseite
 if (window.psLangSwitch) {

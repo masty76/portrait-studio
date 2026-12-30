@@ -1,0 +1,144 @@
+<!doctype html>
+<!-- SP-59: Kiosk-/Fotobox-Modus. Aufruf: /kiosk auf dem Tablet am Empfang.
+     Einrichten: angemeldete Bearbeiterin / Admin tippt „Als Kiosk einrichten“ -> Geräte-Cookie (HttpOnly), die eigene
+     Anmeldung endet. Danach: Personalnummer + Nachname -> kurzlebige Einladung -> Aufnahmeseite /e?kiosk=1#<token>;
+     kiosk-return.js bringt das Tablet nach der Abgabe oder bei Untätigkeit hierher zurück.
+     Sprache: bei jedem Start zurück auf die Grundeinstellung (das Tablet teilen sich viele Personen). -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+<meta name="theme-color" content="#181425">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Portrait-Foto aufnehmen</title>
+<style>
+  :root { --bg:#181425; --card:#241f36; --fg:#FFF4E8; --muted:#b3aac6; --accent:#FF5A36; /* SP-101 Markenfarben */ --ok:#4ade80; --err:#f87171; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width: 560px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.7rem; margin: 8px 0 4px; }
+  p.hint { color: var(--muted); font-size: 1.05rem; }
+  .card { background: var(--card); border-radius: 14px; padding: 18px; margin: 14px 0; }
+  label { display:block; margin-top: 12px; color: var(--muted); font-size: 1rem; }
+  input { width:100%; padding:14px; border-radius:8px; background:#120f1c; color:var(--fg); border:1px solid #3a3350;
+    font-size:1.2rem; margin-top:4px; }
+  button { display:block; width:100%; padding:17px; border-radius:10px; border:0; font-size:1.15rem; font-weight:600;
+    background:var(--accent); color:#181425; cursor:pointer; margin-top:18px; min-height:44px; }
+  button.secondary { background:transparent; color:var(--muted); border:1px solid #3a3350; font-weight:500; }
+  a { color: var(--fg); }
+  .ok { color: var(--ok); } .err { color: var(--err); }
+  img.brandmark { display:block; width:36px; height:45px; margin: 14px 0 6px; }
+  p.org { margin:-6px 0 12px; font-weight:600; color: var(--muted); }
+  nav.langs { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; margin-top:10px; }
+  nav.langs button { display:inline-block; width:auto; margin:0; padding:10px 12px; min-height:44px; font-size:.95rem;
+    font-weight:500; background:transparent; color:var(--muted); border:1px solid #3a3350; }
+  nav.langs button[aria-pressed=true] { color:var(--fg); border-color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div id="langs"></div>
+  <img class="brandmark" src="/brand/mark-coral.svg" alt="" width="36" height="45">
+  <h1 id="title" data-i18n="kio.title">Portrait-Foto aufnehmen</h1>
+  <p id="org" class="org" hidden></p>
+
+  <!-- Gerät ist Kiosk: Person meldet sich mit Personalnummer + Nachname -->
+  <form class="card" id="f" hidden>
+    <p class="hint" data-i18n="kio.intro">Gib deine Personalnummer und deinen Nachnamen ein. Danach machst du hier dein Foto.</p>
+    <label for="nr" data-i18n="neu.nr">Personalnummer</label><input id="nr" autocomplete="off" maxlength="40" aria-describedby="msg">
+    <label for="ln" data-i18n="neu.ln">Nachname</label><input id="ln" autocomplete="off" maxlength="80" aria-describedby="msg">
+    <button type="submit" id="go" data-i18n="kio.go">Weiter zur Aufnahme</button>
+    <p id="msg" aria-live="polite"></p>
+  </form>
+
+  <!-- Nicht eingerichtet, aber als Bearbeiter:in angemeldet: hier einrichten (Verwaltungstext nur Deutsch) -->
+  <div class="card" id="setup" hidden>
+    <h2>Dieses Gerät als Kiosk einrichten</h2>
+    <p class="hint">Danach können Personen aus dem Verzeichnis an diesem Gerät mit Personalnummer und Nachname selbst ein
+      Portrait aufnehmen. Ihre Anmeldung auf diesem Gerät wird dabei beendet – Galerie und Verzeichnis sind von hier aus
+      nicht mehr erreichbar. Gefunden werden nur Personen in Ihren Bereichen; die Fotos landen in Ihrer Galerie.
+      Widerrufen können Sie das Gerät jederzeit unter Einstellungen → Allgemein → Kiosk-Geräte.</p>
+    <label for="dev-name">Name des Geräts (z. B. „Tablet Empfang“)</label><input id="dev-name" maxlength="60">
+    <button type="button" id="setup-go">Als Kiosk einrichten</button>
+  </div>
+  <div class="card" id="leave-box" hidden>
+    <p class="hint">Sie sind angemeldet. Hier können Sie den Kiosk auf diesem Gerät beenden.</p>
+    <button type="button" class="secondary" id="leave">Kiosk auf diesem Gerät beenden</button>
+  </div>
+  <p class="hint" id="off" hidden>Dieses Gerät ist nicht als Kiosk eingerichtet. Zum Einrichten bitte
+    <a href="/login.html">anmelden</a> und danach wieder <b>/kiosk</b> öffnen.</p>
+</main>
+<script src="/i18n.js?v=4"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const T = (k, de, v) => (window.psT ? window.psT(k, de, v) : de);
+const IDLE_MS = 60000;   // Eingaben nach 1 Minute ohne Bedienung leeren (nächste Person sieht sie nicht)
+let lastMsg = null, idle = null;
+function say(cls, key, de) { lastMsg = [cls, key, de]; $('#msg').className = cls; $('#msg').textContent = T(key, de); }
+function clearForm() { $('#f').reset(); lastMsg = null; $('#msg').textContent = ''; }
+function render() {
+  document.title = T('kio.title', 'Portrait-Foto aufnehmen');
+  if (lastMsg) say(...lastMsg);
+}
+async function load() {
+  const r = await fetch('/api/kiosk', { cache: 'no-store' });
+  const j = await r.json().catch(() => ({}));
+  if (j.org) { $('#org').textContent = j.org; $('#org').hidden = false; }
+  $('#f').hidden = !j.kiosk;
+  $('#setup').hidden = !!j.kiosk || !j.can_setup;
+  $('#leave-box').hidden = !(j.kiosk && j.can_setup);
+  $('#off').hidden = !!j.kiosk || !!j.can_setup;
+  if (j.kiosk) $('#nr').focus();
+}
+$('#f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = { number: $('#nr').value.trim(), last_name: $('#ln').value.trim() };
+  if (!body.number || !body.last_name) return say('err', 'err.kiosk_missing', 'Bitte Personalnummer und Nachname angeben.');
+  $('#go').disabled = true;
+  try {
+    const r = await fetch('/api/kiosk/lookup', { method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const code = r.headers.get('X-PS-Error');
+      say('err', code ? 'err.' + code : '', j.detail || r.statusText);
+      if (code === 'kiosk_off') load();
+      return;
+    }
+    // replace: die Aufnahmeseite ersetzt den Startbildschirm im Verlauf (kein „Zurück“ zu den Eingaben)
+    location.replace('/e?kiosk=1#' + encodeURIComponent(j.token));
+  } catch (err) {
+    say('err', '', err.message);
+  } finally {
+    $('#go').disabled = false;
+  }
+});
+// Untätigkeit: Eingaben leeren
+for (const ev of ['input', 'pointerdown', 'keydown']) {
+  document.addEventListener(ev, () => { clearTimeout(idle); idle = setTimeout(clearForm, IDLE_MS); }, true);
+}
+$('#setup-go').addEventListener('click', async () => {
+  const r = await fetch('/api/kiosk/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: $('#dev-name').value.trim() }) });
+  if (!r.ok) { alert('Einrichten fehlgeschlagen (' + r.status + ').'); return; }
+  load();
+});
+$('#leave').addEventListener('click', async () => {
+  if (!confirm('Kiosk auf diesem Gerät beenden?')) return;
+  await fetch('/api/kiosk/leave', { method: 'POST' });
+  location.href = '/';
+});
+// Jede Person startet in der Grundsprache: gemerkte Wahl der vorherigen Person vergessen
+try { localStorage.removeItem('ps_lang'); } catch (e) { /* privater Modus */ }
+if (window.psLangSwitch) {
+  psLangSwitch($('#langs'), render);
+  psSetLang((navigator.language || 'de').slice(0, 2).toLowerCase(), false);   // Gerätesprache, unbekannt -> Deutsch
+}
+load();
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # Portrait Studio – Anforderungsspezifikation
 
-Version der Spezifikation: **1.30** (gehört zu App-Version 1.30.x, Stand 2026-12-29).
+Version der Spezifikation: **1.31** (gehört zu App-Version 1.31.x, Stand 2026-12-30).
 Änderungen an Anforderungen werden hier gepflegt und im [CHANGELOG](../CHANGELOG.md) je App-Version vermerkt.
 Begründungen stehen als ADR in [DECISIONS.md](DECISIONS.md); die Grundsätze in [GRUNDSAETZE.md](GRUNDSAETZE.md).
 
@@ -65,7 +65,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | AU-03 | Kamera (Rückkamera), Datei/Galerie, Live-Kamera mit Führung (HTTPS); Live-Kamera startet auf der Hauptkamera (kein Ultraweitwinkel), Objektiv wählbar | ✔ 1.0 (SP-09), Objektiv 1.9.0 |
 | AU-04 | Vorprüfung im Browser (Schärfe, Helligkeit, Gesicht) vor dem Upload | ✔ 1.0 (SP-21) |
 | AU-05 | HEIC-Fotos (iPhone) | ✔ 1.0 |
-| AU-06 | Kiosk-/Fotobox-Modus (Tablet am Empfang) | ○ SP-59 |
+| AU-06 | Kiosk-/Fotobox-Modus (Tablet am Empfang): Gerät per `/kiosk` einrichten (eigene Anmeldung endet), Personalnummer + Nachname -> kurzlebige Einladung -> Aufnahme, automatische Rückkehr nach Abgabe/Untätigkeit, Widerruf in den Einstellungen (ADR-042) | ✔ 1.31 |
 
 ### 4.3 Einladungen (Selbstaufnahme)
 | ID | Anforderung | Status |

@@ -65,6 +65,7 @@ LABELS = {
     "system.exit_delete": "Automatische Löschung nach Austritt", "system.audit_prune": "Protokoll bereinigt",
     "consents.export": "Einwilligungsnachweise exportiert", "person.dsar": "Datenauskunft erstellt",
     "selfservice.request": "Self-Service: Foto angefordert", "selfservice.dismiss": "Self-Service-Anfrage verworfen",
+    "kiosk.setup": "Kiosk eingerichtet", "kiosk.invite": "Kiosk: Aufnahme gestartet", "kiosk.revoke": "Kiosk beendet",
 }
 
 

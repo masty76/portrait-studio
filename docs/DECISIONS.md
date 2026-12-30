@@ -381,6 +381,21 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   anbieten – dafür seit v1.26 Link „Quellcode (AGPL-3.0)“ in der Oberfläche, Ziel einstellbar (SP-100).
 
 
+## ADR-042 Kiosk-/Fotobox-Modus (2026-12-30)
+- Kontext: SP-59 (Q16). Ein Tablet am Empfang soll Portraits für Personen aus dem Verzeichnis aufnehmen, ohne dass dort
+  jemand angemeldet bleibt (sonst wären Galerie und Verzeichnis für alle am Empfang offen).
+- Entscheidung: Eigenes **Geräte-Token** (Cookie `ps_kiosk`, HttpOnly, SameSite=Strict, 90 Tage, nur SHA-256 in der DB),
+  eingerichtet von einer angemeldeten Bearbeiterin / einem Admin; die eigene Sitzung endet dabei. Das Token kann nur
+  eines: Person per Personalnummer + Nachname finden (wie `/neu`) und eine **30-Minuten-Einladung** erzeugen; danach
+  läuft die normale Aufnahmeseite (`/e?kiosk=1#…`, Prüfung/Einwilligung unverändert). Rechte und Bereiche der
+  einrichtenden Person werden bei jedem Aufruf neu geprüft (gesperrt/Betrachter:in -> Kiosk aus). Fehleingaben je
+  Gerät begrenzt (20 in 10 min). Rückkehr zum Start per `kiosk-return.js` (Abgabe, Abbrechen, 2 min Untätigkeit mit
+  20 s Vorwarnung), `location.replace` hält die Aufnahmeseite aus dem Verlauf; gemerkte Sprache wird am Start gelöscht.
+- Nicht gewählt: QR-Code/Ausweis scannen (später möglich, gleiche Suche), Personenliste zum Antippen (würde das
+  Verzeichnis am Empfang zeigen), Kiosk ohne Bereiche (zu weit).
+- Folgen: Wer Nummer + Nachname einer Person kennt, kann am Tablet ein Foto für sie abgeben – wie bei `/neu` bleibt
+  die Prüfung (Gesicht, Einwilligung) und optional die Freigabe-Pflicht. Abgebrochene Kiosk-Links verfallen nach 30 min.
+
 ## ADR-041 Nachrichtenvorlagen je Sprache (2026-12-29)
 - Kontext: SP-58b (b4). Einladungen/Erinnerungen sollen in der Sprache der Person hinausgehen. Die Verwaltung passt
   den deutschen Text oft an (Termin, Ansprechperson); mitgelieferte Übersetzungen kennen diese Angaben nicht.

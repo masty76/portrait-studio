@@ -947,6 +947,24 @@ Bietet deine Einrichtung es an, kannst du unter `https://portrait.example.org/ne
 Personalnummer und Nachname **oder** deine E-Mail-Adresse eingeben. Passen die Angaben zum Verzeichnis, bekommst du
 einen Link per E-Mail oder die Verwaltung meldet sich bei dir.
 
+### Kiosk / Fotobox am Empfang (ab 1.31)
+
+Steht am Empfang ein Tablet als Fotobox, tippst du dort Personalnummer und Nachname ein und machst dein Foto direkt
+am Gerät – am besten mit einer zweiten Person, die das Tablet hält. Danach geht es wie mit einem Einladungslink weiter
+(Prüfung, Einwilligung, „Ja, ich bin einverstanden“). Mit *✕ Abbrechen* oben links kommst du jederzeit zum Start
+zurück; nach der Abgabe oder nach 2 Minuten ohne Bedienung kehrt das Tablet von selbst dorthin zurück.
+
+**Einrichten (Bearbeiter:in oder Admin):** Am Tablet anmelden, `https://portrait.example.org/kiosk` öffnen, einen
+Namen für das Gerät eingeben und *Als Kiosk einrichten* tippen. Deine Anmeldung auf dem Tablet endet dabei – Galerie
+und Verzeichnis sind vom Tablet aus nicht mehr erreichbar. Gefunden werden nur Personen in **deinen** Bereichen, und
+die Fotos landen in **deiner** Galerie (bei Freigabe-Pflicht wie gewohnt zur Freigabe). Ein Gerät bleibt 90 Tage
+eingerichtet. Beenden: am Tablet wieder anmelden, `/kiosk` öffnen und *Kiosk auf diesem Gerät beenden* tippen – oder
+unter *Einstellungen → Allgemein → Kiosk-Geräte* widerrufen (wirkt sofort). Wird dein Konto gesperrt, hören auch
+deine Kiosks auf zu funktionieren.
+
+Tipp: Das Tablet zusätzlich auf diese eine Seite festsetzen (iPad: *Geführter Zugriff*; Android: *App fixieren*),
+damit niemand den Browser verlässt. Die Kamera-Erlaubnis für die Seite einmal beim Einrichten erteilen.
+
 ---
 
 ## 17. Häufige Fragen und Problemlösung

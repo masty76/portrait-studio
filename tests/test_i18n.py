@@ -83,7 +83,7 @@ def test_detect_and_fill():
 
 def test_invite_page_wiring():
     html = (STATIC / "invite.html").read_text()
-    assert '<script src="/i18n.js?v=3"></script>' in html
+    assert '<script src="/i18n.js?v=4"></script>' in html
     assert "X-PS-Error" in html
     assert html.index("/i18n.js") < html.index("/precheck.js") < html.index("/livecam.js")
     assert 'id="langs"' in html and "psLangSwitch" in html and "lang: lang()" in html
@@ -147,7 +147,7 @@ def test_all_public_error_codes_translated():
 
 def test_request_page_wiring():
     html = (STATIC / "request.html").read_text()
-    assert '<script src="/i18n.js?v=3"></script>' in html and 'id="langs"' in html and "psLangSwitch" in html
+    assert '<script src="/i18n.js?v=4"></script>' in html and 'id="langs"' in html and "psLangSwitch" in html
     assert "X-PS-Error" in html and "onclick=" not in html
     assert html.count("<script>") == 1   # CSP: genau ein Inline-Skript ohne Attribute
 

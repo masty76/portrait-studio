@@ -73,6 +73,7 @@ from . import (
     clothing_styles,
     howto,
     invites,
+    kiosk,
     mailer,
     msg_texts,
     output_presets,
@@ -137,6 +138,7 @@ def _auth_con():
         apitokens.init(_local.con)
         appsettings.init(_local.con)
         selfservice.init(_local.con)          # SP-28
+        kiosk.init(_local.con)                # SP-59
         portraits.backfill(_local.con, JOBS)  # Jobs von vor SP-23 in die Galerie übernehmen (idempotent)
         portraits.migrate_files(JOBS)         # ADR-010: fertige Bilder alter Jobs entfernen (idempotent)
         versions.migrate_all(JOBS)            # SP-67/ADR-028: KI-Versionen getrennt (Veredelung/Kleidung)
@@ -3625,6 +3627,98 @@ def self_service_request(body: SelfRequestIn, request: Request):
     return {"ok": True, "message": _SELF_ANSWER}
 
 
+# --- Kiosk/Fotobox (SP-59) -------------------------------------------------------------------------
+KIOSK_FAIL = auth.RateLimiter(20, 600)   # Fehleingaben je Gerät (kein Durchprobieren des Verzeichnisses)
+
+
+class KioskSetupIn(BaseModel):
+    name: str = ""
+
+
+class KioskLookupIn(BaseModel):
+    number: str = ""
+    last_name: str = ""
+
+
+def _kiosk_device(request: Request) -> tuple[dict, User]:
+    d = kiosk.device(_auth_con(), request.cookies.get(kiosk.COOKIE))
+    if d is None:
+        raise _perr(401, "kiosk_off", "Dieses Gerät ist nicht (mehr) als Kiosk eingerichtet.")
+    return d
+
+
+@app.get("/api/kiosk")
+def kiosk_info(request: Request):
+    """Öffentlich: Zustand des Geräts für die Kiosk-Seite (eingerichtet? darf hier eingerichtet werden?)."""
+    con = _auth_con()
+    d = kiosk.device(con, request.cookies.get(kiosk.COOKIE))
+    u = auth.session_user(con, request.cookies.get(auth.COOKIE))
+    return {"kiosk": d is not None, "name": d[0]["name"] if d else "", "can_setup": bool(u and u.can_edit),
+            "org": appsettings.org_name(con)}
+
+
+@app.post("/api/kiosk/setup")
+def kiosk_setup(body: KioskSetupIn, request: Request, response: Response, user: User = Depends(require_editor)):
+    """Dieses Gerät als Kiosk einrichten. Die eigene Anmeldung wird dabei beendet: am Tablet bleibt nur der Kiosk."""
+    con = _auth_con()
+    token, did = kiosk.create(con, body.name, user.id)
+    _audit("kiosk.setup", user, body.name.strip()[:60] or "Kiosk")
+    auth.delete_session(con, request.cookies.get(auth.COOKIE))
+    response.delete_cookie(auth.COOKIE, path="/")
+    # SameSite=Strict: das Token geht nie bei Aufrufen von fremden Seiten mit; HttpOnly: kein Zugriff per Script
+    response.set_cookie(kiosk.COOKIE, token, max_age=int(kiosk.DEFAULT_DAYS * 86400), httponly=True,
+                        samesite="strict", secure=request.url.scheme == "https", path="/")
+    return {"ok": True, "id": did}
+
+
+@app.post("/api/kiosk/lookup")
+def kiosk_lookup(body: KioskLookupIn, request: Request):
+    """Kiosk: Person per Personalnummer + Nachname finden und eine kurzlebige Einladung für die Aufnahme erzeugen.
+    Gefunden werden nur aktive Personen in den Bereichen der einrichtenden Person (wie im Verzeichnis)."""
+    dev, owner = _kiosk_device(request)
+    key = f"kiosk:{dev['id']}"
+    if KIOSK_FAIL.blocked(key):
+        raise _perr(429, "rate", "Zu viele Anfragen – bitte später erneut versuchen.")
+    number, last = body.number.strip()[:40], body.last_name.strip()[:80]
+    if not (number and last):
+        raise _perr(400, "kiosk_missing", "Bitte Personalnummer und Nachname angeben.")
+    con = _auth_con()
+    pid = selfservice.find_person(con, number, last)
+    p = persons.get(con, pid) if pid is not None else None
+    if p is None or not (owner.sees_all() or p["unit"] in owner.units):
+        KIOSK_FAIL.hit(key)
+        raise _perr(404, "kiosk_unknown", "Nicht gefunden – bitte Eingabe prüfen oder am Empfang melden.")
+    token, _inv = invites.create(con, owner.id, p["name"], p["group"], _default_bg(), kiosk.LINK_MINUTES / 1440, pid)
+    kiosk.touch(con, dev["id"])
+    _audit("kiosk.invite", owner, p["name"], device=dev["name"])
+    return {"token": token}
+
+
+@app.post("/api/kiosk/leave")
+def kiosk_leave(request: Request, response: Response, user: User = Depends(require_editor)):
+    """Kiosk auf diesem Gerät beenden (nur angemeldet: Admin oder wer das Gerät eingerichtet hat)."""
+    con = _auth_con()
+    d = kiosk.device(con, request.cookies.get(kiosk.COOKIE))
+    if d is not None:
+        kiosk.revoke(con, d[0]["id"], None if user.is_admin else user.id)
+        _audit("kiosk.revoke", user, d[0]["name"])
+    response.delete_cookie(kiosk.COOKIE, path="/")
+    return {"ok": True}
+
+
+@app.get("/api/kiosk/devices")
+def kiosk_devices(user: User = Depends(require_editor)):
+    return {"devices": kiosk.list_devices(_auth_con(), None if user.is_admin else user.id)}
+
+
+@app.post("/api/kiosk/devices/{did}/revoke")
+@audited("kiosk.revoke", "did")
+def kiosk_revoke(did: int, user: User = Depends(require_editor)):
+    if not kiosk.revoke(_auth_con(), did, None if user.is_admin else user.id):
+        raise HTTPException(404)
+    return {"ok": True}
+
+
 @app.get("/api/requests")
 def list_requests(user: User = Depends(require_editor)):
     return {"requests": selfservice.list_open(_auth_con(), None if user.sees_all() else list(user.units)),
@@ -3645,6 +3739,13 @@ def dismiss_request(rid: int, user: User = Depends(require_editor)):
 def request_page():
     return FileResponse(STATIC / "request.html", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
                                                           "X-Robots-Tag": "noindex"})
+
+
+@app.get("/kiosk", include_in_schema=False)
+def kiosk_page():
+    """SP-59: Startbildschirm des Kiosk-Tablets (Einrichten bzw. Personalnummer + Nachname)."""
+    return FileResponse(STATIC / "kiosk.html", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+                                                       "X-Robots-Tag": "noindex"})
 
 
 @app.get("/e", include_in_schema=False)

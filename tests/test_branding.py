@@ -9,7 +9,7 @@ from pathlib import Path
 from .test_api import anon  # noqa: F401 – Fixture (Client ohne Anmeldung)
 
 STATIC = Path(__file__).resolve().parents[1] / "portrait_studio/static"
-PUBLIC_ONLY = {"invite.html", "request.html"}   # Eingeladene: kein „App installieren“
+PUBLIC_ONLY = {"invite.html", "request.html", "kiosk.html"}   # Eingeladene: kein „App installieren“
 
 
 def _pages():

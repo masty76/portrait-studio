@@ -5,6 +5,19 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 
 ## [Unveröffentlicht]
 
+## [1.31.0] – 2026-12-30
+### Neu
+- **Kiosk-/Fotobox-Modus (SP-59)**: Ein Tablet am Empfang wird zur Fotobox. Eine Bearbeiterin oder ein Admin öffnet
+  dort angemeldet `/kiosk` und tippt *Als Kiosk einrichten*; die eigene Anmeldung auf dem Gerät endet dabei. Danach
+  geben Personen Personalnummer und Nachname ein und nehmen ihr Portrait direkt am Tablet auf (normale Aufnahmeseite
+  mit Prüfung, Einwilligung und Sprachwahl). Nach der Abgabe – oder nach 2 Minuten ohne Bedienung, mit Vorwarnung –
+  kehrt das Tablet von selbst zum Start zurück; jede Person beginnt in der Grundsprache. Gefunden werden nur aktive
+  Personen in den Bereichen der einrichtenden Person; die Fotos landen in deren Galerie. Am Kiosk erzeugte Links
+  gelten 30 Minuten. Geräte gelten 90 Tage, Liste und Widerruf unter *Einstellungen → Allgemein → Kiosk-Geräte*;
+  gesperrte Konten beenden ihre Kiosks sofort. Fehleingaben sind je Gerät begrenzt (ADR-042).
+### Behoben
+- `/neu`: Nach dem Absenden blieb der Knopf *Link anfordern* gesperrt, bis die Seite neu geladen wurde.
+
 ## [1.30.0] – 2026-12-29
 ### Neu
 - **Nachrichten in der Sprache der Person (SP-58b, Teil 4)**: Im Verzeichnis gibt es je Person die *Sprache der

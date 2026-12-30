@@ -78,6 +78,17 @@
     <div class="msg" id="sec-msg"></div>
   </section>
 
+  <!-- SP-59: Kiosk-/Fotobox-Geräte (Tablet am Empfang). Eingerichtet wird direkt am Gerät unter /kiosk. -->
+  <section class="card" id="kiosk-card" hidden>
+    <h2>Kiosk-Geräte (Fotobox am Empfang)</h2>
+    <p class="muted">Ein Tablet wird zum Kiosk, wenn eine Bearbeiterin oder ein Admin dort angemeldet <b>/kiosk</b> öffnet
+      und „Als Kiosk einrichten“ tippt. Personen geben dann Personalnummer und Nachname ein und nehmen ihr Portrait direkt
+      am Gerät auf; danach kehrt das Tablet von selbst zum Start zurück. Gefunden werden nur Personen in den Bereichen der
+      einrichtenden Person. Ein Gerät gilt 90 Tage; Widerruf wirkt sofort.</p>
+    <table><thead><tr><th>Gerät</th><th>eingerichtet von</th><th>zuletzt benutzt</th><th>Aufnahmen</th><th></th></tr></thead>
+      <tbody id="kiosk-list"></tbody></table>
+  </section>
+
   <form class="card cfg" id="ai" hidden>
     <h2>Bildverarbeitende KI</h2>
     <p class="muted" id="ai-state"></p>
@@ -481,7 +492,7 @@
 <script>
 // 1.3: Einstellungen in Bereiche geteilt – jeder Bereich ist ein eigener Menüpunkt (settings.html?s=<bereich>)
 const SECTIONS = {
-  allgemein: ['Allgemein', ['#general', '#sec-card']],
+  allgemein: ['Allgemein', ['#general', '#sec-card', '#kiosk-card']],
   ki: ['KI & Verbrauch', ['#ai', '#usage']],
   mail: ['E-Mail & Nachrichten', ['#mail', '#tpl']],
   ablauf: ['Erinnerungen & Abläufe', ['#rem']],
@@ -498,6 +509,7 @@ nav('settings.html?s=' + section).then(me => {
   for (const id of SECTIONS[section][1]) $(id).hidden = false;
   loadTargets();
   loadTokens();
+  if (section === 'allgemein') loadKiosk();
   loadScheduler();
   if (section === 'allgemein') loadSecurity();
   loadPresets();
@@ -754,6 +766,18 @@ $('#tg-form').addEventListener('submit', async (e) => {
     say($('#tg-msg'), 'ok', 'Gespeichert – bitte „prüfen“ (bei SFTP wird dabei der Server-Schlüssel gemerkt).');
   } catch (err) { say($('#tg-err'), 'err', err.message); }
 });
+
+// --- Kiosk-Geräte (SP-59) ---
+async function loadKiosk() {
+  const { devices } = await api('/api/kiosk/devices');
+  $('#kiosk-list').replaceChildren(...(devices.length ? devices.map(d => el('tr', {},
+    el('td', {}, el('b', { textContent: d.name }), d.active ? '' : el('span', { className: 'muted', textContent: ' (inaktiv)' })),
+    el('td', { textContent: d.created_by }), el('td', { textContent: fmtDate(d.last_used) }), el('td', { textContent: String(d.uses) }),
+    el('td', {}, d.active ? el('button', { type: 'button', className: 'small danger', textContent: 'widerrufen', onclick: async () => {
+      if (confirm(`Kiosk „${d.name}“ widerrufen? Das Gerät kann danach keine Aufnahmen mehr starten.`)) { await api(`/api/kiosk/devices/${d.id}/revoke`, { method: 'POST' }); loadKiosk(); }
+    } }) : '')))
+    : [el('tr', {}, el('td', { colSpan: 5, className: 'muted', textContent: 'Keine Kiosk-Geräte. Einrichten: am Tablet angemeldet /kiosk öffnen.' }))]));
+}
 
 // --- API-Tokens (SP-43c) ---
 async function loadTokens() {
