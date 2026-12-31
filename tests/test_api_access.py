@@ -56,6 +56,7 @@ def test_public_link(admin, astronaut_bytes):
     anon_c = TestClient(api.app)
     img = anon_c.get(path)
     assert img.status_code == 200 and img.headers["cache-control"].startswith("public")
+    assert img.headers["cross-origin-resource-policy"] == "cross-origin"  # SP-103: Einbetten in Intranet/CRM erlaubt
     assert Image.open(io.BytesIO(img.content)).size == (800, 800)
     assert admin.get("/api/admin/public-links", params={"person_id": pid}).json()["links"][0]["url"] == r["url"]
     assert anon_c.get(path[:-3] + "xyz").status_code == 404                        # manipuliert

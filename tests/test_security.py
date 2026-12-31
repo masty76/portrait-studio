@@ -246,3 +246,11 @@ def test_csp_follows_page_changes_without_restart(tmp_path, monkeypatch):
 def test_permissions_policy_has_no_obsolete_features():
     from portrait_studio.security import security_headers
     assert "interest-cohort" not in security_headers("https")["Permissions-Policy"]
+
+
+def test_corp_protects_api_but_not_public_assets(client):  # noqa: F811
+    """SP-103: API-Antworten (auch Bilder) nur same-origin einbettbar; Seiten/statische Dateien ohne Einschränkung."""
+    assert client.get("/api/me").headers.get("cross-origin-resource-policy") == "same-origin"
+    assert client.get("/api/portraits").headers.get("cross-origin-resource-policy") == "same-origin"
+    assert "cross-origin-resource-policy" not in client.get("/brand/favicon.svg").headers  # Logo z. B. in Mails
+    assert "cross-origin-resource-policy" not in client.get("/healthz").headers

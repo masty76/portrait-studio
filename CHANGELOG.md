@@ -15,6 +15,9 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
   Modelle. Unter der Anbieterwahl steht je Modell ein **Lizenz- und Datenschutzhinweis** (Qwen-Image-Edit Apache-2.0,
   FLUX.1 Kontext [dev] nicht-kommerziell, Cloud: Daten verlassen das Netz). Regeln bleiben für alle Anbieter: keine
   Namen an die KI, Kennzeichnung als KI-Bild, Zählung im Verbrauch (ADR-044).
+### Sicherheit
+- `Cross-Origin-Resource-Policy: same-origin` für alle API-Antworten (geschützte Bilder und Daten lassen sich nicht von
+  fremden Seiten einbinden); öffentliche Bild-URLs bleiben ausdrücklich einbettbar (SP-103).
 
 ## [1.31.1] – 2026-12-31
 ### Verbessert

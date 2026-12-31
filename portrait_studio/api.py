@@ -299,6 +299,14 @@ def _harden(response, request: Request):
         response.headers.setdefault(k, v)
     if response.headers.get("content-type", "").startswith("text/html"):
         response.headers.setdefault("Content-Security-Policy", _csp())
+    # SP-103: Geschützte API-Antworten (Bilder, JSON) dürfen fremde Seiten nicht per <img>/<script> einbinden
+    # (Schutz gegen seitenübergreifendes Auslesen, z. B. Spectre). Öffentliche Bild-URLs /p/… sind genau zum
+    # Einbetten in Intranet/CRM da (SP-43c) -> ausdrücklich erlaubt. Statische Dateien (Logo in Mails) bleiben offen.
+    path = request.url.path
+    if path.startswith("/api/"):
+        response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
+    elif path.startswith("/p/"):
+        response.headers.setdefault("Cross-Origin-Resource-Policy", "cross-origin")
     return response
 
 

@@ -13,7 +13,7 @@ Stand: v1.23.0 (SP-95, 2026-12-23). Beispieladressen: Dienst 192.0.2.10:8000, Pr
 | CSRF | SameSite-Cookie + Ablehnung schreibender Anfragen mit fremdem `Origin` oder `Sec-Fetch-Site: cross-site` | `api.py` Middleware |
 | XSS | Oberfläche setzt Texte nur per `textContent` (kein `innerHTML`); **Content-Security-Policy** ohne `unsafe-inline` für Skripte (Inline-Skript je Seite per SHA-256-Hash erlaubt) | `security.csp_header` |
 | Clickjacking | `frame-ancestors 'none'` + `X-Frame-Options: DENY` | `security.security_headers` |
-| Weitere Kopfzeilen | `nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy` (nur Kamera, eigene Seite), `COOP`, HSTS über HTTPS | dto. |
+| Weitere Kopfzeilen | `nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy` (nur Kamera, eigene Seite), `COOP`, HSTS über HTTPS, `Cross-Origin-Resource-Policy: same-origin` für alle `/api/`-Antworten (öffentliche Bild-URLs `/p/…`: `cross-origin`, zum Einbetten; ab 1.32) | dto. |
 | SQL-Injection | ausschließlich Parameter (`?`); dynamische Teile nur aus festen Spaltenlisten | alle Module |
 | Pfade | Dateinamen nur über DB-IDs (alphanumerisch) bzw. feste Listen, Downloads mit sicherem `Content-Disposition` | `api.py` |
 | Uploads | Größe (Body-Grenze vor dem Lesen: Dateien 27 MB, sonst 2 MB), nur Fotoformate (JPEG/PNG/WebP/HEIC/AVIF), Pixelgrenze 64 MP vor dem Dekodieren (Pixelbombe), JPEG verkleinert dekodiert | `security.BodyLimit`, `pipeline/io.py` |
