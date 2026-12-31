@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen. Format angelehnt an [Keep a Changelog](https://k
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen: [docs/SPEC.md](docs/SPEC.md).
 
 ## [Unveröffentlicht]
+### Neu
+- **Freistellung „Sehr sparsam“ (MODNet)** als drittes wählbares Modell (Einstellungen → Fotoprüfung, Installer
+  `--seg-model modnet`): etwa halber Arbeitsspeicher von isnet (~0.8 statt 1.4 GB) und unter 1 s je Foto; im Testkorpus
+  gleiche Prüfbefunde und gleiche Hautton-Fairness, Haarkanten etwas gröber. Das Modell (Apache-2.0, 26 MB) wird beim
+  ersten Gebrauch geladen und per SHA-256 geprüft. Rückfall der Speicherbremse bleibt isnet (SP-113, ADR-043).
+- Testlauf `--all` prüft den Korpus (Golden-Werte, Hautton-Fairness) zusätzlich mit MODNet.
 
 ## [1.31.1] – 2026-12-31
 ### Verbessert

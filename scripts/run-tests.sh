@@ -8,7 +8,7 @@
 # Schreibt docs/TEST_REPORT.md (letzter Lauf) – das liest auch der test-manager-Agent.
 # Exit-Code != 0 -> NICHT committen.
 #   scripts/run-tests.sh          (schnell)
-#   scripts/run-tests.sh --all    (vollständig, vor jedem Commit eines SP)
+#   scripts/run-tests.sh --all    (vollständig, vor jedem Commit eines SP; Korpus zusätzlich mit MODNet, SP-113)
 #   scripts/run-tests.sh --heavy  (nur Korpus/Integration mit BiRefNet-lite, ~6.7 GB – nur einzeln, optional)
 #
 # SPEICHER (LXC hat seit 2026-12-10 nur 8 GB RAM; 2026-12-13 OOM-Kill eines pytest mit ~7 GB):
@@ -51,6 +51,14 @@ echo "## pytest ${MARK:+(-m \"$MARK\")}" >> "$REPORT"; echo '```' >> "$REPORT"
 pytest -q ${MARK:+-m "$MARK"} 2>&1 | tail -32 | tee -a "$REPORT"
 [ "${PIPESTATUS[0]}" -eq 0 ] || status=1
 echo '```' >> "$REPORT"
+
+# SP-113: Hautton-Fairness/Golden je wählbarem Modell – Korpus zusätzlich mit MODNet (~30 s, ~0.6 GB), falls geladen
+if [ "$ALL" = "--all" ] && [ -s models/modnet.onnx ]; then
+  echo "## Korpus mit MODNet (PS_TEST_SEG_MODEL=modnet)" >> "$REPORT"; echo '```' >> "$REPORT"
+  PS_TEST_SEG_MODEL=modnet pytest -q tests/test_corpus.py tests/test_modnet.py 2>&1 | tail -6 | tee -a "$REPORT"
+  [ "${PIPESTATUS[0]}" -eq 0 ] || status=1
+  echo '```' >> "$REPORT"
+fi
 
 if [ "$ALL" = "--all" ]; then
   echo "## Live-Smoke-Test (http://localhost:8000)" >> "$REPORT"

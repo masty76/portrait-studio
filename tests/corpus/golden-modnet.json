@@ -1,0 +1,670 @@
+{
+ "seg_model": "modnet",
+ "background": "navy",
+ "images": {
+  "nasa_studio_m": {
+   "warnings": [],
+   "exposure_gain": 1.116,
+   "wb_gains": [
+    1.047,
+    1.0,
+    0.998
+   ],
+   "face_ab_shift": 3.92,
+   "eye_dx": 0.0002,
+   "eye_dy": 0.0009,
+   "eye_dist_rel": 1.024,
+   "fg_frac": 0.372,
+   "halo": 4.38,
+   "face_lab_in": [
+    59.2,
+    16.0,
+    19.0
+   ],
+   "face_lab_out": [
+    67.8,
+    18.0,
+    20.0
+   ],
+   "seg_s": 0.363,
+   "retouch_dlab": [
+    -0.43,
+    -0.02,
+    -0.08
+   ]
+  },
+  "nasa_studio_w": {
+   "warnings": [],
+   "exposure_gain": 1.211,
+   "wb_gains": [
+    0.971,
+    1.004,
+    1.047
+   ],
+   "face_ab_shift": 3.99,
+   "eye_dx": 0.0007,
+   "eye_dy": -0.0041,
+   "eye_dist_rel": 1.027,
+   "fg_frac": 0.444,
+   "halo": 3.89,
+   "face_lab_in": [
+    62.4,
+    15.0,
+    16.0
+   ],
+   "face_lab_out": [
+    75.3,
+    13.0,
+    11.0
+   ],
+   "seg_s": 0.25,
+   "retouch_dlab": [
+    -0.61,
+    0.0,
+    -0.03
+   ]
+  },
+  "hell_hintergrund_lachen": {
+   "warnings": [],
+   "exposure_gain": 0.977,
+   "wb_gains": [
+    0.965,
+    1.012,
+    1.042
+   ],
+   "face_ab_shift": 4.0,
+   "eye_dx": 0.0024,
+   "eye_dy": -0.0017,
+   "eye_dist_rel": 0.981,
+   "fg_frac": 0.486,
+   "halo": 6.27,
+   "face_lab_in": [
+    59.6,
+    16.0,
+    14.0
+   ],
+   "face_lab_out": [
+    58.0,
+    14.0,
+    10.0
+   ],
+   "seg_s": 0.249,
+   "retouch_dlab": [
+    -0.41,
+    -0.0,
+    0.01
+   ]
+  },
+  "halbtotale_pink": {
+   "warnings": [],
+   "exposure_gain": 0.977,
+   "wb_gains": [
+    0.965,
+    1.008,
+    1.039
+   ],
+   "face_ab_shift": 4.0,
+   "eye_dx": 0.0026,
+   "eye_dy": -0.0015,
+   "eye_dist_rel": 1.004,
+   "fg_frac": 0.499,
+   "halo": 8.31,
+   "face_lab_in": [
+    62.4,
+    18.0,
+    21.0
+   ],
+   "face_lab_out": [
+    60.8,
+    15.0,
+    18.0
+   ],
+   "seg_s": 0.259,
+   "retouch_dlab": [
+    -0.32,
+    -0.03,
+    0.02
+   ]
+  },
+  "aussen_bokeh_m": {
+   "warnings": [
+    "shoulders_cropped"
+   ],
+   "exposure_gain": 0.954,
+   "wb_gains": [
+    0.983,
+    1.009,
+    1.009
+   ],
+   "face_ab_shift": 1.74,
+   "eye_dx": 0.0023,
+   "eye_dy": 0.001,
+   "eye_dist_rel": 1.027,
+   "fg_frac": 0.171,
+   "halo": 7.37,
+   "face_lab_in": [
+    66.7,
+    10.0,
+    10.0
+   ],
+   "face_lab_out": [
+    62.4,
+    8.0,
+    8.0
+   ],
+   "seg_s": 0.307,
+   "retouch_dlab": [
+    -0.34,
+    -0.01,
+    -0.07
+   ]
+  },
+  "strasse_menge": {
+   "warnings": [],
+   "exposure_gain": 0.95,
+   "wb_gains": [
+    1.065,
+    1.021,
+    0.931
+   ],
+   "face_ab_shift": 3.7,
+   "eye_dx": -0.002,
+   "eye_dy": 0.0021,
+   "eye_dist_rel": 0.993,
+   "fg_frac": 0.476,
+   "halo": 22.03,
+   "face_lab_in": [
+    19.6,
+    11.0,
+    7.0
+   ],
+   "face_lab_out": [
+    19.2,
+    12.0,
+    11.0
+   ],
+   "seg_s": 0.279,
+   "retouch_dlab": [
+    -0.23,
+    -0.02,
+    -0.06
+   ]
+  },
+  "aussen_rotes_shirt": {
+   "warnings": [],
+   "exposure_gain": 1.0,
+   "wb_gains": [
+    1.064,
+    1.012,
+    0.938
+   ],
+   "face_ab_shift": 3.65,
+   "eye_dx": -0.0193,
+   "eye_dy": -0.0009,
+   "eye_dist_rel": 0.938,
+   "fg_frac": 0.479,
+   "halo": 20.37,
+   "face_lab_in": [
+    22.0,
+    12.0,
+    11.0
+   ],
+   "face_lab_out": [
+    26.3,
+    16.0,
+    17.0
+   ],
+   "seg_s": 0.24,
+   "retouch_dlab": [
+    -0.31,
+    -0.02,
+    -0.02
+   ]
+  },
+  "dunkel_brille": {
+   "warnings": [],
+   "exposure_gain": 1.106,
+   "wb_gains": [
+    1.0,
+    0.996,
+    1.004
+   ],
+   "face_ab_shift": 0.55,
+   "eye_dx": 0.0085,
+   "eye_dy": -0.003,
+   "eye_dist_rel": 0.967,
+   "fg_frac": 0.515,
+   "halo": 1.52,
+   "face_lab_in": [
+    22.4,
+    10.0,
+    7.0
+   ],
+   "face_lab_out": [
+    22.4,
+    8.0,
+    6.0
+   ],
+   "seg_s": 0.271,
+   "retouch_dlab": [
+    -0.14,
+    -0.01,
+    -0.01
+   ]
+  },
+  "eng_warmes_licht": {
+   "warnings": [
+    "head_cropped",
+    "shoulders_cropped"
+   ],
+   "exposure_gain": 1.067,
+   "wb_gains": [
+    1.035,
+    0.98,
+    0.989
+   ],
+   "face_ab_shift": 4.0,
+   "eye_dx": 0.0024,
+   "eye_dy": -0.0022,
+   "eye_dist_rel": 1.003,
+   "fg_frac": 0.246,
+   "halo": 4.95,
+   "face_lab_in": [
+    61.6,
+    11.0,
+    26.0
+   ],
+   "face_lab_out": [
+    65.5,
+    15.0,
+    27.0
+   ],
+   "seg_s": 0.213,
+   "retouch_dlab": [
+    -0.27,
+    -0.02,
+    -0.01
+   ]
+  },
+  "blumen_gelb": {
+   "warnings": [
+    "shoulders_cropped"
+   ],
+   "exposure_gain": 1.081,
+   "wb_gains": [
+    0.98,
+    1.008,
+    1.013
+   ],
+   "face_ab_shift": 2.01,
+   "eye_dx": -0.0012,
+   "eye_dy": 0.0004,
+   "eye_dist_rel": 1.041,
+   "fg_frac": 0.362,
+   "halo": 7.64,
+   "face_lab_in": [
+    54.9,
+    25.0,
+    32.0
+   ],
+   "face_lab_out": [
+    58.8,
+    23.0,
+    32.0
+   ],
+   "seg_s": 0.274,
+   "retouch_dlab": [
+    -0.36,
+    -0.01,
+    -0.07
+   ]
+  },
+  "gegenlicht_auto": {
+   "warnings": [
+    "head_turned"
+   ],
+   "exposure_gain": 0.95,
+   "wb_gains": [
+    0.934,
+    1.035,
+    1.045
+   ],
+   "face_ab_shift": 0.0,
+   "eye_dx": null,
+   "eye_dy": null,
+   "eye_dist_rel": null,
+   "fg_frac": 0.061,
+   "halo": 24.14,
+   "face_lab_in": [
+    22.4,
+    16.0,
+    27.0
+   ],
+   "face_lab_out": null,
+   "seg_s": 0.243,
+   "retouch_dlab": null
+  },
+  "gegenlicht_hut": {
+   "warnings": [
+    "backlit",
+    "eyes_closed"
+   ],
+   "exposure_gain": 0.954,
+   "wb_gains": [
+    0.956,
+    1.016,
+    1.066
+   ],
+   "face_ab_shift": 4.0,
+   "eye_dx": 0.0103,
+   "eye_dy": -0.0085,
+   "eye_dist_rel": 0.894,
+   "fg_frac": 0.727,
+   "halo": 27.92,
+   "face_lab_in": [
+    40.8,
+    18.0,
+    17.0
+   ],
+   "face_lab_out": [
+    39.6,
+    15.0,
+    13.0
+   ],
+   "seg_s": 0.24,
+   "retouch_dlab": [
+    -0.5,
+    0.02,
+    0.0
+   ]
+  },
+  "gegenlicht_wasser": {
+   "warnings": [],
+   "exposure_gain": 1.058,
+   "wb_gains": [
+    0.973,
+    1.025,
+    1.016
+   ],
+   "face_ab_shift": 3.99,
+   "eye_dx": 0.0055,
+   "eye_dy": -0.0024,
+   "eye_dist_rel": 0.966,
+   "fg_frac": 0.495,
+   "halo": 6.97,
+   "face_lab_in": [
+    75.7,
+    12.0,
+    14.0
+   ],
+   "face_lab_out": [
+    81.2,
+    8.0,
+    13.0
+   ],
+   "seg_s": 0.252,
+   "retouch_dlab": [
+    -0.44,
+    -0.01,
+    -0.01
+   ]
+  },
+  "aelter_hut": {
+   "warnings": [
+    "shoulders_cropped"
+   ],
+   "exposure_gain": 1.199,
+   "wb_gains": [
+    0.959,
+    1.003,
+    1.048
+   ],
+   "face_ab_shift": 4.0,
+   "eye_dx": 0.0021,
+   "eye_dy": -0.002,
+   "eye_dist_rel": 0.974,
+   "fg_frac": 0.37,
+   "halo": 8.87,
+   "face_lab_in": [
+    47.8,
+    19.0,
+    19.0
+   ],
+   "face_lab_out": [
+    57.3,
+    17.0,
+    16.0
+   ],
+   "seg_s": 0.235,
+   "retouch_dlab": [
+    -0.72,
+    -0.0,
+    0.01
+   ]
+  },
+  "aelter_frau_hell": {
+   "warnings": [
+    "head_cropped",
+    "shoulders_cropped"
+   ],
+   "exposure_gain": 1.035,
+   "wb_gains": [
+    0.967,
+    1.014,
+    1.022
+   ],
+   "face_ab_shift": 3.76,
+   "eye_dx": 0.0023,
+   "eye_dy": -0.0022,
+   "eye_dist_rel": 1.008,
+   "fg_frac": 0.266,
+   "halo": 10.1,
+   "face_lab_in": [
+    74.1,
+    17.0,
+    9.0
+   ],
+   "face_lab_out": [
+    76.5,
+    14.0,
+    7.0
+   ],
+   "seg_s": 0.229,
+   "retouch_dlab": [
+    -0.26,
+    -0.01,
+    -0.01
+   ]
+  },
+  "aelter_muetze_warm": {
+   "warnings": [
+    "shoulders_cropped"
+   ],
+   "exposure_gain": 1.0,
+   "wb_gains": [
+    0.94,
+    0.991,
+    1.1
+   ],
+   "face_ab_shift": 3.98,
+   "eye_dx": 0.0054,
+   "eye_dy": -0.0004,
+   "eye_dist_rel": 0.933,
+   "fg_frac": 0.311,
+   "halo": 17.37,
+   "face_lab_in": [
+    20.8,
+    8.0,
+    16.0
+   ],
+   "face_lab_out": [
+    19.6,
+    7.0,
+    12.0
+   ],
+   "seg_s": 0.229,
+   "retouch_dlab": [
+    -0.02,
+    -0.01,
+    -0.07
+   ]
+  },
+  "bart_anzug_dunkel": {
+   "warnings": [],
+   "exposure_gain": 0.989,
+   "wb_gains": [
+    0.998,
+    1.003,
+    0.999
+   ],
+   "face_ab_shift": 0.66,
+   "eye_dx": -0.0037,
+   "eye_dy": 0.0003,
+   "eye_dist_rel": 1.093,
+   "fg_frac": 0.452,
+   "halo": 12.37,
+   "face_lab_in": [
+    47.8,
+    12.0,
+    22.0
+   ],
+   "face_lab_out": [
+    47.8,
+    10.0,
+    23.0
+   ],
+   "seg_s": 0.152,
+   "retouch_dlab": [
+    -0.97,
+    -0.01,
+    -0.03
+   ]
+  },
+  "glatze_brille_grau": {
+   "warnings": [],
+   "exposure_gain": 1.058,
+   "wb_gains": [
+    0.984,
+    0.983,
+    1.042
+   ],
+   "face_ab_shift": 4.0,
+   "eye_dx": -0.0022,
+   "eye_dy": 0.0012,
+   "eye_dist_rel": 0.875,
+   "fg_frac": 0.412,
+   "halo": 38.93,
+   "face_lab_in": [
+    69.8,
+    16.0,
+    19.0
+   ],
+   "face_lab_out": [
+    71.8,
+    16.0,
+    14.0
+   ],
+   "seg_s": 0.224,
+   "retouch_dlab": [
+    -1.1,
+    -0.0,
+    -0.0
+   ]
+  },
+  "brille_dunkel_w": {
+   "warnings": [
+    "head_cropped"
+   ],
+   "exposure_gain": 1.132,
+   "wb_gains": [
+    0.99,
+    1.018,
+    0.993
+   ],
+   "face_ab_shift": 2.36,
+   "eye_dx": -0.0144,
+   "eye_dy": 0.0078,
+   "eye_dist_rel": 1.031,
+   "fg_frac": 0.493,
+   "halo": 6.14,
+   "face_lab_in": [
+    63.1,
+    7.0,
+    9.0
+   ],
+   "face_lab_out": [
+    73.3,
+    4.0,
+    10.0
+   ],
+   "seg_s": 0.245,
+   "retouch_dlab": [
+    -1.53,
+    0.0,
+    0.0
+   ]
+  },
+  "efeu_jeans": {
+   "warnings": [],
+   "exposure_gain": 1.193,
+   "wb_gains": [
+    1.039,
+    0.997,
+    0.974
+   ],
+   "face_ab_shift": 4.0,
+   "eye_dx": 0.004,
+   "eye_dy": -0.002,
+   "eye_dist_rel": 0.971,
+   "fg_frac": 0.639,
+   "halo": 9.94,
+   "face_lab_in": [
+    72.9,
+    12.0,
+    1.0
+   ],
+   "face_lab_out": [
+    87.5,
+    13.0,
+    3.0
+   ],
+   "seg_s": 0.24,
+   "retouch_dlab": [
+    -0.44,
+    0.05,
+    -0.01
+   ]
+  },
+  "rot_bokeh_lachen": {
+   "warnings": [],
+   "exposure_gain": 1.062,
+   "wb_gains": [
+    0.972,
+    1.024,
+    1.025
+   ],
+   "face_ab_shift": 4.0,
+   "eye_dx": -0.0101,
+   "eye_dy": 0.0018,
+   "eye_dist_rel": 0.999,
+   "fg_frac": 0.535,
+   "halo": 5.88,
+   "face_lab_in": [
+    73.3,
+    15.0,
+    17.0
+   ],
+   "face_lab_out": [
+    79.6,
+    10.0,
+    15.0
+   ],
+   "seg_s": 0.261,
+   "retouch_dlab": [
+    -0.41,
+    -0.02,
+    -0.06
+   ]
+  }
+ }
+}

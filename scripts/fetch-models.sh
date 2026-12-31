@@ -2,6 +2,7 @@
 # Lädt lokale Modelle und frei lizenzierte Testbilder (idempotent).
 # - YuNet Gesichtsdetektor (OpenCV Zoo, MIT-Lizenz)
 # - rembg-Modell (wird beim ersten Aufruf von rembg nach ~/.u2net geladen; hier vorab)
+# - MODNet (SP-113, Apache-2.0) nur wenn als Freistellungsmodell eingestellt; sonst beim ersten Gebrauch
 # - ADNet 98 Landmarken (SP-53, aus dem OFIQ-Modellpaket von eu-LISA, MIT) – nur diese Datei wird behalten
 # - Testbild "astronaut" (NASA, Public Domain; via scikit-image-Repo)
 set -euo pipefail
@@ -43,8 +44,11 @@ python - <<'EOF'
 from rembg.sessions import sessions_class
 
 from portrait_studio.config import settings
+from portrait_studio.pipeline import segment
 
 want = {settings.seg_model, settings.cutout_seg_model}
+for name in want & set(segment.LOCAL_MODELS):  # SP-113: eigene Modelle (MODNet) mit SHA-256-Prüfung
+    print("Modell bereit:", segment.local_model_path(name))
 for cls in sessions_class:
     if cls.name() in want:
         cls.download_models()

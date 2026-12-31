@@ -44,7 +44,7 @@ Aufruf: install.sh [Optionen]
   --port PORT           Port des Dienstes (Standard: $PORT)
   --host ADRESSE        Lauschadresse (Standard: $HOST; 127.0.0.1 wenn der Reverse-Proxy auf derselben Maschine läuft)
   --admin NAME          Name des ersten Admin-Kontos (Standard: $ADMIN)
-  --seg-model MODELL    auto | isnet-general-use | birefnet-general-lite (Standard: auto = nach Arbeitsspeicher)
+  --seg-model MODELL    auto | isnet-general-use | birefnet-general-lite | modnet (Standard: auto = nach Arbeitsspeicher)
   --skip-models         Modelle nicht laden (werden sonst beim ersten Foto geladen – nicht empfohlen)
   --no-system           ohne root: keine Systempakete, kein Dienstkonto, kein systemd (Test/Entwicklung)
   --dry-run             nur anzeigen, was getan würde
@@ -87,7 +87,7 @@ as_svc() {
 }
 
 case "$PORT" in ''|*[!0-9]*) die "--port muss eine Zahl sein" ;; esac
-case "$SEG_MODEL" in auto|isnet-general-use|birefnet-general-lite) ;; *) die "--seg-model: auto, isnet-general-use oder birefnet-general-lite" ;; esac
+case "$SEG_MODEL" in auto|isnet-general-use|birefnet-general-lite|modnet) ;; *) die "--seg-model: auto, isnet-general-use, birefnet-general-lite oder modnet" ;; esac
 case "$SVC_USER" in *[!a-z0-9_-]*|'') die "--user: nur Kleinbuchstaben, Ziffern, - und _" ;; esac
 
 # --- 1. Vorabprüfung ------------------------------------------------------------------------------------------

@@ -28,10 +28,11 @@ PROMPT_RESIDENTS = (
     "Keep the background exactly as is."
 )
 
-# SP-54 (Q17): Freistellungsmodell im Admin-Bereich wählbar. Nur diese beiden sind im Korpus geprüft (ADR-017).
+# SP-54 (Q17): Freistellungsmodell im Admin-Bereich wählbar. Nur im Korpus geprüfte Modelle (ADR-017, SP-113/ADR-043).
 SEG_MODELS: dict[str, str] = {
     "birefnet-general-lite": "Qualität (BiRefNet-lite, ca. 6 s, bis ~6.7 GB Spitze)",
     "isnet-general-use": "Tempo (isnet, ca. 1 s, ~1.4 GB)",
+    "modnet": "Sparsam (MODNet, ca. 0.3 s, ~0.8 GB)",
 }
 
 SOURCE_URL_DEFAULT = "https://github.com/masty76/portrait-studio"

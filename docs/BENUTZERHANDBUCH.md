@@ -800,7 +800,8 @@ mit Admin-Key die berechneten Kosten; *Letzte Aufrufe* mit Zeit, Modell, Gruppe,
 Strengere Werte lehnen mehr Fotos ab. Die Helligkeitsprüfung ist bewusst nicht einstellbar (Fairness).
 
 **Freistellung** (Person vom Hintergrund trennen): *Standard des Servers*, *Qualität* (BiRefNet-lite, feinste
-Haarkanten, ca. 6 s je Foto, braucht viel Arbeitsspeicher) oder *Tempo* (isnet, ca. 1 s je Foto, sparsam). Gilt für
+Haarkanten, ca. 6 s je Foto, braucht viel Arbeitsspeicher) oder *Tempo* (isnet, ca. 1 s je Foto, sparsam) oder *Sehr sparsam* (MODNet, unter 1 s, etwa halber
+Arbeitsspeicher von isnet, Haarkanten etwas gröber – für kleine Server; ab 1.32). Gilt für
 neue Fotos sofort; bestehende Portraits ändern sich nicht. Die Seite zeigt, welches Modell gerade wirkt – reicht der
 freie Arbeitsspeicher für das große Modell nicht, rechnet der Server vorübergehend mit dem leichten (Speicherbremse).
 

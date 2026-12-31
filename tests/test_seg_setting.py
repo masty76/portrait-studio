@@ -22,7 +22,7 @@ def admin(anon):  # noqa: F811
 
 def test_choice_validated_and_shown(admin):
     j = admin.get("/api/admin/settings").json()
-    assert set(j["seg_models"]) == {"birefnet-general-lite", "isnet-general-use"}
+    assert set(j["seg_models"]) == {"birefnet-general-lite", "isnet-general-use", "modnet"}
     assert j["seg_effective"] == api.settings.seg_model  # nichts gewählt -> Server-Standard
     r = admin.put("/api/admin/settings", json={"seg_model": "u2net"})
     assert r.status_code == 400

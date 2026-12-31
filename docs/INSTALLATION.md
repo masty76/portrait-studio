@@ -66,7 +66,7 @@ Optionen (`install.sh --help`):
 | `--user` | Dienstkonto | `portrait` |
 | `--port` / `--host` | Port und Lauschadresse | `8000` / `0.0.0.0` (`127.0.0.1`, wenn der Proxy auf derselben Maschine läuft) |
 | `--admin` | Name des ersten Admin-Kontos | `admin` |
-| `--seg-model` | `auto`, `isnet-general-use`, `birefnet-general-lite` | `auto` (ab ~11 GB RAM BiRefNet-lite) |
+| `--seg-model` | `auto`, `isnet-general-use`, `birefnet-general-lite`, `modnet` (ab 1.32, ~0.8 GB, für sehr kleine Server) | `auto` (ab ~11 GB RAM BiRefNet-lite) |
 | `--update` | vorhandene Installation aktualisieren | – |
 | `--skip-models` | Modelle nicht vorab laden | – |
 | `--no-system` | ohne root: keine Systempakete, kein Dienstkonto, kein systemd (Test/Entwicklung) | – |

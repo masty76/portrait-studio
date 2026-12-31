@@ -20,7 +20,8 @@ import os
 # VOR allen portrait_studio-Importen: Settings() liest PS_SEG_MODEL beim Import (Umgebung schlägt .env)
 HEAVY = os.environ.get("PS_TEST_HEAVY") == "1"
 if not HEAVY:
-    os.environ["PS_SEG_MODEL"] = "isnet-general-use"
+    # PS_TEST_SEG_MODEL=modnet: Korpus-/Fairness-Tests mit einem anderen leichten Modell (SP-113, run-tests.sh --all)
+    os.environ["PS_SEG_MODEL"] = os.environ.get("PS_TEST_SEG_MODEL") or "isnet-general-use"
 MEM_LIMIT_MB = int(os.environ.get("PS_TEST_MEM_LIMIT_MB") or (7300 if HEAVY else 5500))
 
 import threading  # noqa: E402

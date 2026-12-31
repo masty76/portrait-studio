@@ -406,3 +406,14 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   der der Termin fehlt.
 - Folgen: Wer Deutsch anpasst, sollte auch die Sprachen pflegen (Hinweis in den Einstellungen). Ablehnungsgrund
   `{grund}` bleibt in der eingegebenen Sprache. Studio-Oberfläche bleibt deutsch.
+
+## ADR-043 MODNet als sparsames drittes Freistellungsmodell (2026-12-31)
+- Kontext: Auf kleinen Servern (8 GB) ist isnet (~1.4 GB) der Rückfall; gewünscht war ein leichteres Modell statt mehr
+  RAM. Verglichen auf dem Testkorpus (21 Bilder): u2netp, Longpipe (large/xl), MODNet.
+- Ergebnis: u2netp (Saum 16.7) und Longpipe (13.8–20.1, ein Gesicht verloren) verworfen. MODNet: ~0.8 statt 1.4 GB,
+  0.25 statt 1.06 s je Bild, gleiche Prüfbefunde, Saum im Mittel 12.1 statt 10.5, Hautton-Fairness gleich.
+- Entscheidung: MODNet (Apache-2.0) **wählbar**, isnet bleibt Rückfall der Speicherbremse und Standard für kleine
+  Installationen. Eigene ONNX-Sitzung ohne rembg; Download beim ersten Gebrauch von fester Revision mit SHA-256-Prüfung
+  (Teildatei wird bei falscher Summe verworfen). Golden-Werte `tests/corpus/golden-modnet.json`, Korpus-/Fairness-Tests
+  laufen in `run-tests.sh --all` auch mit MODNet.
+- Folge: Erneute Abwägung, ob MODNet isnet als Rückfall ersetzt, nach einem Prüflauf mit echten Portraits.

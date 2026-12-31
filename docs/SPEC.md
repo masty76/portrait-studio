@@ -89,6 +89,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | BV-07 | Hinweis „Augen geschlossen“ (ADNet-Landmarken + OFIQ-EyesOpen), nicht sperrend, Schwelle einstellbar, hautton-fair geprüft | ✔ 1.21 (SP-53) |
 | BV-06 | Prüflauf über die gespeicherten Portraits (nur lesend, lokal): Ausschnitt-Einheitlichkeit + Freistellungsfehler, Vergleich je Modell | ✔ 1.20 (SP-61) |
 | BV-05 | Freistellungsmodell in den Einstellungen wählbar (Qualität / Tempo) | ✔ 1.5 (SP-54) |
+| BV-05b | Drittes, sehr sparsames Freistellungsmodell (MODNet, ~0.8 GB) wählbar; Download mit fester Revision + SHA-256, Golden- und Hautton-Fairness-Tests je Modell | ✔ 1.32 (SP-113) |
 
 ### 4.5 Versionen und Neu-Erzeugung
 | ID | Anforderung | Status |
