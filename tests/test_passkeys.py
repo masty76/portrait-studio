@@ -229,3 +229,64 @@ def test_rp_for_external_url():
     rp = passkeys.rp_for("http://10.0.0.5:8000/", "https://portrait.example.org")
     assert rp == passkeys.RP("10.0.0.5", "http://10.0.0.5:8000")
     assert passkeys.clean_name("") == "Passkey" and len(passkeys.clean_name("x" * 200)) == 60
+
+
+# --- SP-108: Reserve + Benachrichtigung ------------------------------------------------------------
+class _SyncThread:
+    """Führt den Mail-Hintergrundthread sofort aus, damit der Test nicht warten muss."""
+
+    def __init__(self, target, daemon=None):
+        self.target = target
+
+    def start(self):
+        self.target()
+
+
+@pytest.fixture
+def mails(env, monkeypatch):
+    sent: list = []
+    con = auth.connect(api.AUTH_DB)
+    con.execute("UPDATE users SET email = username || '@example.org'")
+    con.commit()
+    monkeypatch.setattr(api.threading, "Thread", _SyncThread)
+    monkeypatch.setattr(api.mailer, "configured", lambda con: True)
+    monkeypatch.setattr(api.mailer, "send", lambda con, key, msgs: sent.append(msgs) or {})
+    return sent
+
+
+def test_change_notifies_owner_and_admins_only(mails):
+    c = login(TestClient(api.app))
+    pk = register(c, SoftAuthenticator(), "Geheimname")
+    users = auth.list_users(auth.connect(api.AUTH_DB))
+    want = {u["email"] for u in users if u["active"] and (u["role"] == "admin" or u["username"] == "anna")}
+    assert len(mails) == 1 and {m[1] for m in mails[0]} == want and len(mails[0]) == len(want)
+    assert "Konto: anna" in mails[0][0][3] and "Passkey hinzugefügt" in mails[0][0][3]
+    # Fehlgeschlagenes Löschen meldet nichts, erfolgreiches schon
+    assert c.delete("/api/me/passkeys/99999").status_code == 404 and len(mails) == 1
+    assert c.delete(f"/api/me/passkeys/{pk}").status_code == 200
+    assert len(mails) == 2 and "Passkey entfernt" in mails[1][0][3]
+
+
+def test_admin_reset_notifies_only_if_passkeys_existed(mails):
+    c = login(TestClient(api.app))
+    uid = c.get("/api/me").json()["id"]
+    admin = login(TestClient(api.app), "admin")
+    assert admin.post(f"/api/admin/users/{uid}/2fa/reset").status_code == 200 and mails == []
+    register(login(TestClient(api.app)), SoftAuthenticator())
+    assert admin.post(f"/api/admin/users/{uid}/2fa/reset").status_code == 200
+    assert len(mails) == 2 and "zurückgesetzt" in mails[1][0][3]
+
+
+def test_mail_failure_does_not_block_change(mails, monkeypatch):
+    def boom(*_a):
+        raise api.mailer.MailError("Server weg")
+    monkeypatch.setattr(api.mailer, "send", boom)
+    c = login(TestClient(api.app))
+    register(c, SoftAuthenticator())
+    assert c.get("/api/me").json()["passkeys"] == 1
+
+
+def test_profile_warns_about_single_passkey():
+    html = (api.STATIC / "profile.html").read_text()
+    assert 'id="pk-single" class="warn" hidden' in html
+    assert "me.passkeys === 1 && !me.totp_enabled" in html

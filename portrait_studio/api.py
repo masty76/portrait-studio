@@ -236,6 +236,33 @@ def _sec_alert(action: str, info: dict) -> None:
     threading.Thread(target=mail, daemon=True).start()
 
 
+def _passkey_notice(user_id: int, what: str) -> None:
+    """SP-108: Passkey hinzugefügt/entfernt -> Mail an die Person selbst und alle aktiven Admins (falls SMTP
+    eingerichtet). Ein fremder Passkey ist ein dauerhafter Zugang – die Änderung soll nicht unbemerkt bleiben.
+    Im Hintergrund: Ein langsamer oder defekter Mailserver darf die Änderung nicht aufhalten."""
+    when = time.strftime("%d.%m.%Y %H:%M")
+
+    def mail():
+        try:
+            con = _auth_con()
+            if not mailer.configured(con):
+                return
+            users = [u for u in auth.list_users(con) if u["active"] and u["email"]]
+            owner = auth.get_user(con, user_id)
+            text = (f"Konto: {owner['username']}\nÄnderung: {what}\nZeit: {when}\n\n"
+                    "War das nicht beabsichtigt? Dann bitte sofort das Passwort ändern, im Profil unbekannte Passkeys "
+                    "entfernen und „Überall abmelden“ wählen – oder einen Admin die Zwei-Faktor-Anmeldung zurücksetzen "
+                    "lassen.\n\nDiese Nachricht geht an das betroffene Konto und an die Admins.")
+            to = {u["email"].lower(): u for u in users if u["id"] == user_id or u["role"] == "admin"}  # je Adresse eine
+            if to:
+                mailer.send(con, settings.secret_key,
+                            [(u["display_name"] or u["username"], u["email"], "Portrait Studio: Passkey geändert", text)
+                             for u in to.values()])
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).exception("Passkey-Mail fehlgeschlagen")
+    threading.Thread(target=mail, daemon=True).start()
+
+
 def _never_ban() -> set[str]:
     # Proxys nie sperren: ist NPM (noch) nicht als vertrauenswürdig eingetragen, sähe die App alle Nutzer mit
     # dessen IP – eine Sperre träfe alle. Der Sicherheits-Check meldet das stattdessen.
@@ -772,6 +799,7 @@ def me_passkey_add(body: PasskeyRegIn, user: User = Depends(current_user)):
         pk_id = passkeys.register(_auth_con(), user.id, body.challenge_id, body.credential, body.name)
     except passkeys.PasskeyError as e:
         raise HTTPException(400, str(e)) from e
+    _passkey_notice(user.id, "Passkey hinzugefügt")
     return {"ok": True, "id": pk_id}
 
 
@@ -797,6 +825,7 @@ def me_passkey_delete(pk_id: int, user: User = Depends(current_user)):
         passkeys.delete(con, user.id, pk_id)
     except KeyError as e:
         raise HTTPException(404) from e
+    _passkey_notice(user.id, "Passkey entfernt")
     return {"ok": True}
 
 
@@ -851,8 +880,11 @@ def admin_2fa_reset(user_id: int, _admin: User = Depends(require_admin)):
     if auth.get_user(_auth_con(), user_id) is None:
         raise HTTPException(404)
     auth.totp_disable(_auth_con(), user_id)
+    had_passkeys = passkeys.count(_auth_con(), user_id) > 0
     passkeys.delete_all(_auth_con(), user_id)
     auth.logout_all(_auth_con(), user_id)
+    if had_passkeys:
+        _passkey_notice(user_id, "Zwei-Faktor-Anmeldung durch einen Admin zurückgesetzt, alle Passkeys entfernt")
     return {"ok": True}
 
 

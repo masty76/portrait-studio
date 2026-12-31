@@ -136,6 +136,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | AD-01 | Übersicht: Abdeckung je Gruppe/Bereich, offene Arbeit (zu prüfen, ohne Portrait, Links, Erinnerungen, veraltet, Nummer fehlt) | ✔ 1.0 (SP-39) |
 | AD-02 | Benutzer mit Rollen und Bereichen; 2FA (TOTP), für Admins Pflicht-Hinweis | ✔ 1.0 (SP-42) |
 | AD-02b | **Passkeys (WebAuthn):** Anmeldung ohne Passwort oder als zweiter Faktor, erfüllt 2FA-Pflicht; Verwaltung im Profil, Admin-Reset entfernt sie (ADR-040) | ✔ 1.29 |
+| AD-02c | **Passkey-Reserve:** Hinweis im Profil bei nur einem Passkey ohne Authenticator-App; Mail an Konto und Admins, wenn Passkeys hinzugefügt oder entfernt werden | ✔ 1.32 (SP-108) |
 | AD-03 | Konto ohne Bereich sieht nur eigene Uploads; „alles“ nur Admins | ✔ 1.8 (SP-56, ADR-031) |
 | VZ-14 | Import erkennt Titelzeilen vor den Spaltenüberschriften (CSV/Excel) | ✔ 1.8 (SP-73) |
 | VZ-16 | Mehrfachaktionen: gefilterte Personen auswählen, dann E-Mail-Einladung / Links / Austritt / sofort löschen für alle | ✔ 1.14.0 (SP-80) |

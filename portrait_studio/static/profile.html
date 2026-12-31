@@ -72,6 +72,10 @@
       Gesicht oder PIN. Ein Passkey zählt als Zwei-Faktor-Anmeldung: Nach der Anmeldung mit Passwort wird er
       (oder der Authenticator-Code) zusätzlich verlangt.</p>
     <ul id="pk-list" class="plain"></ul>
+    <!-- SP-108: nur ein Passkey und keine App -> verlorenes Gerät sperrt aus -->
+    <p id="pk-single" class="warn" hidden>⚠ Nur ein Passkey und keine Authenticator-App: Geht dieses Gerät verloren, kommst
+      du nicht mehr ins Konto. Füge einen zweiten Passkey auf einem anderen Gerät hinzu oder richte oben die
+      Authenticator-App ein.</p>
     <div id="pk-add">
       <label for="pk-name">Name des Geräts (z. B. „Handy“, „Laptop“)</label>
       <input type="text" id="pk-name" maxlength="60" autocomplete="off">
@@ -107,6 +111,7 @@ async function tfaRefresh() {
     : `Angemeldet auf ${me.sessions} Geräten bzw. Browsern.`;
   $('#sess-limits').textContent = `Automatische Abmeldung nach ${me.session_hours} Stunden` +
     (me.session_idle_hours > 0 ? ` oder nach ${me.session_idle_hours} Stunden ohne Benutzung.` : '.');
+  $('#pk-single').hidden = !(me.passkeys === 1 && !me.totp_enabled);   // SP-108
   const needs = me.require_2fa && !me.passkeys;   // Passkey erfüllt die 2FA-Pflicht ebenfalls
   $('#tfa-state').textContent = me.totp_enabled
     ? `✔ Eingerichtet. Verbleibende Wiederherstellungscodes: ${me.recovery_left}.`

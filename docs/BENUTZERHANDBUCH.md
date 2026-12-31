@@ -165,6 +165,10 @@ Einrichten im **Profil → Passkeys**: Namen für das Gerät eingeben (z. B. „
   Passkey nicht entfernen (sonst wäre die Pflicht verletzt).
 - Gerät verloren: den Passkey dort im Profil entfernen (von einem anderen Gerät aus) oder ein Admin setzt die 2FA
   zurück. *Überall abmelden* beendet zusätzlich alle offenen Sitzungen.
+- **Reserve einrichten:** Hat ein Konto nur einen Passkey und keine Authenticator-App, warnt das Profil (ab 1.32).
+  Am besten einen zweiten Passkey auf einem anderen Gerät hinzufügen.
+- Wird ein Passkey hinzugefügt oder entfernt (auch durch *2FA zurücksetzen*), geht eine Mail an das betroffene Konto
+  und an alle Admins mit E-Mail-Adresse, sofern der E-Mail-Versand eingerichtet ist (ab 1.32).
 - Der Server speichert nur den öffentlichen Schlüssel; Fingerabdruck oder Gesicht verlassen das Gerät nie.
 
 ---
