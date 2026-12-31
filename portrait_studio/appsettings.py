@@ -48,6 +48,10 @@ DEFAULTS: dict[str, str] = {
     "local_ai_workflow_qwen": "",
     "local_ai_workflow_flux": "",
     "local_ai_timeout": "",
+    "local_ai_workflow_custom": "",  # SP-105: eigener ComfyUI-Workflow (beliebiges Modell, Pflicht für comfyui-custom)
+    # SP-105: Cloud-Dienst mit OpenAI-kompatibler Bild-Schnittstelle (Adresse, Modell; Key unter SECRETS)
+    "ai_compat_url": "",
+    "ai_compat_model": "",
     "ai_model": "",
     "external_url": "",            # z. B. https://portrait.example.org – für Links in Mails/WhatsApp
     # SP-100 AGPL §13: wohin „Quellcode (AGPL-3.0)“ führt; leer = SOURCE_URL_DEFAULT. Wer den Code ändert, trägt
@@ -133,11 +137,15 @@ QUALITY = {
 }
 # SP-58b (b4): Nachrichtenvorlagen je Sprache als eigene Einstellungen <schlüssel>_<sprache>, Standard = Übersetzung
 DEFAULTS.update({f"{k}_{lang}": msg_texts.TEXTS[lang][k] for lang in msg_texts.LANGS for k in msg_texts.KEYS})
-SECRETS = ("smtp_password", "openai_api_key", "openai_admin_key")
+SECRETS = ("smtp_password", "openai_api_key", "openai_admin_key", "ai_compat_key")
+# SP-105 (Q20): Anbieter-Namen; Art (Cloud/lokal) und Lizenzhinweis je Modell stehen in pipeline/ai_provider.INFO
 PROVIDERS = {"openai": "OpenAI (gpt-image)",
-             "comfyui-qwen": "Lokal: Qwen-Image-Edit (ComfyUI) – vorbereitet",
-             "comfyui-flux": "Lokal: FLUX.1 Kontext (ComfyUI) – vorbereitet"}
-LOCAL_WORKFLOW_KEY = {"comfyui-qwen": "local_ai_workflow_qwen", "comfyui-flux": "local_ai_workflow_flux"}
+             "openai-compat": "Cloud: anderer Dienst mit OpenAI-kompatibler Bild-Schnittstelle",
+             "comfyui-qwen": "Lokal: Qwen-Image-Edit (ComfyUI)",
+             "comfyui-flux": "Lokal: FLUX.1 Kontext [dev] (ComfyUI)",
+             "comfyui-custom": "Lokal: eigener ComfyUI-Workflow (beliebiges Modell)"}
+LOCAL_WORKFLOW_KEY = {"comfyui-qwen": "local_ai_workflow_qwen", "comfyui-flux": "local_ai_workflow_flux",
+                      "comfyui-custom": "local_ai_workflow_custom"}
 
 
 def message(con: sqlite3.Connection, key: str, lang: str | None) -> str:

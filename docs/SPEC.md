@@ -153,6 +153,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | KI-02 | An OpenAI werden nie Namen übermittelt; Einladungsfotos immer veredelt, im Studio abwählbar | ✔ 1.0 (ADR-014) |
 | KI-03 | KI-Bilder sind in den Metadaten gekennzeichnet (IPTC DigitalSourceType, AI Act) | ✔ 1.0 (SP-44) |
 | KI-03a | KI-Kennzeichnung in jedem Ausgabeweg: Export/ZIP (auch Hintergrundtausch, jeder Kleidungsstil), Anbindungen, öffentliche URL/API (Header `X-AI-Edited`), Druckbogen (sichtbarer Hinweis + PDF-Metadaten) | ✔ 1.16 (SP-69/81) |
+| KI-04 | KI-Anbieter offen: OpenAI, weiterer OpenAI-kompatibler Cloud-Dienst (https, eigener Key), lokal Qwen-Image-Edit / FLUX.1 Kontext / eigener ComfyUI-Workflow; Lizenz-/Datenschutzhinweis je Modell in den Einstellungen | ✔ 1.32 (SP-105) |
 
 ## 5. Nicht-funktionale Anforderungen
 

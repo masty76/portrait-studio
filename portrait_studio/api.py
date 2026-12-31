@@ -374,6 +374,10 @@ def _ai_cfg():
     if provider not in appsettings.PROVIDERS:
         provider = "openai"
     timeout = appsettings.get(con, "local_ai_timeout")
+    try:
+        compat_key = appsettings.get_secret(con, "ai_compat_key", settings.secret_key)
+    except Exception:  # noqa: BLE001 – wie oben: lieber .env als 500
+        compat_key = ""
     return settings.model_copy(update={
         "openai_enabled": settings.openai_enabled if flag == "" else flag == "1",
         "openai_api_key": key or settings.openai_api_key,
@@ -383,7 +387,11 @@ def _ai_cfg():
         "local_ai_url": appsettings.get(con, "local_ai_url") or settings.local_ai_url,
         "local_ai_workflow": appsettings.get(con, appsettings.LOCAL_WORKFLOW_KEY[provider]) if provider in
         appsettings.LOCAL_WORKFLOW_KEY else "",
-        "local_ai_timeout": int(timeout) if timeout.isdigit() else settings.local_ai_timeout})
+        "local_ai_timeout": int(timeout) if timeout.isdigit() else settings.local_ai_timeout,
+        # SP-105: anderer Cloud-Dienst (OpenAI-kompatibel)
+        "ai_compat_url": appsettings.get(con, "ai_compat_url") or settings.ai_compat_url,
+        "ai_compat_key": compat_key or settings.ai_compat_key,
+        "ai_compat_model": appsettings.get(con, "ai_compat_model") or settings.ai_compat_model})
 
 
 def _seg_model() -> str:
@@ -3058,8 +3066,11 @@ def check_local_ai(body: dict, _admin: User = Depends(require_admin)):
     url = (body.get("url") or appsettings.get(con, "local_ai_url") or "").strip()
     if not url:
         raise HTTPException(400, "Bitte die Adresse des ComfyUI-Servers eintragen.")
-    wf = (body.get("workflow") or appsettings.get(con, appsettings.LOCAL_WORKFLOW_KEY[provider]) or "").strip() \
-        or enhance_local.default_workflow(provider)
+    wf = (body.get("workflow") or appsettings.get(con, appsettings.LOCAL_WORKFLOW_KEY[provider]) or "").strip()
+    if not wf:
+        if provider not in enhance_local.TEMPLATES:  # SP-105: eigener Workflow hat keine Vorlage
+            raise HTTPException(400, "Eigener Workflow: bitte zuerst den Workflow eintragen.")
+        wf = enhance_local.default_workflow(provider)
     try:
         return enhance_local.check(url, wf)
     except enhance_local.LocalAIError as exc:
@@ -3069,7 +3080,7 @@ def check_local_ai(body: dict, _admin: User = Depends(require_admin)):
 @app.get("/api/admin/local-ai/template/{provider}")
 def local_ai_template(provider: str, _admin: User = Depends(require_admin)):
     """Mitgelieferte Workflow-Vorlage (zum Ansehen/Anpassen in ComfyUI)."""
-    if provider not in appsettings.LOCAL_WORKFLOW_KEY:
+    if provider not in enhance_local.TEMPLATES:
         raise HTTPException(404)
     return Response(enhance_local.default_workflow(provider), media_type="application/json")
 
@@ -3256,6 +3267,7 @@ def get_settings(_admin: User = Depends(require_admin)):
             "ai_effective": {"enabled": cfg.openai_enabled, "model": ai_provider.model_name(cfg),
                              "key_source": key_source, "env_enabled": settings.openai_enabled},
             "ai_providers": appsettings.PROVIDERS,
+            "ai_provider_info": ai_provider.INFO,  # SP-105: Art + Lizenz-/Datenschutzhinweis je Anbieter
             "mail_configured": mailer.configured(con),
             # SP-21: Standardwerte der Prüf-Schwellen + alle Befund-Codes mit Standard-Blockierung
             "quality_defaults": {k: getattr(settings, attr) for k, (attr, _lo, _hi) in appsettings.QUALITY.items()},
@@ -3302,7 +3314,20 @@ def put_settings(body: dict, _admin: User = Depends(require_admin)):
             raise HTTPException(400, "Lokale KI: Adresse wie http://192.168.1.20:8188 angeben.")
         if key == "local_ai_timeout" and value and not (value.isdigit() and 30 <= int(value) <= 3600):
             raise HTTPException(400, "Lokale KI: Zeitlimit 30–3600 Sekunden.")
-        if key in ("local_ai_workflow_qwen", "local_ai_workflow_flux") and value:
+        if key == "ai_provider" and value == "comfyui-custom" and not (
+                body.get("local_ai_workflow_custom") or appsettings.get(con, "local_ai_workflow_custom")):
+            raise HTTPException(400, "Eigener Workflow: zuerst den Workflow (ComfyUI „Save (API Format)“) eintragen.")
+        if key == "ai_provider" and value == "openai-compat" and not (
+                body.get("ai_compat_url") or appsettings.get(con, "ai_compat_url")):
+            raise HTTPException(400, "Cloud-Dienst: zuerst Adresse, API-Key und Modell eintragen.")
+        if key == "ai_compat_url" and value and not re.fullmatch(r"https://[\w.-]+(:\d+)?(/[\w./-]*)?", value):
+            # nur https: Fotos gehen über das Internet – unverschlüsselt wäre ein Datenleck
+            raise HTTPException(400, "Cloud-Dienst: Adresse bitte als https://… angeben (z. B. https://anbieter.example/v1).")
+        if key == "ai_compat_model" and value and not re.fullmatch(r"[\w./:@-]{1,120}", value):
+            raise HTTPException(400, "Cloud-Dienst: ungültiger Modellname.")
+        if key == "ai_compat_key" and value and (len(value) > 400 or any(c.isspace() for c in value)):
+            raise HTTPException(400, "Cloud-Dienst: API-Key ohne Leerzeichen, höchstens 400 Zeichen.")
+        if key in ("local_ai_workflow_qwen", "local_ai_workflow_flux", "local_ai_workflow_custom") and value:
             try:
                 enhance_local.parse_workflow(value)
             except enhance_local.LocalAIError as exc:

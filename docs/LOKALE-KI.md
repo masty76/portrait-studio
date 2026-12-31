@@ -39,6 +39,17 @@ kopieren. Platzhalter als ganze Werte: `{{INPUT_IMAGE}}` (Portrait), `{{PROMPT}}
 `{{REF_IMAGE_1}}`–`{{REF_IMAGE_3}}` (Kleidungs-Vorgabebilder; fehlen sie, wird das Portrait eingesetzt).
 Der Workflow muss genau ein Bild mit `SaveImage` ausgeben.
 
+**Beliebiges Modell (ab 1.32):** Für andere Edit-Modelle oder neuere Versionen den Export in das Feld
+*„Eigener Workflow“* kopieren, *„Eigenen Workflow testen“* und dann den Anbieter *„Lokal: eigener ComfyUI-Workflow“*
+wählen. Die Lizenz der darin verwendeten Modelle prüfen Sie selbst; vor dem Umschalten einige Testfotos vergleichen
+(Identität und Hautton müssen unverändert bleiben).
+
+## Lizenzen
+- **Qwen-Image-Edit**: Apache-2.0 – auch kommerziell nutzbar.
+- **FLUX.1 Kontext [dev]**: FLUX.1 [dev] Non-Commercial License – nur nicht-kommerzielle Nutzung. Ob die Nutzung
+  Ihrer Organisation (z. B. intern bei einer NPO) darunter fällt, prüfen Sie anhand des Lizenztexts; die App zeigt den
+  Hinweis beim Anbieter an, entscheidet aber nicht.
+
 ## Was gleich bleibt
 Prompts je Gruppe, Kleidungsvorgabe (Text oder Vorgabebild, Gesicht der Vorlage abgeschnitten), Kennzeichnung als
 KI-Bild (XMP), Zählung im KI-Verbrauch (lokal ohne Tokens, Modell „lokal:…“), keine Namen an die KI (ADR-014).

@@ -735,10 +735,11 @@ ab 30 Punkten in 10 Minuten gibt es einen Alarm (Protokoll und Mail an Admins mi
 | Einstellung | Bedeutung | Standard |
 |---|---|---|
 | KI-Veredelung | *wie Server-Konfiguration*, *eingeschaltet* oder *ausgeschaltet* | wie Server-Konfiguration |
-| Anbieter | OpenAI (aktiv) oder lokale KI über ComfyUI (Qwen-Image-Edit, FLUX.1 Kontext – vorbereitet) | OpenAI |
+| Anbieter | OpenAI, ein **anderer Cloud-Dienst** mit OpenAI-kompatibler Bild-Schnittstelle oder lokale KI über ComfyUI (Qwen-Image-Edit, FLUX.1 Kontext [dev] oder ein **eigener Workflow** mit beliebigem Modell, ab 1.32). Unter der Auswahl steht ein **Lizenz- und Datenschutzhinweis** zum gewählten Modell (z. B. FLUX.1 Kontext [dev]: nur nicht-kommerziell) – ob die eigene Nutzung passt, entscheidet der Betreiber | OpenAI |
 | Modell | Bildmodell des Anbieters; *Key prüfen + Modelle laden* füllt die Auswahl | `gpt-image-2` |
 | API-Key | Zugang zum KI-Dienst (verschlüsselt) | – |
 | Admin-Key (optional) | nur, um die tatsächlich berechneten Kosten des Monats anzuzeigen | – |
+| Anderer Cloud-Dienst | Basis-Adresse (nur `https://`), Modellname laut Anbieter und eigener API-Key (verschlüsselt); Verbrauch erscheint als „cloud:<Modell>“. Vorher Auftragsverarbeitung/Serverstandort beim Anbieter klären und einige Testfotos prüfen | leer |
 | Lokale KI | Adresse des ComfyUI-Servers (eigener Rechner mit Grafikkarte im lokalen Netz), Zeitlimit je Bild (600 s), eigene Workflows; *testen* prüft Verbindung, Grafikkarte und Modelldateien ohne Bild | leer |
 | Prompt für Mitarbeitende | Anweisung an die KI (Englisch empfohlen); *Standard einsetzen* stellt den mitgelieferten Text wieder her | Studio-Retusche, Identität unverändert |
 | Prompt für Bewohnende | Wiedererkennbarkeit vor Schönheit (Identifikation) | Identifikationsfoto, keine Hautglättung |

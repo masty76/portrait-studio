@@ -74,14 +74,16 @@ def _crop_back(out: np.ndarray, box: tuple[int, int, int, int], padded_shape: tu
 
 
 def enhance(rgb: np.ndarray, api_key: str, model: str, prompt: str | None = None,
-            usage_out: dict | None = None, refs: list[bytes] | None = None) -> np.ndarray:
+            usage_out: dict | None = None, refs: list[bytes] | None = None,
+            base_url: str | None = None) -> np.ndarray:
     """Fertiges RGB-Portrait veredeln; Rückgabe gleiche Größe. Wirft bei API-Fehlern (Aufrufer fängt).
     usage_out: wird mit dem Token-Verbrauch laut API gefüllt (input/output/total_tokens).
     refs (SP-76): PNG-Bytes von Kleidungs-Vorgabebildern (Gesicht schon entfernt). Sie gehen NACH dem Portrait an
-    die API – das erste Bild ist das zu bearbeitende und wird mit der höchsten Treue erhalten."""
+    die API – das erste Bild ist das zu bearbeitende und wird mit der höchsten Treue erhalten.
+    base_url (SP-105): anderer Dienst mit OpenAI-kompatibler Bild-Schnittstelle; None = OpenAI selbst."""
     from openai import OpenAI  # erst hier importieren – Pipeline läuft auch ohne Netz
 
-    client = OpenAI(api_key=api_key, timeout=120)
+    client = OpenAI(api_key=api_key, timeout=120, **({"base_url": base_url} if base_url else {}))
     padded, box = _pad_to_api(rgb)
     buf = io.BytesIO()
     Image.fromarray(padded).resize((API_W, API_H), Image.Resampling.LANCZOS).save(buf, format="PNG")

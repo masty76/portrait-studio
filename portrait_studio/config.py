@@ -99,6 +99,10 @@ class Settings(BaseSettings):
     local_ai_url: str = ""            # z. B. http://192.0.2.50:8188 (eigener GPU-Rechner, nicht dieser Container)
     local_ai_workflow: str = ""       # leer = mitgelieferte Vorlage (portrait_studio/workflows/)
     local_ai_timeout: int = 600       # Sekunden je Bild (lokale GPU kann deutlich langsamer sein als OpenAI)
+    # SP-105: weiterer Cloud-Dienst mit OpenAI-kompatibler Bild-Schnittstelle (images/edits), eigene Adresse + Key
+    ai_compat_url: str = ""           # z. B. https://bild-ki.example.org/v1 (nur https)
+    ai_compat_key: str | None = None  # PS_AI_COMPAT_KEY in .env, Vorrang hat der Key aus den Einstellungen
+    ai_compat_model: str = ""
 
     # --- Zugangsschutz (SP-16, ADR-007) ---------------------------------------------
     auth_db: Path = PROJECT_DIR / "data" / "portrait.db"  # Benutzer + Sessions (SQLite)

@@ -10,6 +10,11 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
   gleiche Prüfbefunde und gleiche Hautton-Fairness, Haarkanten etwas gröber. Das Modell (Apache-2.0, 26 MB) wird beim
   ersten Gebrauch geladen und per SHA-256 geprüft. Rückfall der Speicherbremse bleibt isnet (SP-113, ADR-043).
 - Testlauf `--all` prüft den Korpus (Golden-Werte, Hautton-Fairness) zusätzlich mit MODNet.
+- **KI-Anbieter offen** (SP-105): weiterer **Cloud-Dienst mit OpenAI-kompatibler Bild-Schnittstelle** (eigene Adresse,
+  nur https, eigener verschlüsselter Key, eigenes Modell) und lokal **„eigener ComfyUI-Workflow“** für beliebige
+  Modelle. Unter der Anbieterwahl steht je Modell ein **Lizenz- und Datenschutzhinweis** (Qwen-Image-Edit Apache-2.0,
+  FLUX.1 Kontext [dev] nicht-kommerziell, Cloud: Daten verlassen das Netz). Regeln bleiben für alle Anbieter: keine
+  Namen an die KI, Kennzeichnung als KI-Bild, Zählung im Verbrauch (ADR-044).
 
 ## [1.31.1] – 2026-12-31
 ### Verbessert

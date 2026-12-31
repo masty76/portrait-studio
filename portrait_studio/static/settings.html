@@ -101,7 +101,9 @@
       <div><label for="print_ai_note">KI-Hinweiszeile im Druckbogen</label><select id="print_ai_note" data-key="print_ai_note">
         <option value="0">aus (interne Verwendung)</option><option value="1">an</option></select></div>
     </div>
-    <label for="openai_api_key">API-Key</label>
+    <!-- SP-105: Lizenz-/Datenschutzhinweis zum gewählten Anbieter bzw. Modell (die App entscheidet nicht, sie informiert) -->
+    <p class="muted" id="ai-license" aria-live="polite"></p>
+    <label for="openai_api_key">API-Key (OpenAI)</label>
     <input type="password" id="openai_api_key" data-key="openai_api_key" data-secret="1" autocomplete="new-password">
     <p class="muted" id="key-src"></p>
     <label for="openai_admin_key">Admin-Key (optional, nur für die Kostenabfrage)</label>
@@ -110,6 +112,21 @@
       (platform.openai.com → Organization → Admin keys) zeigt die App die tatsächlich berechneten Kosten des Monats.
       Keys werden verschlüsselt gespeichert und nie wieder angezeigt; leeres Feld = unverändert.</p>
     <button type="button" id="ai-check" class="secondary" style="width:auto;padding:10px 18px">🔑 Key prüfen + Modelle laden</button>
+    <!-- SP-105: anderer Cloud-Dienst mit OpenAI-kompatibler Bild-Schnittstelle; aktiv erst, wenn oben gewählt -->
+    <details id="compat-ai"><summary>Anderer Cloud-Dienst (OpenAI-kompatible Bild-Schnittstelle)</summary>
+      <p class="muted">Für Anbieter, die die Bildbearbeitung im Format von OpenAI anbieten (<code>images/edits</code>),
+        z. B. ein Rechenzentrum in der EU oder ein eigener Gateway. Es gehen nur Bildpunkte und der Prompt hinaus, nie
+        Namen. Nur <code>https://</code>. Vor dem Umschalten Ergebnisse mit einigen Testfotos prüfen.</p>
+      <div class="row">
+        <div><label for="ai_compat_url">Adresse (Basis-URL der Schnittstelle)</label>
+          <input type="text" id="ai_compat_url" data-key="ai_compat_url" placeholder="https://anbieter.example/v1"></div>
+        <div><label for="ai_compat_model">Modell</label>
+          <input type="text" id="ai_compat_model" data-key="ai_compat_model" placeholder="Modellname laut Anbieter"></div>
+      </div>
+      <label for="ai_compat_key">API-Key des Dienstes</label>
+      <input type="password" id="ai_compat_key" data-key="ai_compat_key" data-secret="1" autocomplete="new-password">
+      <p class="muted" id="compat-key-src"></p>
+    </details>
     <!-- SP-77: lokale Bild-KI (ComfyUI) – vorbereitet; aktiv erst, wenn oben als Anbieter gewählt -->
     <details id="local-ai"><summary>Lokale KI (ComfyUI: Qwen-Image-Edit / FLUX.1 Kontext) – vorbereitet</summary>
       <p class="muted">Läuft auf einem <b>eigenen Rechner mit Grafikkarte</b> (≥ 16–24 GB VRAM) im lokalen Netz, nicht
@@ -129,6 +146,9 @@
       <textarea id="local_ai_workflow_flux" data-key="local_ai_workflow_flux" rows="3" spellcheck="false"></textarea>
       <button type="button" class="small secondary" data-tpl="comfyui-flux">Vorlage einsetzen</button>
       <button type="button" class="small secondary" data-check="comfyui-flux">🔌 FLUX testen</button>
+      <label for="local_ai_workflow_custom">Eigener Workflow (beliebiges Modell, z. B. eine neuere Qwen-/FLUX-Version; Pflicht für „eigener ComfyUI-Workflow“)</label>
+      <textarea id="local_ai_workflow_custom" data-key="local_ai_workflow_custom" rows="3" spellcheck="false"></textarea>
+      <button type="button" class="small secondary" data-check="comfyui-custom">🔌 Eigenen Workflow testen</button>
       <p class="muted">Platzhalter im Workflow: <code>{{INPUT_IMAGE}}</code>, <code>{{PROMPT}}</code>,
         <code>{{SEED}}</code>, optional <code>{{REF_IMAGE_1}}</code>–<code>{{REF_IMAGE_3}}</code> (Kleidungs-Vorgabebilder).
         „Testen“ prüft Verbindung, Grafikkarte und ob die Modelldateien des Workflows auf dem Server liegen – ohne Bild.</p>
@@ -566,12 +586,28 @@ function fillForms(j) {
     : 'Nicht verfügbar: ' + j.openai_reason) + (j.ai_enabled === '' ? ` (.env: ${e.env_enabled ? 'an' : 'aus'})` : '');
   $('#ai_provider').replaceChildren(...Object.entries(j.ai_providers).map(([k, v]) => new Option(v, k)));
   $('#ai_provider').value = j.ai_provider;
+  providerInfo = j.ai_provider_info || {};
+  showLicense();
+  $('#compat-key-src').textContent = j.ai_compat_key_set ? 'Key hinterlegt (leeres Feld = unverändert).' : 'Kein Key hinterlegt.';
   $('#ai_model').placeholder = e.model;
   $('#key-src').textContent = { einstellungen: 'Verwendet: Key aus diesen Einstellungen.',
     '.env': 'Verwendet: Key aus .env (OPENAI_API_KEY). Ein hier eingetragener Key hat Vorrang.',
     keiner: 'Kein Key hinterlegt.' }[e.key_source];
 }
 async function loadSettings() { fillForms(await api('/api/admin/settings')); }
+// SP-105: Lizenz-/Datenschutzhinweis des gewählten Anbieters; passende Detailbox öffnen
+let providerInfo = {};
+function showLicense() {
+  const p = $('#ai_provider').value, info = providerInfo[p];
+  const box = $('#ai-license');
+  if (!info) { box.replaceChildren(); return; }
+  const parts = [(info.kind === 'local' ? 'Lokal' : 'Cloud') + ' – ' + info.license];
+  box.replaceChildren(...parts);
+  if (info.url) box.append(' ', el('a', { href: info.url, target: '_blank', rel: 'noopener', textContent: 'Lizenz/Bedingungen' }));
+  if (p === 'openai-compat') $('#compat-ai').open = true;
+  if (info.kind === 'local') $('#local-ai').open = true;
+}
+$('#ai_provider').addEventListener('change', showLicense);
 
 for (const form of document.querySelectorAll('form.cfg')) {
   form.addEventListener('submit', async (e) => {
@@ -855,7 +891,7 @@ for (const b of document.querySelectorAll('[data-tpl]')) b.onclick = async () =>
   catch (err) { say($('#local-msg'), 'err', err.message); }
 };
 for (const b of document.querySelectorAll('[data-check]')) b.onclick = async () => {
-  const id = b.dataset.check === 'comfyui-qwen' ? '#local_ai_workflow_qwen' : '#local_ai_workflow_flux';
+  const id = '#local_ai_workflow_' + b.dataset.check.replace('comfyui-', '');
   say($('#local-msg'), 'muted', '⏳ Frage den lokalen KI-Server …');
   try {
     const r = await api('/api/admin/local-ai/check', { method: 'POST', json: { provider: b.dataset.check, url: $('#local_ai_url').value, workflow: $(id).value } });

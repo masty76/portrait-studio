@@ -417,3 +417,17 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   (Teildatei wird bei falscher Summe verworfen). Golden-Werte `tests/corpus/golden-modnet.json`, Korpus-/Fairness-Tests
   laufen in `run-tests.sh --all` auch mit MODNet.
 - Folge: Erneute Abwägung, ob MODNet isnet als Rückfall ersetzt, nach einem Prüflauf mit echten Portraits.
+
+## ADR-044 KI-Anbieter offen: OpenAI-kompatible Cloud-Dienste und eigener ComfyUI-Workflow (2026-12-31)
+- Kontext: Q20 – möglichst große Freiheit für interne und Cloud-Modelle; Qwen-Image-Edit und FLUX beide wählbar, FLUX
+  auch nicht-kommerziell (NPO). Vorhanden waren OpenAI und ComfyUI mit zwei festen Vorlagen (ADR-033).
+- Entscheidung: (1) Anbieter `openai-compat`: dieselbe Images-Edit-Schnittstelle mit eigener Basis-Adresse (nur https),
+  eigenem verschlüsseltem Key und Modell – deckt viele Anbieter/Gateways ab, ohne je Anbieter eigenen Code.
+  (2) Anbieter `comfyui-custom`: beliebiger ComfyUI-Workflow (Pflichtfeld, keine Vorlage) für weitere Modelle.
+  (3) `ai_provider.INFO` je Anbieter mit Art (cloud/lokal) und Lizenz-/Datenschutzhinweis, in den Einstellungen unter
+  der Auswahl angezeigt. Die App informiert, der Betreiber entscheidet (z. B. „nicht-kommerziell“).
+- Nicht gewählt: eigene Clients je Cloud-Anbieter (Aufwand, Pflege) – erst bei konkretem Bedarf.
+- Folgen: Für alle Anbieter gelten weiter ADR-014 (keine Namen, `safe_prompt`), SP-44 (Kennzeichnung) und die Zählung in
+  `ai_usage` („cloud:<Modell>“, „lokal:<Anbieter>“). Hautton-Fairness/Identitätstreue eines neuen Modells ist ohne
+  Zugang nicht automatisch prüfbar -> Hinweis in den Einstellungen und in docs/LOKALE-KI.md: vor dem Umschalten mit
+  Testfotos vergleichen.
