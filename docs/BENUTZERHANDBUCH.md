@@ -93,7 +93,7 @@ Schutzmechanismen, die bei der Anmeldung auffallen können:
 
 - Nach **5 Fehlversuchen je Benutzername** oder **20 je IP-Adresse** innerhalb von 15 Minuten ist die Anmeldung
   vorübergehend gesperrt. Abwarten, dann erneut versuchen.
-- Eine Sitzung endet nach **12 Stunden**; danach ist eine neue Anmeldung nötig.
+- Eine Sitzung endet nach **12 Stunden** oder nach **8 Stunden ohne Benutzung** (ab 1.32); danach ist eine neue Anmeldung nötig.
 - Wiederholte verdächtige Zugriffe von einer Adresse führen zu einer **vorübergehenden IP-Sperre von 30 Minuten**
   (Meldung „Zugriff vorübergehend gesperrt.“), siehe [Häufige Fragen](#17-häufige-fragen-und-problemlösung).
 
@@ -128,7 +128,7 @@ Unter **Profil** (Symbol unten in der Seitenleiste):
 - **Passwort ändern:** bisheriges Passwort, neues Passwort zweimal. Regeln: **mindestens 10 Zeichen**, kein häufig
   verwendetes Passwort (Sperrliste), der Benutzername darf nicht im Passwort vorkommen. Andere angemeldete Geräte
   werden dabei abgemeldet.
-- **Sitzungen:** *Überall abmelden* beendet alle Sitzungen dieses Kontos (z. B. nach Verlust eines Geräts).
+- **Sitzungen:** zeigt, auf wie vielen Geräten bzw. Browsern das Konto angemeldet ist (ab 1.32). *Überall abmelden* beendet alle Sitzungen dieses Kontos (z. B. nach Verlust eines Geräts).
 
 ### Zwei-Faktor-Anmeldung (2FA)
 
@@ -1071,7 +1071,7 @@ Beispiel: `{personalnummer}_{name}_ausweis` → `4711_Erika_Muster_ausweis.jpg` 
 | Größte Upload-Datei | 25 MB |
 | Größte Bildgröße | 64 Megapixel |
 | Bestandsfotos je ZIP | 300 |
-| Sitzungsdauer | 12 Stunden |
+| Sitzungsdauer | 12 Stunden, Abmeldung nach 8 Stunden ohne Benutzung |
 | Login-Sperre | 5 Fehlversuche je Benutzer bzw. 20 je IP in 15 Minuten |
 | IP-Sperre durch Angriffserkennung | ab 60 Punkten in 10 Minuten, 30 Minuten lang |
 | Aufbewahrung nicht abgegebener Entwürfe | 72 Stunden |

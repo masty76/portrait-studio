@@ -148,6 +148,7 @@ def _auth_con():
 
 
 app.state.auth_con = _auth_con
+auth.IDLE_SECONDS = max(0.0, settings.session_idle_hours) * 3600  # SP-107: Leerlaufgrenze (0 = aus)
 
 
 _client_ip: contextvars.ContextVar[str] = contextvars.ContextVar("client_ip", default="")
@@ -877,6 +878,10 @@ def me(user: User = Depends(current_user)):
     out["recovery_left"] = auth.recovery_left(_auth_con(), user.id)
     out["require_2fa"] = user.is_admin and appsettings.get(_auth_con(), "require_2fa_admin") == "1"
     out["version"] = __version__
+    # SP-107: auf wie vielen Geräten angemeldet + Grenzen (Anzeige im Profil)
+    out["sessions"] = auth.count_sessions(_auth_con(), user.id)
+    out["session_idle_hours"] = settings.session_idle_hours
+    out["session_hours"] = settings.session_hours
     return out
 
 

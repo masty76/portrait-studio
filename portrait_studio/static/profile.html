@@ -85,7 +85,9 @@
 
   <div class="card">
     <h2>Sitzungen</h2>
-    <p class="muted">Meldet dieses Konto auf allen Geräten ab (auch hier).</p>
+    <p id="sess-count" aria-live="polite"></p>
+    <p class="muted">Meldet dieses Konto auf allen Geräten ab (auch hier) – z. B. nach Verlust eines Handys.</p>
+    <p class="muted" id="sess-limits"></p>
     <button id="all" class="secondary" type="button">Überall abmelden</button>
   </div>
 </main>
@@ -100,6 +102,11 @@ nav('profile.html').then(me => {
 let tfaCodes = [];
 async function tfaRefresh() {
   const me = await api('/api/me');
+  // SP-107: Anzahl Sitzungen + Grenzen
+  $('#sess-count').textContent = me.sessions === 1 ? 'Angemeldet auf 1 Gerät bzw. Browser (diesem).'
+    : `Angemeldet auf ${me.sessions} Geräten bzw. Browsern.`;
+  $('#sess-limits').textContent = `Automatische Abmeldung nach ${me.session_hours} Stunden` +
+    (me.session_idle_hours > 0 ? ` oder nach ${me.session_idle_hours} Stunden ohne Benutzung.` : '.');
   const needs = me.require_2fa && !me.passkeys;   // Passkey erfüllt die 2FA-Pflicht ebenfalls
   $('#tfa-state').textContent = me.totp_enabled
     ? `✔ Eingerichtet. Verbleibende Wiederherstellungscodes: ${me.recovery_left}.`

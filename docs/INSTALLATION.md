@@ -264,7 +264,8 @@ Technische Grundeinstellungen stehen in `.env` bzw. als Umgebungsvariablen mit P
 | `PS_SEG_MODEL` | Freistellungsmodell | `birefnet-general-lite` (Installer: nach RAM) |
 | `PS_HEAVY_MIN_FREE_MB` | Speicherbremse: darunter isnet statt BiRefNet | `8000` |
 | `PS_TRUSTED_PROXIES` | Proxy-IPs (Rückfall, wenn in der Oberfläche leer) | `127.0.0.1` |
-| `PS_SESSION_HOURS` | Sitzungsdauer | `12` |
+| `PS_SESSION_HOURS` | Sitzungsdauer (höchstens, ab Anmeldung) | `12` |
+| `PS_SESSION_IDLE_HOURS` | Abmeldung nach so vielen Stunden ohne Benutzung (0 = aus; ab 1.32) | `8` |
 | `PS_MAX_UPLOAD_MB` / `PS_MAX_INPUT_MEGAPIXELS` | Upload-Grenzen | `25` / `64` |
 | `PS_RETENTION_HOURS` | Aufbewahrung von Einladungs-Entwürfen | `72` |
 | `PS_PORTRAIT_RETENTION_DAYS` | automatische Löschung von Portraits (0 = bis zum Austritt) | `0` |

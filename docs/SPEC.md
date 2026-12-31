@@ -165,6 +165,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | NF-04 | **Fairness:** Prüfungen und Normalisierung dürfen keine Hauttöne benachteiligen; Fairness-Tests am Testkorpus |
 | NF-05 | **Sicherheit:** Login mit Rate-Limit, 2FA, Rollen/Bereiche serverseitig geprüft, Geheimnisse verschlüsselt bzw. nur in `.env`, Einladungs-Token nur gehasht gespeichert |
 | NF-05b | **Internet-Betrieb (v1.23, SP-95):** CSP ohne Inline-Skripte, Sicherheits-Kopfzeilen, Body-/Pixelgrenzen, nur Fotoformate, Angriffserkennung mit IP-Sperre und Alarm, Passwort-Sperrliste, Sicherheits-Check; Anleitung `docs/SECURITY.md` |
+| NF-05c | **Sitzungen:** Höchstdauer (`PS_SESSION_HOURS`, 12 h) und Leerlaufgrenze (`PS_SESSION_IDLE_HOURS`, 8 h, 0 = aus); Anzahl aktiver Sitzungen im Profil, „überall abmelden“ (v1.32, SP-107) |
 | NF-06 | **Qualitätssicherung:** `scripts/run-tests.sh` (Lint, Unit, API, Qualitätsmetriken) grün vor jedem Commit |
 | NF-07b | **Installation/Doku (v1.24, SP-96):** Installer für Debian/Ubuntu (curl oder Checkout, Update, Probelauf), öffentliche Doku (Handbuch, Installation, Hardware, Architektur, Tests, Lizenzen) |
 | NF-07c | **Lizenz/Datenschutz-Doku (v1.25, SP-99):** AGPL-3.0, `docs/DATENSCHUTZ.md`, `docs/GRUNDSAETZE.md`; Entwicklungsunterlagen nicht im öffentlichen Repo – ✔ 1.25 |

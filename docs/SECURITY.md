@@ -9,7 +9,7 @@ Stand: v1.23.0 (SP-95, 2026-12-23). Beispieladressen: Dienst 192.0.2.10:8000, Pr
 |---|---|---|
 | Passwörter | scrypt (speicherhart), Mindestlänge 10, Sperrliste verbreiteter Passwörter, Benutzername nicht im Passwort (nur für neue Passwörter) | `auth.py`, `security.password_problem` |
 | Login | Rate-Limit je Benutzer (5) und IP (20) in 15 min, gleiche Antwortzeit bei unbekanntem Benutzer, 2FA (TOTP + Wiederherstellungscodes oder Passkey), 2FA-Pflicht für Admins einstellbar; Passkeys (WebAuthn, Benutzerverifikation Pflicht, Challenge einmalig, Origin/RP-ID geprüft, nur öffentlicher Schlüssel gespeichert; Hinzufügen nur mit Passwort) | `api.py /api/login`, `totp.py`, `passkeys.py` |
-| Sitzung | Zufalls-Token (nur gehasht gespeichert), Cookie `HttpOnly`, `SameSite=Lax`, `Secure` über HTTPS, Ablauf 12 h, Passwortwechsel beendet andere Sitzungen | `auth.py` |
+| Sitzung | Zufalls-Token (nur gehasht gespeichert), Cookie `HttpOnly`, `SameSite=Lax`, `Secure` über HTTPS, Ablauf 12 h und nach 8 h ohne Benutzung (`PS_SESSION_IDLE_HOURS`, ab 1.32), Passwortwechsel beendet andere Sitzungen | `auth.py` |
 | CSRF | SameSite-Cookie + Ablehnung schreibender Anfragen mit fremdem `Origin` oder `Sec-Fetch-Site: cross-site` | `api.py` Middleware |
 | XSS | Oberfläche setzt Texte nur per `textContent` (kein `innerHTML`); **Content-Security-Policy** ohne `unsafe-inline` für Skripte (Inline-Skript je Seite per SHA-256-Hash erlaubt) | `security.csp_header` |
 | Clickjacking | `frame-ancestors 'none'` + `X-Frame-Options: DENY` | `security.security_headers` |

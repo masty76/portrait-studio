@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created REAL NOT NULL,
-    expires REAL NOT NULL
+    expires REAL NOT NULL,
+    last_seen REAL
 );
 """
 
@@ -116,6 +117,9 @@ def _migrate(con: sqlite3.Connection) -> None:
                      ("totp_last_step", "INTEGER"), ("recovery_codes", "TEXT NOT NULL DEFAULT '[]'")):
         if col not in have:
             con.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
+    # SP-107: letzte Anfrage je Sitzung (Leerlaufgrenze); alte Sitzungen gelten ab ihrer Anmeldung
+    if "last_seen" not in {r[1] for r in con.execute("PRAGMA table_info(sessions)")}:
+        con.execute("ALTER TABLE sessions ADD COLUMN last_seen REAL")
     con.execute("UPDATE users SET role = 'editor' WHERE role = 'user'")  # SP-42: alte Rolle "user"
     con.commit()
 
@@ -342,23 +346,53 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+# SP-107 (OWASP Session Management: Leerlauf- UND Höchstdauer): Sitzung endet nach IDLE_SECONDS ohne Anfrage.
+# Gesetzt von api.py aus settings.session_idle_hours; 0 = keine Leerlaufgrenze. last_seen wird höchstens alle
+# TOUCH_EVERY Sekunden geschrieben (sonst eine Schreibtransaktion je Anfrage – SQLite, viele Bild-Abrufe).
+IDLE_SECONDS: float = 0.0
+TOUCH_EVERY = 60.0
+
+
 def create_session(con: sqlite3.Connection, user: User, hours: float) -> str:
     token = secrets.token_urlsafe(32)
     now = time.time()
     with con:
         con.execute("DELETE FROM sessions WHERE expires < ?", (now,))  # Aufräumen nebenbei
-        con.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)", (_token_hash(token), user.id, now, now + hours * 3600))
+        con.execute("INSERT INTO sessions (token_hash, user_id, created, expires, last_seen) VALUES (?, ?, ?, ?, ?)",
+                    (_token_hash(token), user.id, now, now + hours * 3600, now))
     return token
 
 
 def session_user(con: sqlite3.Connection, token: str | None) -> User | None:
     if not token:
         return None
+    now = time.time()
+    th = _token_hash(token)
     row = con.execute(
         "SELECT u.id, u.username, u.role, u.units, u.totp_enabled, "
-        "EXISTS(SELECT 1 FROM passkeys p WHERE p.user_id = u.id) FROM sessions s JOIN users u ON u.id = s.user_id "
-        "WHERE s.token_hash = ? AND s.expires > ? AND u.active = 1", (_token_hash(token), time.time())).fetchone()
-    return User(row[0], row[1], row[2], tuple(json.loads(row[3] or "[]")), bool(row[4]), bool(row[5])) if row else None
+        "EXISTS(SELECT 1 FROM passkeys p WHERE p.user_id = u.id), COALESCE(s.last_seen, s.created) "
+        "FROM sessions s JOIN users u ON u.id = s.user_id "
+        "WHERE s.token_hash = ? AND s.expires > ? AND u.active = 1", (th, now)).fetchone()
+    if row is None:
+        return None
+    if IDLE_SECONDS > 0 and now - row[6] > IDLE_SECONDS:
+        delete_session(con, token)  # abgelaufen durch Leerlauf: Sitzung sofort entfernen
+        return None
+    if now - row[6] > TOUCH_EVERY:
+        with con:
+            con.execute("UPDATE sessions SET last_seen = ? WHERE token_hash = ?", (now, th))
+    return User(row[0], row[1], row[2], tuple(json.loads(row[3] or "[]")), bool(row[4]), bool(row[5]))
+
+
+def count_sessions(con: sqlite3.Connection, user_id: int) -> int:
+    """SP-107: aktive Sitzungen (Geräte/Browser) eines Kontos – für die Anzeige im Profil."""
+    now = time.time()
+    q = "SELECT COUNT(*) FROM sessions WHERE user_id = ? AND expires > ?"
+    args: list = [user_id, now]
+    if IDLE_SECONDS > 0:
+        q += " AND COALESCE(last_seen, created) > ?"
+        args.append(now - IDLE_SECONDS)
+    return con.execute(q, args).fetchone()[0]
 
 
 def delete_session(con: sqlite3.Connection, token: str | None) -> None:

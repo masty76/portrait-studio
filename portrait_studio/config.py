@@ -106,7 +106,8 @@ class Settings(BaseSettings):
 
     # --- Zugangsschutz (SP-16, ADR-007) ---------------------------------------------
     auth_db: Path = PROJECT_DIR / "data" / "portrait.db"  # Benutzer + Sessions (SQLite)
-    session_hours: float = 12.0       # danach erneut anmelden
+    session_hours: float = 12.0       # danach erneut anmelden (Höchstdauer ab Anmeldung)
+    session_idle_hours: float = 8.0   # SP-107: so lange ohne Anfrage -> erneut anmelden (0 = keine Leerlaufgrenze)
     login_max_failures_user: int = 5  # Fehlversuche je Benutzername ...
     login_max_failures_ip: int = 20   # ... bzw. je IP-Adresse ...
     login_window_min: float = 15.0    # ... innerhalb dieses Fensters -> HTTP 429

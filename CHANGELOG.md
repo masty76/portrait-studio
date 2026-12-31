@@ -18,6 +18,9 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 ### Sicherheit
 - `Cross-Origin-Resource-Policy: same-origin` für alle API-Antworten (geschützte Bilder und Daten lassen sich nicht von
   fremden Seiten einbinden); öffentliche Bild-URLs bleiben ausdrücklich einbettbar (SP-103).
+- **Leerlaufgrenze für Sitzungen:** nach 8 Stunden ohne Benutzung ist eine neue Anmeldung nötig (zusätzlich zur
+  Höchstdauer von 12 Stunden; `PS_SESSION_IDLE_HOURS`, 0 = aus). Das Profil zeigt, auf wie vielen Geräten das Konto
+  angemeldet ist (SP-107).
 
 ## [1.31.1] – 2026-12-31
 ### Verbessert
