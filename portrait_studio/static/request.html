@@ -56,13 +56,24 @@
   </form>
 </main>
 <p class="src"><a href="/source" target="_blank" rel="noopener" data-i18n="src.link">Quellcode (AGPL-3.0)</a></p>
-<script src="/i18n.js?v=4"></script>
+<script src="/i18n.js?v=5"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 // SP-58b: Übersetzung (i18n.js); deutscher Text bleibt Rückfall. lastMsg: Meldung beim Sprachwechsel neu setzen
 const T = (k, de, v) => (window.psT ? window.psT(k, de, v) : de);
 let lastMsg = null, off = false;
-function say(cls, key, de) { lastMsg = [cls, key, de]; $('#msg').className = cls; $('#msg').textContent = T(key, de); }
+function say(cls, key, de) {
+  lastMsg = [cls, key, de]; $('#msg').className = cls;
+  $('#msg').textContent = (cls === 'err' ? T('err.prefix', 'Fehler: ') : '') + T(key, de);   // SP-111: „Fehler:“ vorn
+}
+// SP-111: Fehler barrierearm – betroffene Felder mit aria-invalid markieren und per aria-describedby mit der Meldung
+// verbinden (nur solange der Fehler besteht), Fokus aufs erste Feld. Leere Liste = alle Markierungen entfernen.
+function markInvalid(fields, msgId) {
+  document.querySelectorAll('input[aria-invalid]').forEach(f => { f.removeAttribute('aria-invalid'); f.removeAttribute('aria-describedby'); });
+  fields.forEach(f => { f.setAttribute('aria-invalid', 'true'); f.setAttribute('aria-describedby', msgId); });
+  if (fields.length) fields[0].focus();
+}
+
 function render() {
   document.title = T('neu.title', 'Neues Portrait-Foto anfordern');
   if (off) $('#intro').textContent = T('err.unavailable', 'Diese Funktion ist zurzeit nicht verfügbar. Bitte wende dich an die Verwaltung.');
@@ -78,7 +89,12 @@ function render() {
 $('#f').addEventListener('submit', async (e) => {
   e.preventDefault();
   const body = { number: $('#nr').value.trim(), last_name: $('#ln').value.trim(), email: $('#em').value.trim() };
-  if (!(body.number && body.last_name) && !body.email) return say('err', 'err.self_missing', 'Bitte Personalnummer und Nachname oder die E-Mail-Adresse angeben.');
+  if (!(body.number && body.last_name) && !body.email) {
+    say('err', 'err.self_missing', 'Bitte Personalnummer und Nachname oder die E-Mail-Adresse angeben.');
+    const empty = [$('#nr'), $('#ln')].filter(f => !f.value.trim());
+    return markInvalid(empty.length < 2 ? empty : [$('#nr'), $('#ln'), $('#em')], 'msg');
+  }
+  markInvalid([], 'msg');
   $('#go').disabled = true;
   try {
     const r = await fetch('/api/self-service/request', { method: 'POST', cache: 'no-store',

@@ -1,6 +1,6 @@
 # Portrait Studio – Anforderungsspezifikation
 
-Version der Spezifikation: **1.31** (gehört zu App-Version 1.31.x, Stand 2026-12-30).
+Version der Spezifikation: **1.31** (gehört zu App-Version 1.31.x, Stand 2026-12-31).
 Änderungen an Anforderungen werden hier gepflegt und im [CHANGELOG](../CHANGELOG.md) je App-Version vermerkt.
 Begründungen stehen als ADR in [DECISIONS.md](DECISIONS.md); die Grundsätze in [GRUNDSAETZE.md](GRUNDSAETZE.md).
 
@@ -174,6 +174,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | NF-08e | **Selbstanmeldung und Server-Fehler mehrsprachig (v1.29, SP-58b Teil 2):** `/neu` mit derselben Sprachwahl; Fehler der öffentlichen Seiten tragen einen stabilen Code (`X-PS-Error`), die Seite zeigt die Übersetzung, sonst den deutschen Text; Erklärfilm je Sprache (`/howto/<lang>.svg`) – ✔ 1.29 |
 | NF-08f | **Nachrichten in der Sprache der Person (v1.30, SP-58b Teil 4):** Sprache je Person im Verzeichnis/Import; Einladung, Erinnerung, Ablehnung (E-Mail/WhatsApp) und Startsprache der Einladungsseite folgen ihr; Vorlagen je Sprache, Auswahlregel ADR-041 – ✔ 1.30 |
 | NF-08b | **Erscheinungsbild (v1.25, SP-101):** Logo (Koralle/Tinte/Creme) in Navigation, Anmeldung, Einladung, README; Favicon, Touch-Icon, Web-App-Manifest; Akzentfarben erfüllen WCAG AA (Test `tests/test_branding.py`); Arbeitsfläche bleibt neutral grau (Farbbeurteilung der Portraits) – ✔ 1.25 |
+| NF-08g | **Barrierefreie Formularfehler (v1.31.1, SP-111):** Anmeldung, /neu, Kiosk: „Fehler:“ vorn, `aria-invalid` + `aria-describedby` nur im Fehlerfall, Fokus aufs erste Feld (WCAG 3.3.1/3.3.3) – ✔ 1.31.1 |
 | NF-08a | **Barrierefreie Aufnahme:** Kamera-/Prüfhinweise als Statusmeldungen (WCAG 4.1.3), Live-Kamera-Ansagen gedrosselt, Fehler als Alarm, Schaltflächen ≥ 24 px (2.5.8) – ✔ 1.17 (SP-72) |
 
 ## 6. Ablauf (Soll)

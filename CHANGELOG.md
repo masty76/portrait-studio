@@ -5,6 +5,13 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 
 ## [Unveröffentlicht]
 
+## [1.31.1] – 2026-12-31
+### Verbessert
+- **Formularfehler barrierearm (SP-111)** auf Anmeldung, `/neu` und Kiosk: Die Meldung beginnt mit „Fehler:“
+  (übersetzt), die betroffenen Felder werden als ungültig markiert und mit der Meldung verbunden – nur solange der
+  Fehler besteht –, und der Fokus springt aufs erste betroffene Feld. Screenreader lesen so Feld und Fehler zusammen
+  vor; die Meldungen werden nicht mehr zusätzlich als Alarm doppelt angesagt.
+
 ## [1.31.0] – 2026-12-30
 ### Neu
 - **Kiosk-/Fotobox-Modus (SP-59)**: Ein Tablet am Empfang wird zur Fotobox. Eine Bearbeiterin oder ein Admin öffnet

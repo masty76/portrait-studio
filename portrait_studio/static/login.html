@@ -43,7 +43,7 @@
     <label for="p">Passwort</label>
     <input id="p" name="password" type="password" autocomplete="current-password" required>
     <button id="b" type="submit">Anmelden</button>
-    <p id="msg" class="err" role="alert"></p>
+    <p id="msg" class="err" aria-live="polite"></p>
     <!-- Passkey: Anmeldung ohne Passwort (nur über HTTPS sichtbar) -->
     <div id="pk-box" hidden>
       <p class="or">oder</p>
@@ -58,7 +58,7 @@
       <button id="b2" type="submit">Bestätigen</button>
     </div>
     <button id="pk2" type="button" class="secondary" hidden>🔑 Mit Passkey bestätigen</button>
-    <p id="msg2" class="err" role="alert"></p>
+    <p id="msg2" class="err" aria-live="polite"></p>
   </form>
 </main>
 <p class="src"><a href="/source" target="_blank" rel="noopener">Quellcode (AGPL-3.0)</a></p>
@@ -68,6 +68,13 @@ const $ = (s) => document.querySelector(s);
 let ticket = null;
 
 // Passkey-Anmeldung: Optionen holen -> Gerät fragen -> Antwort prüfen lassen. Mit Ticket = zweiter Faktor.
+// SP-111: Fehler barrierearm – betroffene Felder mit aria-invalid markieren und per aria-describedby mit der Meldung
+// verbinden (nur solange der Fehler besteht), Fokus aufs erste Feld. Leere Liste = alle Markierungen entfernen.
+function markInvalid(fields, msgId) {
+  document.querySelectorAll('input[aria-invalid]').forEach(f => { f.removeAttribute('aria-invalid'); f.removeAttribute('aria-describedby'); });
+  fields.forEach(f => { f.setAttribute('aria-invalid', 'true'); f.setAttribute('aria-describedby', msgId); });
+  if (fields.length) fields[0].focus();
+}
 async function passkeyLogin(withTicket, msgEl, btn) {
   btn.disabled = true; msgEl.textContent = '';
   try {
@@ -98,7 +105,8 @@ $('#f2').addEventListener('submit', async (e) => {
       body: JSON.stringify({ ticket, code: $('#c').value }) });
     if (r.ok) { location.href = '/'; return; }
     const j = await r.json().catch(() => ({}));
-    $('#msg2').textContent = j.detail || 'Code falsch.';
+    $('#msg2').textContent = 'Fehler: ' + (j.detail || 'Code falsch.');
+    markInvalid([$('#c')], 'msg2');
     if (r.status === 429 || /abgelaufen/.test(j.detail || '')) { $('#f2').hidden = true; $('#f').hidden = false; }
   } catch { $('#msg2').textContent = 'Keine Verbindung zum Server.'; }
   finally { $('#b2').disabled = false; $('#c').value = ''; }
@@ -122,7 +130,8 @@ $('#f').addEventListener('submit', async (e) => {
       return;
     }
     if (r.ok) { location.href = '/'; return; }
-    $('#msg').textContent = j.detail || 'Anmeldung fehlgeschlagen.';
+    $('#msg').textContent = 'Fehler: ' + (j.detail || 'Anmeldung fehlgeschlagen.');
+    if (r.status === 401) markInvalid([$('#u'), $('#p')], 'msg');   // Name oder Passwort falsch
   } catch (err) {
     $('#msg').textContent = 'Keine Verbindung zum Server.';
   } finally {
