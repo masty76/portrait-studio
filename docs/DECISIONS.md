@@ -431,3 +431,12 @@ Die unveränderte Vorlage bleibt gespeichert (SP-11: „Original ohne KI“).
   `ai_usage` („cloud:<Modell>“, „lokal:<Anbieter>“). Hautton-Fairness/Identitätstreue eines neuen Modells ist ohne
   Zugang nicht automatisch prüfbar -> Hinweis in den Einstellungen und in docs/LOKALE-KI.md: vor dem Umschalten mit
   Testfotos vergleichen.
+
+## ADR-045 Trusted Types sofort erzwungen, ohne Report-Only-Phase (2027-01-01)
+- Kontext: Trusted Types (`require-trusted-types-for 'script'`) schützen vor DOM-XSS. Üblich ist zuerst Report-Only mit
+  einer Meldestelle, um Fundstellen im Code zu entdecken.
+- Entscheidung: direkt erzwingen, `trusted-types 'none'`. Die Oberfläche ist klein, ohne fremde Bibliotheken und enthält
+  keine betroffene Stelle; ein Test sucht danach, und alle Seiten wurden im Browser geprüft. Eine öffentliche
+  Meldestelle wäre zusätzliche Angriffsfläche und brächte vor allem Meldungen von Browser-Erweiterungen.
+- Folgen: Neue Seiten müssen `textContent`/`createElement`/`replaceChildren` verwenden. Einzelne Browser-Erweiterungen,
+  die selbst HTML in Seiten einsetzen, können auf diesen Seiten eingeschränkt sein.

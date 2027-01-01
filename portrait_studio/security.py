@@ -58,6 +58,10 @@ def csp_header(static_dir: Path) -> str:
         "base-uri 'none'",
         "form-action 'self'",
         "frame-ancestors 'none'",            # Clickjacking (moderne Browser)
+        # SP-109 Trusted Types: Der Browser lehnt Text in innerHTML, script.src, eval & Co. ab (DOM-XSS). Die Seiten
+        # brauchen keine dieser Stellen, darum auch keine Ausnahme ('none' = keine Policy erlaubt).
+        "require-trusted-types-for 'script'",
+        "trusted-types 'none'",
     ])
 
 

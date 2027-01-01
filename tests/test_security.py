@@ -58,6 +58,23 @@ def test_no_inline_event_handlers_in_pages():
         assert not re.search(r"<[^>]+\son[a-z]+\s*=", page.read_text()), page.name
 
 
+def test_trusted_types_enforced_and_no_dom_sinks():
+    """SP-109: Trusted Types ist scharf (nicht nur Report-Only). Eine Seite, die trotzdem HTML-/Skript-Text einsetzt,
+    wäre in Chrome, Firefox und Safari defekt – deshalb dürfen solche Stellen in static/ nicht vorkommen."""
+    csp = security.csp_header(api.STATIC)
+    assert "require-trusted-types-for 'script'" in csp and "trusted-types 'none'" in csp
+    sinks = re.compile(r"\.(inner|outer)HTML\s*\+?=|insertAdjacentHTML\s*\(|document\.write(ln)?\s*\(|\.srcdoc\s*="
+                       r"|parseFromString|createContextualFragment|\beval\s*\(|new Function\s*\("
+                       r"|set(Timeout|Interval)\s*\(\s*['\"`]"
+                       r"|createElement\s*\(\s*['\"`](script|iframe|embed|object)"
+                       r"|serviceWorker\.register|new (Shared)?Worker\s*\(")
+    files = [*api.STATIC.glob("*.html"), *api.STATIC.glob("*.js")]
+    assert len(files) > 15
+    for f in files:
+        m = sinks.search(f.read_text())
+        assert not m, f"{f.name}: {m.group(0)}"
+
+
 # --- CSRF ----------------------------------------------------------------------------------------------------
 def test_cross_site_write_rejected_even_without_origin(client):  # noqa: F811
     r = client.post("/api/logout", headers={"sec-fetch-site": "cross-site"})

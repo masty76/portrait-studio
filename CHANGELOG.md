@@ -4,6 +4,8 @@ Alle nennenswerten Änderungen. Format angelehnt an [Keep a Changelog](https://k
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen: [docs/SPEC.md](docs/SPEC.md).
 
 ## [Unveröffentlicht]
+
+## [1.32.0] – 2027-01-01
 ### Neu
 - **Freistellung „Sehr sparsam“ (MODNet)** als drittes wählbares Modell (Einstellungen → Fotoprüfung, Installer
   `--seg-model modnet`): etwa halber Arbeitsspeicher von isnet (~0.8 statt 1.4 GB) und unter 1 s je Foto; im Testkorpus
@@ -24,6 +26,9 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 - **Leerlaufgrenze für Sitzungen:** nach 8 Stunden ohne Benutzung ist eine neue Anmeldung nötig (zusätzlich zur
   Höchstdauer von 12 Stunden; `PS_SESSION_IDLE_HOURS`, 0 = aus). Das Profil zeigt, auf wie vielen Geräten das Konto
   angemeldet ist (SP-107).
+- **Trusted Types** sind für alle Seiten eingeschaltet: Der Browser verweigert das Einsetzen von Text als HTML oder
+  Skript (Schutz vor DOM-XSS, zusätzlich zur strengen Content-Security-Policy). Wirkt in aktuellen Versionen von
+  Chrome, Edge, Firefox und Safari; ältere Browser ignorieren die Angabe (SP-109, ADR-045).
 
 ## [1.31.1] – 2026-12-31
 ### Verbessert
