@@ -12,6 +12,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Anmelden – Portrait Studio</title>
 <style>
+  [hidden] { display:none !important; }  /* sonst schlägt button{display:block} das hidden-Attribut */
   :root { --bg:#181425; --card:#241f36; --fg:#FFF4E8; --muted:#b3aac6; --accent:#FF5A36; /* SP-101 Markenfarben */ --err:#f87171; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--fg); }

@@ -900,7 +900,7 @@ Empfehlungen für den Alltag:
    Teil, meldet die Seite „Der Link ist unvollständig“.
 2. **Anleitung ansehen** – der kurze Film und die Tipps zeigen, worauf es ankommt.
 3. **Foto machen** – am besten lässt du dich von einer zweiten Person fotografieren (kein Selfie). Mit
-   *Live-Kamera mit Hilfe* führt dich die Seite: Kopf ins Oval, Schultern ins Bild, dann *Auslösen*. Alternativ
+   *Live-Kamera mit Hilfe* führt dich die Seite (beim ersten Mal fragt der Browser nach der Kamera – *Erlauben* antippen): Kopf ins Oval, Schultern ins Bild, dann *Auslösen*. Alternativ
    *Foto aufnehmen* oder *Aus Galerie wählen*.
 4. **Kurz warten** – dein Foto wird bearbeitet (meist 5–20 Sekunden, mit KI-Nachbearbeitung 20–60 Sekunden).
 5. **Ergebnis prüfen** – du siehst dein fertiges Portrait.
@@ -978,7 +978,8 @@ damit niemand den Browser verlässt. Die Kamera-Erlaubnis für die Seite einmal 
 **Der Knopf „Live-Kamera mit Hilfe“ fehlt.**
 Die Live-Kamera braucht eine sichere Verbindung (**HTTPS**) und einen Browser mit Kamera-Zugriff. Über `http://`
 (z. B. direkt auf Port 8000) erscheint sie nicht. *Foto aufnehmen* funktioniert trotzdem. Abhilfe: die App über die
-HTTPS-Adresse aufrufen. Erscheint „Kamera nicht verfügbar“, im Browser die Kamera-Berechtigung für die Seite erlauben.
+HTTPS-Adresse aufrufen. Lässt sich die Kamera nicht starten, nennt die Seite die Ursache und den Weg
+zur Freigabe für das jeweilige Gerät; danach *Erneut versuchen* (ab 1.33).
 
 **Das Foto wird mit „Augen geschlossen“ markiert, obwohl die Augen offen sind.**
 Der Hinweis sperrt standardmäßig nicht. Häufige Ursachen: Blendung (Person kneift die Augen zusammen), Spiegelung in

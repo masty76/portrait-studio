@@ -1,6 +1,6 @@
 # Portrait Studio – Anforderungsspezifikation
 
-Version der Spezifikation: **1.32** (gehört zu App-Version 1.32.x, Stand 2027-01-01).
+Version der Spezifikation: **1.33** (gehört zu App-Version 1.33.x, Stand 2027-01-02).
 Änderungen an Anforderungen werden hier gepflegt und im [CHANGELOG](../CHANGELOG.md) je App-Version vermerkt.
 Begründungen stehen als ADR in [DECISIONS.md](DECISIONS.md); die Grundsätze in [GRUNDSAETZE.md](GRUNDSAETZE.md).
 
@@ -63,6 +63,7 @@ Nicht-Ziele: Konto-/Bezahlsystem, Beauty-Filter als Standard, generative Veränd
 | AU-01 | Person aus dem Verzeichnis wählen (Suche Name/Nummer, Tastatur) oder per Link `/?person=<id>` vorwählen | ✔ 1.0 (SP-62) |
 | AU-02 | **Ausnahme:** neue Person nur mit Vor-/Nachname erfassen → wird nach erfolgreicher Verarbeitung im Verzeichnis angelegt; Nummer wird später nachgetragen oder beim Import über den Namen verknüpft | ✔ 1.0 (SP-62) |
 | AU-03 | Kamera (Rückkamera), Datei/Galerie, Live-Kamera mit Führung (HTTPS); Live-Kamera startet auf der Hauptkamera (kein Ultraweitwinkel), Objektiv wählbar | ✔ 1.0 (SP-09), Objektiv 1.9.0 |
+| AU-03b | Live-Kamera: Freigabe vorab ankündigen, bei Fehlern Ursache und Weg zur Freigabe je Gerät, erneut versuchen; Hinweis bei schräg gehaltenem Handy | ✔ 1.33 (SP-92, SP-94) |
 | AU-04 | Vorprüfung im Browser (Schärfe, Helligkeit, Gesicht) vor dem Upload | ✔ 1.0 (SP-21) |
 | AU-05 | HEIC-Fotos (iPhone) | ✔ 1.0 |
 | AU-06 | Kiosk-/Fotobox-Modus (Tablet am Empfang): Gerät per `/kiosk` einrichten (eigene Anmeldung endet), Personalnummer + Nachname -> kurzlebige Einladung -> Aufnahme, automatische Rückkehr nach Abgabe/Untätigkeit, Widerruf in den Einstellungen (ADR-042) | ✔ 1.31 |

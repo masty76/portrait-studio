@@ -89,6 +89,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 input[type=checkbox], input[type=radio] { accent-color: var(--accent); width:16px; height:16px; }
 input[type=range] { accent-color: var(--accent); }
 input[type=file] { display:none; }
+[hidden] { display:none !important; }  /* sonst schlägt button{display:block} das hidden-Attribut */
 button, label.btn, a.btn { display:block; width:100%; text-align:center; padding:11px 16px; border-radius:8px;
   border:1px solid transparent; font-size:.95rem; font-weight:600; font-family: inherit; background:var(--accent);
   color:var(--accent-fg); cursor:pointer; margin-top:12px; text-decoration: none; transition: background .15s, box-shadow .15s; }

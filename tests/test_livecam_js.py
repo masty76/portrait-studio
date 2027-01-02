@@ -86,7 +86,7 @@ def test_lens_no_cameras():
 
 def test_pages_load_new_livecam():
     for page in ("index.html", "invite.html"):
-        assert "/livecam.js?v=4" in (ROOT / "portrait_studio/static" / page).read_text()
+        assert "/livecam.js?v=5" in (ROOT / "portrait_studio/static" / page).read_text()
 
 
 # --- SP-72: Screenreader-Ansagen gedrosselt, Statuszeilen auf der Einladungsseite ---------------------------------
@@ -118,3 +118,62 @@ def test_capture_status_is_announced():
     for el in ('id="pre-hints" role="status"', 'id="busy-text" role="status"', 'id="checks" role="status"',
                'id="rejected" role="alert"', 'id="msg" role="alert"', ".sr-only"):
         assert el in page, el
+
+
+# --- SP-92: Kamera-Freigabe, SP-94: schräg gehaltenes Handy -------------------------------------------------------
+
+def camera(**case):
+    if not shutil.which("node"):
+        pytest.skip("node nicht installiert")
+    out = subprocess.run(["node", str(ROOT / "tests/js/livecam_camera_check.js"), str(LIB)], input=json.dumps(case),
+                         capture_output=True, text=True, timeout=30, check=True).stdout
+    return json.loads(out)
+
+
+def test_camera_problem_kinds():
+    assert camera(problems=[["NotAllowedError", "Permission denied"], ["NotAllowedError", "Permission denied by system"],
+                            ["NotAllowedError", "Permission dismissed"], ["NotReadableError", ""], ["NotFoundError", ""],
+                            ["OverconstrainedError", ""], ["TypeError", "x"], [None, None]])["problems"] == [
+        "denied", "system", "dismissed", "busy", "missing", "missing", "other", "other"]
+
+
+def test_permission_place_by_device():
+    iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Version/19.0 Mobile/15E148 Safari/604.1"
+    mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/19.0 Safari/605.1.15"
+    assert camera(places=[[iphone, 5], [iphone.replace("Version/19.0", "CriOS/140.0"), 5], [mac, 5], [mac, 0],
+                          ["Mozilla/5.0 (Linux; Android 16; Pixel 9) Chrome/140 Mobile", 5], ["", 0]])["places"] == [
+        "ios", "ios_app", "ios", "desktop", "android", "desktop"]
+
+
+def test_every_problem_has_a_helpful_text():
+    texts = camera()["texts"]
+    assert len(texts) == 24 and all(len(t) > 25 and "undefined" not in t and "{" not in t for t in texts)
+    assert len({*texts[:4]}) == 4                            # abgelehnt: je Gerät ein eigener Weg
+    assert all("TestError" in t for t in texts[-4:])         # unbekannter Fehler nennt den Namen
+
+
+def test_tilt_only_on_quick_alternation():
+    # zweimal gewechselt in 2 s -> schräg, hält 3 s, danach wieder normal
+    assert camera(tilt=[["near", 0], ["far", 1000], ["near", 2000], ["", 4500], ["near", 5100]])["tilt"] == [
+        False, False, True, True, False]
+    # „passt“ zwischendurch zählt nicht als Unterbrechung; langsames Wechseln und ein einzelner Wechsel zählen nicht
+    assert camera(tilt=[["near", 0], ["", 500], ["far", 1000], ["", 1500], ["near", 2000]])["tilt"][-1] is True
+    assert not any(camera(tilt=[["near", 0], ["far", 5000], ["near", 12000], ["far", 20000]])["tilt"])
+    assert not any(camera(tilt=[["near", t * 500] for t in range(20)] + [["far", 10000]])["tilt"])
+
+
+def test_size_matches_framing_hints():
+    cases = [box(0.5, 0.38, 0.12), box(0.5, 0.4, 0.6), box(0.5, 0.38, 0.32)]
+    assert camera(sizes=[[c["box"], c["h"]] for c in cases] + [[None, 240]])["sizes"] == ["near", "far", "", ""]
+    first = [h[0] if h else "" for h in hints(*cases)]
+    assert "Näher" in first[0] and "weiter weg" in first[1]  # Größenhinweis steht vorn (wird bei „schräg“ ersetzt)
+
+
+def test_hidden_attribute_wins_over_button_css():
+    """button{display:block} überstimmte [hidden]: ausgeblendete Knöpfe (Live-Kamera, Admin-Aktionen) blieben sichtbar."""
+    static = ROOT / "portrait_studio/static"
+    rule = "[hidden] { display:none !important; }"
+    assert rule in (static / "app.css").read_text()
+    for page in static.glob("*.html"):
+        html = page.read_text()
+        assert "/app.css" in html or rule in html, page.name

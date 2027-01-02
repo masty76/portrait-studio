@@ -14,6 +14,7 @@
 <meta name="robots" content="noindex">
 <title>Neues Portrait-Foto anfordern</title>
 <style>
+  [hidden] { display:none !important; }  /* sonst schlägt button{display:block} das hidden-Attribut */
   :root { --bg:#181425; --card:#241f36; --fg:#FFF4E8; --muted:#b3aac6; --accent:#FF5A36; /* SP-101 Markenfarben */ --ok:#4ade80; --err:#f87171; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--fg); }
@@ -56,7 +57,7 @@
   </form>
 </main>
 <p class="src"><a href="/source" target="_blank" rel="noopener" data-i18n="src.link">Quellcode (AGPL-3.0)</a></p>
-<script src="/i18n.js?v=5"></script>
+<script src="/i18n.js?v=6"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 // SP-58b: Übersetzung (i18n.js); deutscher Text bleibt Rückfall. lastMsg: Meldung beim Sprachwechsel neu setzen

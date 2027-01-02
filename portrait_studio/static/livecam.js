@@ -18,7 +18,14 @@
 // So hört eine blinde oder sehbehinderte Person z. B. „Näher herangehen“ und dann „Gesicht erkannt – passt“.
 // Kamerafehler werden sofort als Alarm (role="alert") angesagt. Videobild hat eine Beschriftung, der Rahmen ist Deko.
 //
-// Reine Funktionen framingHints(), backCameras(), pickLens(), announceStep() sind mit node getestet
+// Kamera-Freigabe (SP-92): Vor der Frage des Browsers erklärt ein Satz, was gleich kommt (askFirst) – nur, wenn die
+// Freigabe nicht schon erteilt ist. Scheitert der Start, nennt cameraProblem() die Ursache (abgelehnt, weggetippt, vom
+// System gesperrt, belegt, keine Kamera) und die Seite zeigt den Weg zur Freigabe je Gerät + „Erneut versuchen“.
+// Schräg gehaltenes Handy (SP-94): wechseln „näher“ und „weiter weg“ schnell hin und her, zeigt tiltStep() stattdessen
+// „Handy senkrecht und ruhig halten“.
+//
+// Reine Funktionen framingHints(), backCameras(), pickLens(), announceStep(), cameraProblem(), permissionPlace(),
+// sizeOf(), tiltStep() sind mit node getestet
 // (tests/test_livecam_js.py).
 (function () {
   // SP-58b: Übersetzung über i18n.js (falls geladen); ohne window/psT bleibt der deutsche Text (node-Tests)
@@ -74,17 +81,89 @@
     return text;
   }
 
+  // SP-92: Ursache eines getUserMedia-Fehlers. Chrome unterscheidet nur im Text („… by system“, „… dismissed“).
+  function cameraProblem(name, message) {
+    const m = String(message || '');
+    if (/NotAllowed|PermissionDenied|Security/.test(name || '')) {
+      if (/system/i.test(m)) return 'system';
+      return /dismiss/i.test(m) ? 'dismissed' : 'denied';
+    }
+    if (/NotReadable|TrackStart|Abort/.test(name || '')) return 'busy';
+    if (/NotFound|DevicesNotFound|Overconstrained/.test(name || '')) return 'missing';
+    return 'other';
+  }
+  // Wo wird die Freigabe erteilt? iPadOS meldet sich als Mac -> an den Berührungspunkten erkennbar.
+  function permissionPlace(ua, touchPoints) {
+    const u = String(ua || '');
+    if (/iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && touchPoints > 1)) return /CriOS|FxiOS|EdgiOS/.test(u) ? 'ios_app' : 'ios';
+    return /Android/.test(u) ? 'android' : 'desktop';
+  }
+  function problemText(kind, place, err) {
+    if (kind === 'busy') return tr('lc.busy', 'Die Kamera wird gerade von einer anderen App benutzt. Bitte andere Apps mit Kamera schließen und erneut versuchen.');
+    if (kind === 'missing') return tr('lc.missing', 'An diesem Gerät wurde keine passende Kamera gefunden.');
+    if (kind === 'dismissed') return tr('lc.dismissed', 'Die Kamera wurde noch nicht erlaubt. Bitte „Erneut versuchen“ und dann „Erlauben“ antippen.');
+    if (kind === 'system' && place !== 'ios') return tr('lc.system', 'Das Gerät erlaubt diesem Browser keine Kamera. In den Einstellungen des Geräts beim Browser die Kamera erlauben, dann erneut versuchen.');
+    if (kind === 'denied' || kind === 'system') {
+      if (place === 'ios') return tr('lc.denied_ios', 'Die Kamera ist für diese Seite gesperrt. In der Adresszeile auf das Seitensymbol tippen, „Website-Einstellungen“ öffnen, Kamera auf „Erlauben“ stellen und die Seite neu laden. Hilft das nicht: in den iPhone-Einstellungen bei Safari die Kamera erlauben und Safari ganz schließen und neu öffnen.');
+      if (place === 'ios_app') return tr('lc.denied_ios_app', 'Die Kamera ist für diesen Browser gesperrt. In den iPhone-Einstellungen diesen Browser suchen, „Kamera“ einschalten und die Seite neu laden.');
+      if (place === 'android') return tr('lc.denied_android', 'Die Kamera ist für diese Seite gesperrt. Auf das Symbol links neben der Adresse tippen, „Berechtigungen“ öffnen, Kamera erlauben und erneut versuchen.');
+      return tr('lc.denied_desktop', 'Die Kamera ist für diese Seite gesperrt. Auf das Symbol links neben der Adresse klicken, die Kamera erlauben und erneut versuchen.');
+    }
+    return tr('lc.unavailable', 'Kamera nicht verfügbar ({err}).', { err });
+  }
+
+  // SP-94: zu klein -> 'near' (näher heran), zu groß -> 'far', sonst ''.
+  function sizeOf(box, h) {
+    if (!box) return '';
+    const fh = box.height / h;
+    return fh < F.hMin ? 'near' : (fh > F.hMax ? 'far' : '');
+  }
+  // Wechselt die Größe mindestens 2× zwischen near und far innerhalb von 6 s, gilt das Handy 3 s lang als schräg gehalten.
+  const TILT_WINDOW = 6000, TILT_HOLD = 3000;
+  function newTilt() { return { last: '', flips: [], until: -Infinity }; }
+  function tiltStep(st, size, now) {
+    if (size) {
+      if (st.last && st.last !== size) st.flips.push(now);
+      st.last = size;
+    }
+    st.flips = st.flips.filter(t => now - t <= TILT_WINDOW);
+    if (st.flips.length >= 2) { st.until = now + TILT_HOLD; st.flips = []; st.last = size || st.last; }
+    return now < st.until;
+  }
+
   function supported() {
     return typeof window !== 'undefined' && window.isSecureContext && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   }
 
+  // SP-92: Freigabe ankündigen. true = weiter (Browser darf fragen), false = abgebrochen. Entfällt, wenn schon erlaubt.
+  // Ist sie bereits abgelehnt, fragt der Browser nicht mehr -> gleich weiter, open() zeigt dann den Weg zur Freigabe.
+  async function askFirst(container, mk) {
+    try {
+      const p = await navigator.permissions.query({ name: 'camera' });
+      if (p.state === 'granted' || p.state === 'denied') return true;
+    } catch (e) { /* ältere Browser kennen die Abfrage nicht -> ankündigen */ }
+    return new Promise((resolve) => {
+      const text = mk('p', { id: 'livecam-ask', textContent: tr('lc.ask', 'Gleich fragt der Browser, ob diese Seite die Kamera benutzen darf. Bitte „Erlauben“ antippen. Das Bild bleibt auf dem Gerät, bis das Foto ausgelöst ist.') });
+      const go = mk('button', { type: 'button', textContent: tr('lc.ask_go', 'Weiter') });
+      const no = mk('button', { type: 'button', className: 'secondary', textContent: tr('lc.cancel', 'Abbrechen') });
+      go.setAttribute('aria-describedby', 'livecam-ask');
+      go.onclick = () => resolve(true);
+      no.onclick = () => resolve(false);
+      const box = mk('div', { className: 'livecam' });
+      box.append(text, go, no);
+      container.replaceChildren(box);
+      go.focus();
+    });
+  }
+
   // container: leeres Element. onCapture(file) bekommt das Foto, onClose() beim Abbrechen.
   async function start(container, onCapture, onClose) {
-    let facing = 'environment', stream = null, timer = null, busy = false, cams = [], lens = '';
+    let facing = 'environment', stream = null, timer = null, busy = false, cams = [], lens = '', run = 0;
     const KEY = 'livecamLens';
     const saved = () => { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
     const detector = ('FaceDetector' in window) ? new window.FaceDetector({ fastMode: true, maxDetectedFaces: 2 }) : null;
     const mk = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+    if (!await askFirst(container, mk)) { container.replaceChildren(); if (onClose) onClose(); return; }
     const wrap = mk('div', { className: 'livecam' });
     const video = mk('video', { autoplay: true, muted: true, playsInline: true });
     video.setAttribute('playsinline', '');
@@ -96,20 +175,22 @@
     const sr = mk('p', { className: 'sr-only' });
     sr.setAttribute('role', 'status');
     sr.setAttribute('aria-live', 'polite');
-    const ann = newAnnouncer();
+    const ann = newAnnouncer(), tilt = newTilt();
+    const retry = mk('button', { type: 'button', textContent: tr('lc.retry', '↻ Erneut versuchen'), hidden: true });
     const shoot = mk('button', { type: 'button', textContent: tr('lc.shoot', '📸 Auslösen') });
     const flip = mk('button', { type: 'button', className: 'secondary', textContent: tr('lc.flip', '🔄 Kamera wechseln') });
     const lensBtn = mk('button', { type: 'button', className: 'secondary', textContent: tr('lc.lens', '🔭 Objektiv wechseln'), hidden: true });
     const cancel = mk('button', { type: 'button', className: 'secondary', textContent: tr('lc.cancel', 'Abbrechen') });
     const stage = mk('div', { className: 'livecam-stage' });
     stage.append(video, frame);
-    wrap.append(stage, hint, sr, shoot, lensBtn, flip, cancel);
+    wrap.append(stage, hint, sr, retry, shoot, lensBtn, flip, cancel);
     container.replaceChildren(wrap);
 
     const small = mk('canvas');
     const sctx = small.getContext('2d', { willReadFrequently: true });
 
     function stop() {
+      run++;   // ein noch laufender Kamerastart gehört damit nicht mehr dazu (siehe open)
       clearInterval(timer); timer = null;
       if (stream) stream.getTracks().forEach(t => t.stop());
       stream = null;
@@ -149,17 +230,36 @@
     }
     async function open() {
       stop();
+      let mine = run;
+      // Kommt das Kamerabild erst nach „Abbrechen“ oder „Kamera wechseln“, sofort wieder ausschalten – sonst bliebe
+      // die Kamera im Hintergrund an.
+      const take = async () => {
+        const s = await getStream();
+        if (mine !== run) { s.getTracks().forEach(t => t.stop()); return false; }
+        stream = s;
+        return true;
+      };
       try {
-        stream = await getStream();
-        if (await chooseLens()) { stop(); stream = await getStream(); }
+        if (!await take()) return;
+        const change = await chooseLens();
+        if (mine !== run) return;
+        if (change) { stop(); mine = run; if (!await take()) return; }
         await zoomOne();
+        if (mine !== run) return;
         lensLabel();
       } catch (e) {
-        hint.textContent = tr('lc.unavailable', 'Kamera nicht verfügbar ({err}). Bitte „Abbrechen“ und Foto normal aufnehmen.', { err: e.name || 'Error' });
-        hint.className = 'livecam-hint err';
+        if (mine !== run) return;
+        const place = permissionPlace(navigator.userAgent, navigator.maxTouchPoints || 0);
         hint.setAttribute('role', 'alert');   // Fehler sofort ansagen
+        hint.className = 'livecam-hint err';
+        hint.textContent = problemText(cameraProblem(e.name, e.message), place, e.name || 'Error') + ' '
+          + tr('lc.else', 'Oder „Abbrechen“ und das Foto normal aufnehmen.');
+        stage.hidden = shoot.hidden = lensBtn.hidden = true;
+        retry.hidden = false;
         return;
       }
+      hint.removeAttribute('role');
+      stage.hidden = shoot.hidden = false; retry.hidden = true;
       video.srcObject = stream;
       stage.classList.toggle('mirror', facing === 'user');  // Selfie-Ansicht spiegeln (wie ein Spiegel)
       timer = setInterval(tick, 500);
@@ -181,7 +281,14 @@
             const faces = await detector.detect(small);
             if (faces.length > 1) msgs.push(tr('lc.one', 'Nur eine Person ins Bild.'));
             const b = faces[0] && faces[0].boundingBox;
-            msgs.push(...framingHints(b ? { x: b.x, y: b.y, width: b.width, height: b.height } : null, small.width, small.height, facing === 'user'));
+            const face = b ? { x: b.x, y: b.y, width: b.width, height: b.height } : null;
+            const fr = framingHints(face, small.width, small.height, facing === 'user');
+            const size = sizeOf(face, small.height);
+            if (tiltStep(tilt, size, Date.now())) {   // SP-94: statt „näher“/„weiter weg“ im Wechsel
+              if (size) fr.shift();                    // der Größenhinweis steht immer an erster Stelle
+              fr.unshift(tr('lc.tilt', 'Handy senkrecht und ruhig halten.'));
+            }
+            msgs.push(...fr);
           } catch (e) { /* Detektor optional */ }
         }
         hint.textContent = msgs.length ? msgs.slice(0, 2).join(' ') : (detector ? tr('lc.ok', '✔ Gesicht erkannt – passt, jetzt auslösen.') : tr('lc.ok_nodetect', 'Kopf in das Oval, Schultern im Bild – dann auslösen.'));
@@ -210,10 +317,11 @@
       open();
     };
     flip.onclick = () => { lensBtn.hidden = true; facing = facing === 'environment' ? 'user' : 'environment'; open(); };
+    retry.onclick = () => { retry.hidden = true; hint.removeAttribute('role'); hint.className = 'livecam-hint'; hint.textContent = tr('lc.starting', 'Kamera wird gestartet …'); open(); };
     cancel.onclick = () => { stop(); container.replaceChildren(); if (onClose) onClose(); };
     await open();
   }
 
-  if (typeof window !== 'undefined') window.livecam = { supported, start, framingHints, backCameras, pickLens, announceStep, newAnnouncer };
-  if (typeof module !== 'undefined') module.exports = { framingHints, backCameras, pickLens, announceStep, newAnnouncer, F };
+  if (typeof window !== 'undefined') window.livecam = { supported, start, framingHints, backCameras, pickLens, announceStep, newAnnouncer, cameraProblem, permissionPlace, problemText, sizeOf, tiltStep, newTilt };
+  if (typeof module !== 'undefined') module.exports = { framingHints, backCameras, pickLens, announceStep, newAnnouncer, cameraProblem, permissionPlace, problemText, sizeOf, tiltStep, newTilt, F };
 })();

@@ -5,6 +5,20 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/). Anforderungen
 
 ## [Unveröffentlicht]
 
+## [1.33.0] – 2027-01-02
+### Neu
+- **Live-Kamera kündigt die Kamera-Freigabe an** (SP-92): Bevor der Browser fragt, erklärt ein Satz, was gleich kommt
+  (entfällt, wenn die Kamera schon erlaubt ist). Klappt es nicht, nennt die Seite die Ursache (abgelehnt, weggetippt,
+  vom Gerät gesperrt, von anderer App belegt, keine Kamera) und den Weg zur Freigabe für iPhone/iPad, Android oder
+  Computer, mit *Erneut versuchen*. Auf der Einladungsseite in allen vier Sprachen.
+- **Hinweis bei schräg gehaltenem Handy** (SP-94): Wechseln „Näher herangehen“ und „Etwas weiter weg“ schnell hin und
+  her, zeigt die Live-Kamera „Handy senkrecht und ruhig halten“ (in Browsern mit Gesichtserkennung).
+### Behoben
+- Live-Kamera: Wurde während des Starts abgebrochen oder die Kamera gewechselt, konnte die Kamera im Hintergrund
+  eingeschaltet bleiben.
+- Ausgeblendete Knöpfe waren trotzdem sichtbar, z. B. *Live-Kamera mit Hilfe* ohne HTTPS oder während die Kamera läuft,
+  *Austritt rückgängig* ohne Austritt und im Verzeichnis Admin-Aktionen für Bearbeiter (der Server lehnte sie ab).
+
 ## [1.32.0] – 2027-01-01
 ### Neu
 - **Freistellung „Sehr sparsam“ (MODNet)** als drittes wählbares Modell (Einstellungen → Fotoprüfung, Installer
